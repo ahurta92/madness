@@ -125,7 +125,6 @@ For `--prefix=he-alpha --wf=response`, single-point SCF and response share:
 
 ```text
 he-alpha.out                         appended human-readable summary
-he-alpha.calc_info.json              existing combined workflow report
 he-alpha/
   results.json                      requested properties and state metrics
   summary.txt                       results.json formatted for people
@@ -138,6 +137,13 @@ he-alpha/
     virtuals/                       frozen-occupied virtual orbitals, when requested
     response/<node>/                one folder per driven state, excited-state set or second-order source
 ```
+
+There is no `he-alpha.calc_info.json`: a workflow of ground state and response
+writes none, and `analysis/ground_state/` holds no `moldft.calc_info.json`.
+`<prefix>.calc_info.json` is written only by a workflow that includes an
+application with no `results.json` entry (nemo, cis, cc2, mp2, oep,
+`--optimize`); `results_json_applications()` in
+`src/madness/chem/Applications.hpp` lists the applications that have one.
 
 The same ground-state location is used by `--wf=scf`, so adding response keeps
 its existing SCF work. `results.json` reflects the calculations published so

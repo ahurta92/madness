@@ -12,13 +12,16 @@ contract.
 | `<run>/summary.txt` | the same | `results.json` formatted for people; written with it, never read back |
 | `<run>/states/…/<node>/` | one saved state (ground state, driven state, excited-state set, second-order source) | the restart: `description.json` (settings, level, stored metrics, updates) and `history.jsonl` (one row per update; a ground-state row also holds the total energy, as a `total_energy` diagnostic) |
 | `<run>/timings.json` | every launch in the run folder | where the time went, per state, level, iteration and step, including each process group's work |
-| `<prefix>.calc_info.json` | the whole workflow — one entry per task | the driver's record: what ran, in what order, whether it failed, and each task's wall time |
 | `<prefix>.out` | the whole workflow | humans |
 
-For the response task, `calc_info.json` holds only `type` and the run's times
-(`metadata`: `elapsed_time`, `mpi_size`, `nthreads`, `clock_scope`, and
-`v3_timing` for plan_build, solve and assemble), which the wall-time lines at
-the end of the log print. Every response value is in `results.json`.
+A workflow of ground state and response writes no `<prefix>.calc_info.json`.
+That file is written only by a workflow that includes an application with no
+`results.json` entry (nemo, cis, cc2, mp2, oep, `--optimize`); the applications
+that have one are listed in `results_json_applications()`
+(`src/madness/chem/Applications.hpp`). The wall-time lines at the end of the log
+are printed from the workflow's record in memory (each task's `elapsed_time`,
+and the response task's `v3_timing` for plan_build, solve and assemble); the
+same times are in `timings.json`. Every value is in `results.json`.
 
 ## What `results.json` guarantees
 

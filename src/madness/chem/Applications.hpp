@@ -173,6 +173,20 @@ struct ScopedCWD {
   ~ScopedCWD() { std::filesystem::current_path(old_cwd); }
 };
 
+/// The applications that write an entry in a shared run's results.json: each
+/// application's name (Application::application_name) and the calculation_id
+/// of its entry. A workflow made only of these applications writes no
+/// <prefix>.calc_info.json (qcapp::Workflow::run); a workflow that includes any
+/// other application writes it in full, for that application's checks. Giving
+/// another application a results.json entry adds its line here.
+inline const std::map<std::string, std::string, std::less<>> &results_json_applications() {
+  static const std::map<std::string, std::string, std::less<>> entries{
+      {"moldft", "ground_state"},
+      {"molresponse", "response"},
+  };
+  return entries;
+}
+
 class Application {
 public:
   explicit Application(const Params &p) : params_(p) {}
@@ -202,11 +216,19 @@ public:
     return std::nullopt;
   }
 
+  /// The application's name, as results_json_applications() lists it; empty
+  /// for an application that does not name itself.
+  [[nodiscard]] virtual std::string application_name() const { return {}; }
+
   /// The entry this application writes in a shared run's results.json, as
-  /// {calculation_id, application}; none for an application that writes none.
-  /// A run that fails in it records the failure under that entry.
+  /// {calculation_id, application}, from results_json_applications(); none for
+  /// an application that writes none. A run that fails in it records the
+  /// failure under that entry.
   [[nodiscard]] virtual std::optional<std::pair<std::string, std::string>> results_entry() const {
-    return std::nullopt;
+    const auto &entries = results_json_applications();
+    const auto entry = entries.find(application_name());
+    if (entry == entries.end()) return std::nullopt;
+    return std::pair<std::string, std::string>{entry->second, entry->first};
   }
 
   virtual void print_parameters(World &world) const = 0;
@@ -269,10 +291,7 @@ private:
 public:
   using Calc = typename Library::Calc;
 
-  [[nodiscard]] std::optional<std::pair<std::string, std::string>> results_entry() const override {
-    if constexpr (std::is_same_v<Calc, SCF>) return std::pair<std::string, std::string>{"ground_state", "moldft"};
-    else return std::nullopt;
-  }
+  [[nodiscard]] std::string application_name() const override { return Library::label(); }
 
   explicit SCFApplication(World &w, const Params &p)
       : Application(p), world_(w) {}
@@ -686,9 +705,7 @@ public:
         world_(world),
         reference_(std::move(reference)) {}
 
-  [[nodiscard]] std::optional<std::pair<std::string, std::string>> results_entry() const override {
-    return std::pair<std::string, std::string>{"response", "molresponse"};
-  }
+  [[nodiscard]] std::string application_name() const override { return Library::label(); }
 
   // print parameters
   void print_parameters(World &world) const override {

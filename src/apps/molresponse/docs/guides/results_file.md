@@ -28,7 +28,7 @@ recorded when the program is built, so it names the commit of the last build
 (`git rev-parse HEAD` then), with `-dirty` appended when tracked files had
 uncommitted changes.
 `threads_per_process` counts the pool threads and the main thread, as
-`timings.json` and `calc_info.json` do. `archive_io` is `native` or `hdf5`.
+`timings.json` does. `archive_io` is `native` or `hdf5`.
 
 ## One entry
 
@@ -98,8 +98,7 @@ uncommitted changes.
   prints the matching citations at the end of the log from it.
 - **A failed calculation.** When a calculation ends in an error or a refusal,
   its entry is written with `"status": "failed"` and `"error": {"task_index":
-  <i>, "message": "<text>"}` (the error `calc_info.json` records as its
-  `task_failed` task), replacing any entry an earlier launch left under the
+  <i>, "message": "<text>"}`, replacing any entry an earlier launch left under the
   same id. Such an entry has no properties; `summary.txt` opens with it in its
   `NOT COMPLETE` block.
 

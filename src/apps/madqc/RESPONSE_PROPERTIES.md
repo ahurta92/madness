@@ -199,17 +199,16 @@ is described in
 [`../molresponse/docs/guides/results_file.md`](../molresponse/docs/guides/results_file.md),
 and `<prefix>/summary.txt` prints it for people.
 
-The response task in `<prefix>.calc_info.json` holds only `type` and the run's
-times (`metadata`: `elapsed_time`, `mpi_size`, `nthreads`, `clock_scope`,
-`v3_timing`), which the wall-time lines at the end of the log print. For the full top-level schema (SCF/CIS/correlated
-tasks, tensor-json encoding) see the **Output** section of [`README.md`](README.md).
+A response run writes no `<prefix>.calc_info.json`; timing is in
+`<prefix>/timings.json`. The other workflows (nemo, CIS, correlated, `--optimize`)
+still write `calc_info.json`; see **Current run directory** in [`README.md`](README.md).
 
 ---
 
 ## See also
 
 - [`README.md`](README.md) — the general madqc driver: workflows, CLI, input
-  format, full `calc_info.json` schema, visualization.
+  format, the run folder, visualization.
 - [`../molresponse/README.md`](../molresponse/README.md) — the v3 response
   engine: capability matrix, status, v2 relationship.
 - [`../molresponse/MIGRATION_FROM_V2.md`](../molresponse/MIGRATION_FROM_V2.md)

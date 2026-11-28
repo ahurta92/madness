@@ -83,8 +83,7 @@ is registered `medium` with it.
 host, concurrently with each other and with a CI runner; treat those times as
 upper bounds.
 The four `response_*_alpha` DFT cases compare against DALTON, not against a
-MADNESS reference: each `reference/*.results.json` (and the older
-`reference/*.calc_info.json` it was converted from) carries only the checked
+MADNESS reference: each `reference/*.results.json` carries only the checked
 keys, filled with DALTON t-aug-cc-pVQZ values, and says so in its
 `reference_source` field, with the DALTON inputs and output in
 `dalton_reference/`. Do not regenerate them with `--update`; that would replace
@@ -204,15 +203,26 @@ scf_h2o_hf/
   scf_h2o_hf.in                       the deck
   run.sh                              one line: exec ${MADQC:-madqc} --wf=scf scf_h2o_hf.in
   check.json                          which results are checked, and how tightly
-  reference/scf_h2o_hf.results.json  compared numerically against a fresh run
-  reference/scf_h2o_hf.calc_info.json the same, for checks that still read calc_info.json
+  reference/scf_h2o_hf.results.json   compared numerically against a fresh run
   reference/scf_h2o_hf.out            what a correct run looks like -- never compared
 ```
 
+A case of another workflow (nemo, cis, cc2, mp2, oep, `--optimize`) has
+`reference/<case>.calc_info.json` in place of the `results.json` reference:
+a case keeps a reference for each file its checks read, and no other.
+
 **The deck is named after the case.** `madqc` derives its output prefix from the
-deck's filename, so `scf_h2o_hf.in` produces `scf_h2o_hf.calc_info.json`,
-`scf_h2o_hf.out` and the run folder `scf_h2o_hf/`, which holds `results.json`. A deck named literally `input` is special-cased to the default
-prefix `mad` (see `ParameterManager.hpp`) — hence the convention.
+deck's filename, so `scf_h2o_hf.in` produces `scf_h2o_hf.out` and the run folder
+`scf_h2o_hf/`, which holds `results.json`. A deck named literally `input` is
+special-cased to the default prefix `mad` (see `ParameterManager.hpp`) — hence
+the convention.
+
+**`<prefix>.calc_info.json` is written only by a workflow that includes an
+application with no `results.json` entry** (nemo, cis, cc2, mp2, oep,
+`--optimize`), and then in full. A workflow of ground state and response only
+(`--wf=scf`, `--wf=response`) writes none; the applications with an entry are
+listed in one place, `results_json_applications()` in
+`src/madness/chem/Applications.hpp`.
 
 **`run.sh` is one line** and honours `${MADQC}` so the same file works for a user
 with an installed binary and for ctest against a build tree. MPI cases use
@@ -239,9 +249,10 @@ result keys carry the meaningful results:
 `file` names the file a check reads: `"results"` is `<prefix>/results.json`,
 compared with `reference/<case>.results.json`; `"calc_info"`, the default, is
 `<prefix>.calc_info.json`, compared with `reference/<case>.calc_info.json`. The
-scf and response cases read `results.json` wherever it has the value; the
-other workflows (nemo, cis, cc2, mp2, oep, `--optimize`) write no
-`results.json` yet and still read `calc_info.json`.
+scf and response cases read only `results.json` (those runs write no
+`calc_info.json`); the other workflows (nemo, cis, cc2, mp2, oep, `--optimize`)
+write no `results.json` yet and read `calc_info.json`. A case needs only the
+files its checks name: the runner neither expects nor compares the others.
 
 `key` is a path of object keys, list indices and **selectors**. A selector is
 an object such as `{"frequency": 0.05}` or `{"root": "es_root_0000"}`: it picks
@@ -282,8 +293,8 @@ failure.
 passes for every conceivable result, so it survives any regression. Exactly `0.0`
 is the common case: not every field of `calc_info.json` is populated by every
 workflow — `tasks[0].scf_total_energy` is filled by the nemo/mp2/cc2 paths but
-left at `0.0` by the plain `scf` and `response` paths, and several of the older
-scripted tests compare precisely that. A dark state's `1e-26` oscillator strength
+was left at `0.0` by the plain `scf` and `response` paths (which no longer write
+`calc_info.json`), and several of the older scripted tests compare precisely that. A dark state's `1e-26` oscillator strength
 checked to `1e-3` is just as empty. Compare a key that carries a value, or set
 `"allow_zero": true` where the near-zero is the physics (a symmetry-vanishing
 dipole component, a gradient at a stationary point).

@@ -56,8 +56,8 @@ accordingly and confirm the printed values.
 
 ## What you get from v3 (output differences)
 
-v3 no longer writes response values into `<prefix>.calc_info.json`: the
-response task there holds only `type` and the run's times. **A parser of v2's
+v3 writes no `<prefix>.calc_info.json` for a ground-state and response run.
+**A parser of v2's
 `properties.response_properties[]`, `raman_spectra` or `vibrational_analysis`
 must move to `<prefix>/results.json`**, where every response property is one
 named entry with its items, status and convergence (see

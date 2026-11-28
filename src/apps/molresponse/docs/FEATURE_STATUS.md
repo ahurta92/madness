@@ -24,7 +24,7 @@ detail is in the [feature guides](guides/).
 | Feature | Status | Enable | Why you'd use it | Guide |
 |---|---|---|---|---|
 | Response solver (α, β) | ✅ Stable | default (`engine v3`) | Modern unified solver; restart-safe, structured diagnostics | [polarizability](guides/polarizability.md), [hyperpolarizability](guides/hyperpolarizability.md) |
-| madqc orchestration | ✅ Stable | default | One SCF→response driver, one input deck; `.out` human summary + `calc_info.json` (rank-0, atomic, failure records) | [`madqc/README.md`](../../madqc/README.md), `MIGRATION_FROM_V2.md` |
+| madqc orchestration | ✅ Stable | default | One SCF→response driver, one input deck; `.out` human summary + `results.json` (rank-0, atomic, failure records) | [`madqc/README.md`](../../madqc/README.md), `MIGRATION_FROM_V2.md` |
 | Protocol ladder (honest-climb) | ✅ Stable | automatic | Coarse rungs seed finer ones even when unconverged; properties carry per-row accuracy of the states that built them | [excited_states](guides/excited_states.md) |
 | State-parallel FD | ✅ Stable | `--fd-subworlds=P` (per node; 0 = single-world) | Faster + much less per-rank memory via node-aligned subworlds | [parallelism](guides/parallelism.md) |
 | FD exchange tensor | ✅ Stable (opt-in) | `--fd-tensor` (FD), `--es-tensor` (ES γ) | Shared convolution tensors + per-protocol g0 cache + tiling (bounds n² memory; required at n≳34) | [parallelism](guides/parallelism.md), [formalism](guides/formalism.md) |

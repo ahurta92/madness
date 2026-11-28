@@ -180,8 +180,10 @@ Three conventions worth knowing:
   states/response/<node>/          each response state, e.g. dipole_z-f0.00000, excited-full
   analysis/response/es_analysis__<protocol>.json   transition analysis of the excited states
 <prefix>.out                       the human summary
-<prefix>.calc_info.json            the workflow-level record (all tasks)
 ```
+
+A ground-state and response run writes no `<prefix>.calc_info.json`; every
+value is in `results.json`.
 
 Response states are saved as node folders and are **restartable**: a re-run
 reuses a state whose stored metrics meet the request, and otherwise resumes or

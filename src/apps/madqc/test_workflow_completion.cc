@@ -81,8 +81,9 @@ void workflow_case(World& world, const fs::path& root, bool complete, bool failu
 }
 
 // A calculation that fails in a shared run leaves its entry in results.json
-// with status "failed" and the error calc_info.json records; one with no
-// results.json entry (another application) leaves nothing there.
+// with status "failed" and the error, and no calc_info.json; one with no
+// results.json entry (another application) leaves nothing in results.json and
+// the failure in calc_info.json.
 void failure_record_case(World& world, const fs::path& root, bool has_entry) {
     auto first = std::make_shared<TestApplication>(
         CalculationOutcome{true, "final_criteria_met"}, true, false,
@@ -96,10 +97,14 @@ void failure_record_case(World& world, const fs::path& root, bool has_entry) {
     check(failed, "a failure in a shared run is still an error");
     world.gop.fence();
     const auto results_path = root / "results.json";
+    const fs::path report = root.string() + ".calc_info.json";
     if (!has_entry) {
         check(!fs::exists(results_path), "no results.json entry for an application that writes none");
+        check(fs::exists(report) && read(report).at("tasks").at(0).at("type") == "task_failed",
+              "calc_info.json records the failure of an application without an entry");
         return;
     }
+    check(!fs::exists(report), "no calc_info.json for a workflow of results.json applications");
     check(fs::exists(results_path), "a failed calculation leaves results.json");
     if (!fs::exists(results_path)) return;
     const auto results = read(results_path);
@@ -109,12 +114,48 @@ void failure_record_case(World& world, const fs::path& root, bool has_entry) {
     check(entry.at("status") == "failed", "failed entry has status failed");
     check(entry.at("error").at("message") == "numerical failure", "failed entry holds the error");
     check(entry.at("error").at("task_index") == 0, "failed entry holds the task index");
-    const auto task = read(root.string() + ".calc_info.json").at("tasks").at(0);
-    check(task.at("error") == entry.at("error").at("message"), "the same error as calc_info.json");
     std::ifstream summary(root / "summary.txt");
     const std::string text((std::istreambuf_iterator<char>(summary)), std::istreambuf_iterator<char>());
     check(text.find("NOT COMPLETE") == 0 && text.find("response: failed: numerical failure") != std::string::npos,
           "summary.txt reports the failure");
+}
+
+// The calc_info.json rule: a shared run writes it only when the workflow
+// includes an application with no results.json entry, and then in full, with
+// every task; a workflow of results.json applications writes none. The entry
+// comes from results_json_applications() by application name.
+void calc_info_rule_case(World& world, const fs::path& root, bool mixed) {
+    // Named, with Application's own results_entry().
+    class Named : public Application {
+    public:
+        explicit Named(std::string name) : Application(Params{}), name_(std::move(name)) {}
+        [[nodiscard]] std::string application_name() const override { return name_; }
+        void run(const fs::path&) override {}
+        [[nodiscard]] nlohmann::json results() const override { return {{"type", "test"}}; }
+        [[nodiscard]] std::optional<CalculationOutcome> outcome() const override {
+            return CalculationOutcome{true, "computed"};
+        }
+        void print_parameters(World&) const override {}
+    private:
+        std::string name_;
+    };
+    auto first = std::make_shared<Named>("moldft");
+    auto second = std::make_shared<Named>(mixed ? "cis" : "molresponse");
+    check(first->results_entry() == std::make_pair(std::string("ground_state"), std::string("moldft")),
+          "moldft's entry comes from the list");
+    check(mixed ? !second->results_entry().has_value()
+                : second->results_entry() == std::make_pair(std::string("response"), std::string("molresponse")),
+          "an unlisted application has no entry");
+    qcapp::Workflow workflow;
+    workflow.addDriver(std::make_unique<qcapp::SinglePointDriver>(first));
+    workflow.addDriver(std::make_unique<qcapp::SinglePointDriver>(second));
+    workflow.run(root.string(), true);
+    world.gop.fence();
+    const fs::path report = root.string() + ".calc_info.json";
+    check(workflow.writes_calc_info() == mixed, "writes_calc_info follows the rule");
+    check(fs::exists(report) == mixed, "calc_info.json only with an application without an entry");
+    if (mixed && fs::exists(report)) check(read(report).at("tasks").size() == 2, "calc_info.json in full");
+    check(workflow.results().at("tasks").size() == 2, "the in-memory aggregate has every task");
 }
 
 void decision_cases() {
@@ -226,6 +267,8 @@ int main(int argc, char** argv) {
             report_failure_case(world, fs::path(path) / "serialization-failed", true);
             failure_record_case(world, fs::path(path) / "failed-shared", true);
             failure_record_case(world, fs::path(path) / "failed-shared-none", false);
+            calc_info_rule_case(world, fs::path(path) / "rule-results-only", false);
+            calc_info_rule_case(world, fs::path(path) / "rule-mixed", true);
         }
         world.gop.fence();
         if (world.rank() == 0) fs::remove_all(path);

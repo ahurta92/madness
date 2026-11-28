@@ -9,6 +9,7 @@ Via ctest:     madness/test/qc/run_qctest_selftest/run   (labels qctest;short)
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -510,6 +511,61 @@ class ExternalReferenceTests(unittest.TestCase):
 
     def test_no_reference_yet_is_not_external(self):
         self.assertIsNone(run_qctest.external_reference_source(self.case))
+
+
+class ResultsOnlyRunTests(unittest.TestCase):
+    """A ground-state or response run writes results.json and no calc_info.json:
+    a case whose checks read only results passes without it, and --update of a
+    new case keeps only the files the run produced."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.case = root / "src" / "case_r"
+        self.case.mkdir(parents=True)
+        (self.case / "case_r.in").write_text("deck\n")
+        # The fake madqc writes what a results-only run writes: the run folder's
+        # results.json and the log <case>.out, no calc_info.json.
+        (self.case / "run.sh").write_text(
+            "mkdir -p case_r && echo '{\"e\": 2.0}' > case_r/results.json && echo log > case_r.out\n")
+        self.work = root / "work"
+        self.work.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def main(self, *args):
+        argv, cwd = sys.argv, Path.cwd()
+        sys.argv = ["run_qctest.py", "--case", str(self.case), *args]
+        try:
+            os.chdir(self.work)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                code = run_qctest.main()
+        finally:
+            sys.argv = argv
+            os.chdir(cwd)
+        return code, out.getvalue()
+
+    def test_a_results_only_case_passes_without_calc_info(self):
+        (self.case / "check.json").write_text(json.dumps(
+            {"checks": [{"key": ["e"], "tol": 0, "file": "results"}]}))
+        (self.case / "reference").mkdir()
+        (self.case / "reference" / "case_r.results.json").write_text(json.dumps({"e": 2.0}))
+        code, out = self.main()
+        self.assertEqual(code, 0, out)
+        self.assertFalse((self.work / "case_r.calc_info.json").exists())
+
+    def test_a_calc_info_check_fails_when_the_file_is_absent(self):
+        (self.case / "check.json").write_text(json.dumps({"checks": [{"key": ["e"], "tol": 0}]}))
+        code, out = self.main()
+        self.assertEqual(code, 1)
+        self.assertIn("case_r.calc_info.json was not produced", out)
+
+    def test_update_of_a_new_case_keeps_only_the_produced_files(self):
+        code, out = self.main("--update")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sorted(p.name for p in (self.case / "reference").iterdir()),
+                         ["case_r.out", "case_r.results.json"])
 
 
 if __name__ == "__main__":

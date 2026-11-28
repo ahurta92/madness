@@ -15,9 +15,15 @@ A qctest case is a self-contained directory (see src/examples/qc/README.md):
         a top-level "file": "results" reads the failure from results.json);
         optional "expect_files": [glob, ...] relative to the work dir, each of
         which must match a produced file (see check_expected_files())
-    <case>/reference/<case>.calc_info.json  compared numerically (checks on calc_info)
     <case>/reference/<case>.results.json    compared numerically (checks on results)
+    <case>/reference/<case>.calc_info.json  compared numerically (checks on calc_info)
     <case>/reference/<case>.out             for humans; never compared
+
+A ground-state or response run (madqc --wf=scf / --wf=response) writes
+results.json and no calc_info.json, so its case has no calc_info reference and
+its checks read results. calc_info.json is written, and read, only for the other
+applications (nemo, cis, cc2, mp2, oep, geometry optimization). A case needs the
+files its checks name, and no other.
 
 The case is copied into the current working directory and run there, so the
 source tree is never written to.  ctest supplies a per-case scratch directory;
@@ -52,8 +58,9 @@ ENTRY_FIELDS = {"key", "file", "count", "tol", "rtol", "max", "min", "allow_zero
 
 def output_files(case, workdir, check):
     """file kind -> (path of the run's file, path of its reference)."""
-    # madqc names its output after the deck: <case>.in -> <case>.calc_info.json
-    # and the run folder <case>/, which holds results.json.
+    # madqc names its output after the deck: <case>.in -> the run folder
+    # <case>/, which holds results.json, and, for the applications without a
+    # results.json entry, <case>.calc_info.json.
     # (A deck literally named `input` would fall back to the default prefix `mad`,
     # which is why cases name the deck after themselves.)
     calc_info = workdir / check.get("output", f"{case.name}.calc_info.json")
@@ -522,7 +529,7 @@ def check_expected_error(output, exitcode, expected, kind=DEFAULT_FILE):
 def check_expected_files(workdir, patterns):
     """Every glob in `patterns` (relative to workdir) must match at least one file.
 
-    For side outputs that calc_info.json does not carry but the case must still
+    For side outputs that the result files do not carry but the case must still
     produce -- e.g. the excited-state analysis JSON next to the calc dir.
     """
     ok = True
@@ -607,8 +614,9 @@ def main():
         return SKIP
 
     files = output_files(case, workdir, check)
-    output = files["calc_info"][0]
-    report = workdir / output.name.replace(".calc_info.json", ".out")
+    # The human-readable log <prefix>.out, named like calc_info.json (which a
+    # ground-state or response run does not write).
+    report = workdir / files["calc_info"][0].name.replace(".calc_info.json", ".out")
 
     if check.get("expect_error"):
         if args.update:
@@ -622,8 +630,14 @@ def main():
         print("final success:", ok)
         return 0 if ok else 1
 
-    # The files the checks read; before a case has checks, calc_info.json.
-    kinds = file_kinds(check.get("checks", [])) or [DEFAULT_FILE]
+    # The files the checks read; before a case has checks (--update of a new
+    # case), every result file the run produced.
+    kinds = (file_kinds(check.get("checks", []))
+             or [kind for kind in FILES if files[kind][0].is_file()])
+    if not kinds:
+        print("FAILED: the run produced neither "
+              + " nor ".join(str(files[kind][0].relative_to(workdir)) for kind in FILES))
+        return 1
     for kind in kinds:
         if not files[kind][0].is_file():
             print(f"FAILED: expected result file {files[kind][0].relative_to(workdir)} was not produced")

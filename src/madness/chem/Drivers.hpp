@@ -5,6 +5,7 @@
 // Defines the Driver interface, a generic SinglePointDriver, and the Workflow
 // class
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -141,6 +142,9 @@ public:
   void run(const std::string prefix, bool shared_output = false) {
     std::filesystem::path topDir = prefix;
     std::filesystem::create_directories(topDir);
+    writes_calc_info_ = !shared_output ||
+        std::any_of(drivers_.begin(), drivers_.end(),
+                    [](const auto &driver) { return !driver->results_entry(); });
     all_ = nlohmann::json::object();
     for (const auto &kv : provenance_.items()) all_[kv.key()] = kv.value();
     all_["tasks"] = nlohmann::json::array();
@@ -157,7 +161,7 @@ public:
         drivers_[i]->execute(taskDir, ctx);
       } catch (const WorkflowStopped &) {
         append_summary(drivers_[i]->summary());
-        write_calc_info(prefix);
+        if (writes_calc_info_) write_calc_info(prefix);
         throw;
       } catch (...) {
         // A failing task must still leave a complete, diagnosable
@@ -174,21 +178,28 @@ public:
           failed["error"] = "unknown exception";
         }
         all_["tasks"].push_back(failed);
-        write_calc_info(prefix);
+        if (writes_calc_info_) write_calc_info(prefix);
         record_failure(ctx, *drivers_[i], failed);
         throw;
       }
       append_summary(drivers_[i]->summary());
-      write_calc_info(prefix);
+      if (writes_calc_info_) write_calc_info(prefix);
     }
   }
 
-  /// Aggregated results of all drivers (the calc_info JSON); valid after run().
+  /// Aggregated results of all drivers (the calc_info JSON, kept in memory
+  /// whether or not the file is written); valid after run().
   const nlohmann::json &results() const { return all_; }
+
+  /// Whether run() writes <prefix>.calc_info.json: only when the workflow
+  /// includes an application with no results.json entry
+  /// (results_json_applications()), or when the run has no shared run folder.
+  /// A workflow of ground state and response only writes none.
+  [[nodiscard]] bool writes_calc_info() const { return writes_calc_info_; }
 
 private:
   /// A failed calculation's entry in the shared run's results.json: status
-  /// "failed" and what calc_info.json records for it. It replaces any entry an
+  /// "failed" and the error, as calc_info.json records it when written. It replaces any entry an
   /// earlier launch left under the same id. A failure to write it must not
   /// hide the error being reported, so it is only printed.
   static void record_failure(const madness::StepContext &ctx, const Driver &driver,
@@ -253,6 +264,7 @@ private:
 
   std::vector<std::unique_ptr<Driver>> drivers_;
   nlohmann::json all_;
+  bool writes_calc_info_ = true;
   nlohmann::json provenance_ = nlohmann::json::object();
 };
 

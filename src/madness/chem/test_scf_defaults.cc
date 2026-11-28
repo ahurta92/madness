@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <stdexcept>
 
 using namespace madness;
 namespace it = madness::iteration;
@@ -111,9 +112,17 @@ int main(int argc, char** argv) {
             evidence["tolerances"] = nlohmann::json::object();
             for (const auto& check : last.checks)
                 evidence["tolerances"][it::metric_name(check.metric)] = {{"absolute", check.absolute}, {"relative", check.relative}};
+            // The case's reference results.json: its ground-state total energy.
             nlohmann::json reference;
-            std::ifstream(source / "reference" / (name + ".calc_info.json")) >> reference;
-            const double reference_energy = reference.at("tasks").at(0).at("properties").at("energy");
+            std::ifstream(source / "reference" / (name + ".results.json")) >> reference;
+            double reference_energy = 0.0;
+            bool found = false;
+            for (const auto& entry : reference.at("calculations"))
+                if (entry.at("calculation_id") == "ground_state") {
+                    reference_energy = entry.at("properties").at("total_energy").at("value").get<double>();
+                    found = true;
+                }
+            if (!found) throw std::runtime_error(name + ": no ground_state entry in the reference results.json");
             evidence["reference_energy"] = reference_energy;
             evidence["reference_difference"] = scf.current_energy - reference_energy;
             // Overrides of the representation are calibration experiments, not
