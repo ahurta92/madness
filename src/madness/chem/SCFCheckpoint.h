@@ -16,6 +16,13 @@ std::optional<iteration::NodeDescription> read_node(World& world, const std::fil
 /// its settings, its level and its save time.
 nlohmann::json node_identity(const iteration::NodeDescription& description);
 
+/// The energy terms of the SCF's last evaluation, under the names results.json
+/// reports them by (kinetic, nuclear_attraction, coulomb, exchange_correlation,
+/// nuclear_repulsion; pcm with a solvent); null when this launch evaluated no
+/// energy. A save keeps them in the node's details, beside the orbitals they
+/// describe, so a reused state reports them too.
+nlohmann::json scf_energy_components(const SCF& scf);
+
 /// The electrons of a saved SCF state: its total charge and its occupied
 /// orbital counts per spin.
 struct SavedOccupation {

@@ -78,6 +78,16 @@ json node_identity(const it::NodeDescription& d) {
             {"saved_at", d.saved_at}};
 }
 
+json scf_energy_components(const SCF& scf) {
+    const auto terms = scf.e_data.final_values();
+    if (terms.empty()) return nullptr;
+    json components{{"kinetic", terms.at("e_kinetic")}, {"nuclear_attraction", terms.at("e_nuclear")},
+                    {"coulomb", terms.at("e_coulomb")}, {"exchange_correlation", terms.at("e_xc")},
+                    {"nuclear_repulsion", terms.at("e_nrep")}};
+    if (scf.param.pcm_data() != "none") components["pcm"] = terms.at("e_pcm");
+    return components;
+}
+
 namespace {
 // The SCF settings of a saved state, with `field` under `part`, or a stop that
 // tells the user what to do.
@@ -408,6 +418,9 @@ void SCFCheckpoint::save(const it::IterationMetrics& metrics, const it::Decision
         const bool fock = kind() == "ground_state" && scf_.last_fock_alpha.ndim() == 2 &&
                           scf_.last_fock_alpha.dim(0) == scf_.param.nmo_alpha();
         if (fock) d.details["fock"] = fock_file;
+        // The energy terms of the evaluation these orbitals come from.
+        if (auto components = scf_energy_components(scf_); !components.is_null())
+            d.details["energy_components"] = std::move(components);
         it::Node(folder_).save(d, [&](const std::filesystem::path& archive) {
             for (const auto& file : std::filesystem::directory_iterator(staging))
                 std::filesystem::rename(file.path(), archive / file.path().filename());

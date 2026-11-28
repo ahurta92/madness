@@ -134,15 +134,11 @@ void report(World& world, const std::filesystem::path& root, const std::filesyst
     orbital_energies["orbitals"] = scf.param.do_localize() ? "localized" : "canonical";
     json properties{{"total_energy", property("hartree", scf.current_energy)},
                     {"orbital_energies", orbital_energies}};
-    // The final energy terms, when this run evaluated the energy.
-    const auto terms = scf.e_data.final_values();
-    if (!terms.empty()) {
-        json components{{"kinetic", terms.at("e_kinetic")}, {"nuclear_attraction", terms.at("e_nuclear")},
-                        {"coulomb", terms.at("e_coulomb")}, {"exchange_correlation", terms.at("e_xc")},
-                        {"nuclear_repulsion", terms.at("e_nrep")}};
-        if (scf.param.pcm_data() != "none") components["pcm"] = terms.at("e_pcm");
-        properties["energy_components"] = property("hartree", components);
-    }
+    // The final energy terms: this launch's evaluation, or, for a reused
+    // state, the terms its node keeps (none in a node saved without them).
+    auto components = scf_energy_components(scf);
+    if (components.is_null()) components = saved->details.value("energy_components", json());
+    if (!components.is_null()) properties["energy_components"] = property("hartree", components);
     if (scf.dispersion.active())
         properties["dispersion_energy"] = property("hartree", scf.dispersion.energy(world, scf.molecule));
     const auto request = scf_iteration_request(scf.param);
