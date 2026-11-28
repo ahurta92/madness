@@ -155,8 +155,9 @@ inline void run_workflow(madness::World &world,
     // selection. `io backend hdf5` turns the HDF5 opt-in on for every task
     // that supports it; the response-only `response.hdf5 true` keeps
     // working as an alias (applied here and re-checked in the response
-    // adapter). The effective config is stamped into calc_info for ALL
-    // tasks via Workflow::set_provenance below.
+    // adapter). The effective config is stamped into calc_info (when it is
+    // written) via Workflow::set_provenance below, and into results.json as
+    // provenance.archive_io.
     // HDF5 restart I/O is a molresponse-only path today, so only honor the
     // deck flag (and stamp the provenance below) for the response workflow —
     // a stray `response.hdf5`/`io backend hdf5` in a cc2/cis/oep/moldft deck
@@ -223,7 +224,7 @@ inline void run_workflow(madness::World &world,
 
 // io provenance for ALL tasks (today only response writes MRA restart
 // state, but the stamp is run-level: an HDF5 run and a native run must
-// be distinguishable from any task's calc_info).
+// be distinguishable from calc_info.json, when written, and results.json).
 #ifdef MADNESS_HAS_HDF5
     wf.set_provenance(
         "io",
@@ -250,11 +251,13 @@ inline void run_workflow(madness::World &world,
     std::string prefix = pm.prefix();
     wf.run(prefix, shared_output);
 
-    // Human-readable chemistry report: to stdout and <prefix>.out. The
-    // machine-readable <prefix>.calc_info.json remains the source of truth.
-    // A workflow that writes results.json prints its values in summary.txt
-    // at the end of the log; only the wall time and citations are added here,
-    // printed after that summary.
+    // Human-readable chemistry report: to stdout and <prefix>.out. Both read
+    // the workflow's in-memory aggregate (wf.results()), never a file. The
+    // machine-readable record is results.json for a workflow of ground state
+    // and response, and <prefix>.calc_info.json for the others. A workflow
+    // that writes results.json prints its values in summary.txt at the end of
+    // the log; only the wall time and citations are added here, printed after
+    // that summary.
     if (world.rank() == 0) {
       std::ostringstream text;
       if (shared_output && summary) {

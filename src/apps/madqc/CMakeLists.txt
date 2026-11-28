@@ -54,8 +54,10 @@ if(BUILD_TESTING)
   #   test_shared_response_numerics.py      translates calc_info check keys and references into results.json
   #   test_molresponse_h2o_alpha_beta_z.py  compares calc_info response_properties with a calc_info reference
   #   test_molresponse_lih_alpha_raman_beta_xyz.py  compares calc_info response_properties with a calc_info reference
+  # and (stage 5f, scf runs write no moldft.calc_info.json):
+  #   test_workflow_requalification.py      reads moldft.calc_info.json outcomes; also the retired checkpoints/ layout
   if(Python3_EXECUTABLE)
-    foreach(test test_stdio_review test_shared_scf test_scf_recovery test_workflow_requalification
+    foreach(test test_stdio_review test_shared_scf test_scf_recovery
         test_driver_contract test_workflow_seed test_shared_response_refinement)
       set(script_args)
       if(test MATCHES "^test_(workflow_seed)$")

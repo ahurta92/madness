@@ -129,8 +129,13 @@ inline std::size_t write_viz_manifest(const std::string &prefix,
 
   nlohmann::json m;
   m["prefix"] = prefix;
-  m["results"] = {{"calc_info", prefix + ".calc_info.json"},
-                  {"summary", prefix + ".out"}};
+  // The result files this run wrote: results.json for a ground-state or
+  // response run, calc_info.json for the other applications.
+  m["results"] = {{"summary", prefix + ".out"}};
+  if (fs::is_regular_file(prefix + ".calc_info.json"))
+    m["results"]["calc_info"] = prefix + ".calc_info.json";
+  if (fs::is_regular_file(topDir / "results.json"))
+    m["results"]["results"] = (topDir / "results.json").string();
   if (calc_info.contains("tasks") && calc_info["tasks"].is_array() &&
       !calc_info["tasks"].empty() && calc_info["tasks"][0].contains("molecule")) {
     const auto &molj = calc_info["tasks"][0]["molecule"];

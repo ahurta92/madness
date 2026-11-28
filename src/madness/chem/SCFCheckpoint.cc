@@ -362,10 +362,15 @@ SCF::IterationControl SCFCheckpoint::control(const it::Request& request, it::Pro
         cp::records::require(&world == &world_ && &owner == &scf_, "SCF control used with another application");
         if (world.rank() == 0 && it::prints(it::verbosity(scf_.param.print_level()), it::needed::iteration_metrics))
             it::write_iteration_metrics(std::cout, "SCF", metrics, decision, metric_labels(), final_protocol);
-        // One history row per decision, before any save can fail.
+        // One history row per decision, before any save can fail. A ground-state
+        // row also carries the total energy of the evaluated orbitals; the
+        // virtual orbitals' rows have no energy of their own.
+        std::vector<it::Diagnostic> diagnostics;
+        if (metrics.states.size() == 1 && metrics.states.front().id == "ground")
+            diagnostics.push_back({"total_energy", "ground", "", owner.current_energy});
         cp::detail::on_root(world, [&] {
             it::append_history(it::Node(folder_).history(),
-                               it::history_row(metrics, decision, SCF::iteration_metric_set()));
+                               it::history_row(metrics, decision, SCF::iteration_metric_set(), diagnostics));
             return std::string{};
         });
         if (decision.checkpoint) {

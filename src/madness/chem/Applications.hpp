@@ -514,8 +514,11 @@ public:
       // write the checkpoint file atomically (tmp write + rename) so a crash
       // or ENOSPC mid-write cannot truncate a previously-good checkpoint and
       // brick the next restart. See defect-1 in the raman thread brief.
+      // moldft writes none: its ground state reports in results.json and is
+      // reused from its node, and nothing reads moldft.calc_info.json. The
+      // nemo reference still decides its reuse from nemo.calc_info.json.
       std::string write_error;
-      if (world_.rank() == 0) {
+      if (world_.rank() == 0 && !std::is_same_v<Calc, SCF>) {
         const std::string tmp = ckpt + ".tmp";
         try {
           std::ofstream ofs(tmp);
@@ -1195,12 +1198,8 @@ struct moldft_lib {
     scf_res.scf_molecule = molecule;
 
     energy = E.value(scf->molecule.get_all_coords().flat());
-    // The application owns moldft.calc_info.json and replaces it atomically.
-    // An auxiliary engine report must not truncate that same file first.
-    const auto engine_report = std::filesystem::absolute(scf->param.prefix() + ".calc_info.json").lexically_normal();
-    const auto application_report = std::filesystem::absolute("moldft.calc_info.json").lexically_normal();
-    if (world.rank() == 0 && scf->param.print_level() > 0 && engine_report != application_report)
-      E.output_calc_info_schema();
+    // No engine report (<prefix>.calc_info.json): nothing reads it, and the
+    // ground state reports in results.json.
 
     // total density: 2*rho_alpha when restricted, rho_alpha + rho_beta otherwise
     // (no beta term when nbeta == 0, e.g. a fully spin-polarized reference)

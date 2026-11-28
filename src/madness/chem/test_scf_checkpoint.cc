@@ -1,5 +1,6 @@
 #include <madness/chem/SCFCheckpoint.h>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 
 using namespace madness;
@@ -65,6 +66,27 @@ void exercise(World& world) {
     const auto original_eps = copy(scf.aeps);
     const auto original_occ = copy(scf.aocc);
     const double energy = scf.current_energy;
+    {
+        // Every update row of the ground state holds the total energy it was
+        // evaluated at; the last one is the saved energy.
+        std::ifstream history(it::Node(ground).history());
+        std::vector<nlohmann::json> rows;
+        for (std::string line; std::getline(history, line);) {
+            auto row = nlohmann::json::parse(line);
+            if (!row.contains("launch")) rows.push_back(std::move(row));
+        }
+        check(!rows.empty(), "ground-state history has update rows");
+        bool all = !rows.empty();
+        for (const auto& row : rows) {
+            const auto diagnostics = row.value("diagnostics", nlohmann::json::array());
+            all = all && diagnostics.size() == 1 && diagnostics[0].at("name") == "total_energy" &&
+                  diagnostics[0].at("subject") == "ground";
+        }
+        check(all, "each ground-state history row holds the total energy");
+        check(all && rows.back()["diagnostics"][0].at("value").get<double>() == energy &&
+              first->details.at("energy").get<double>() == energy,
+              "the last row's total energy is the saved energy");
+    }
     const auto metrics = it::stored_metrics(*first, {"scf", protocol, 0, "he-context"});
     auto relaxed = req;
     relaxed.max_updates = 0;
@@ -194,6 +216,12 @@ void exercise(World& world) {
           "frozen virtual task saves through the same binding");
     const auto vf = read_node(world, virtual_node);
     check(vf->kind == "virtuals" && vf->lineage == lineage, "virtuals node records its ground-state lineage");
+    {
+        std::ifstream history(it::Node(virtual_node).history());
+        bool none = true;
+        for (std::string line; std::getline(history, line);) none = none && !nlohmann::json::parse(line).contains("diagnostics");
+        check(none, "virtual-orbital history rows carry no total energy");
+    }
     const auto vreuse = frozen.plan({protocol}, vr);
     frozen.load(vreuse);
     check(virtuals.current_energy == read_node(world, ground)->details.at("energy").get<double>(),

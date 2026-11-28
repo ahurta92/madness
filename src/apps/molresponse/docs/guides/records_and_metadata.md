@@ -10,7 +10,7 @@ contract.
 |---|---|---|
 | `<run>/results.json` | the whole run folder, one entry per application (`ground_state`, `response`) | every value a person or a script wants, each naming the saved states it came from — see [results_file.md](results_file.md) |
 | `<run>/summary.txt` | the same | `results.json` formatted for people; written with it, never read back |
-| `<run>/states/…/<node>/` | one saved state (ground state, driven state, excited-state set, second-order source) | the restart: `description.json` (settings, level, stored metrics, updates) and `history.jsonl` (one row per update) |
+| `<run>/states/…/<node>/` | one saved state (ground state, driven state, excited-state set, second-order source) | the restart: `description.json` (settings, level, stored metrics, updates) and `history.jsonl` (one row per update; a ground-state row also holds the total energy, as a `total_energy` diagnostic) |
 | `<run>/timings.json` | every launch in the run folder | where the time went, per state, level, iteration and step, including each process group's work |
 | `<prefix>.calc_info.json` | the whole workflow — one entry per task | the driver's record: what ran, in what order, whether it failed, and each task's wall time |
 | `<prefix>.out` | the whole workflow | humans |

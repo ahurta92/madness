@@ -11,8 +11,7 @@
 // (Applications.hpp): `Library::label()` + `Library::run_response(world, params,
 // scf, outdir) -> Results{metadata, properties, vibrational_analysis,
 // raman_spectra}`. So `ResponseApplication<molresponse_v3_lib>` runs the v3
-// pipeline through the same madqc workflow path as v2's molresponse_lib —
-// enabling a SAME-INPUT calc_info.json parity check (engine = v2 vs v3).
+// pipeline through the same madqc workflow path as v2's molresponse_lib.
 //
 // It builds a v3 GroundState from the moldft restart ARCHIVE (resolved from
 // scf_calc->work_dir, like v2's make_ground_context — NOT from the in-memory
@@ -192,10 +191,10 @@ struct molresponse_v3_lib {
   /// Output subdir name + the interface ResponseApplication reads.
   static const char *label() { return "molresponse"; }
 
-  /// Structured result returned to ResponseApplication (→ calc_info.json).
-  /// What the response task adds to calc_info.json: the stage times
-  /// ({"v3_timing": {plan_build, solve, assemble}}), for the wall-time lines at
-  /// the end of the log. Every value is in results.json.
+  /// Structured result returned to ResponseApplication, for the workflow's
+  /// in-memory record: the stage times ({"v3_timing": {plan_build, solve,
+  /// assemble}}), for the wall-time lines at the end of the log. A response
+  /// run writes no calc_info.json; every value is in results.json.
   struct Results {
     nlohmann::json metadata;
   };
@@ -719,8 +718,8 @@ struct molresponse_v3_lib {
     ResponseWorkflowOutput out =
         run_response_with_ground(world, gs, L, fock_json, in);
 
-    // 4. Map Output → Results: the stage times ride into calc_info.json for
-    //    the wall-time lines; the values and the stop reason are in results.json.
+    // 4. Map Output → Results: the stage times ride in the workflow's record
+    //    for the wall-time lines; the values and the stop reason are in results.json.
     Results res;
     res.metadata = {{"v3_timing", std::move(out.timing)}};
     return res;
