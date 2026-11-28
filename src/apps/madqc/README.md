@@ -144,6 +144,10 @@ writes none, and `analysis/ground_state/` holds no `moldft.calc_info.json`.
 application with no `results.json` entry (nemo, cis, cc2, mp2, oep,
 `--optimize`); `results_json_applications()` in
 `src/madness/chem/Applications.hpp` lists the applications that have one.
+A run folder written before this change keeps its old `<prefix>.calc_info.json`
+and `analysis/ground_state/moldft.calc_info.json`. A rerun neither updates nor
+deletes them, so they can describe an older launch than `results.json`; nothing
+reads them, and they can be deleted.
 
 The same ground-state location is used by `--wf=scf`, so adding response keeps
 its existing SCF work. `results.json` reflects the calculations published so
