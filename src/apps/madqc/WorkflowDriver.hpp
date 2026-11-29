@@ -37,12 +37,16 @@ inline void require_shared_run_layout(madness::World& world,
 inline std::shared_ptr<SCFApplication<moldft_lib>>
 make_scf_reference(madness::World &world, const Params &params) {
   auto reference = std::make_shared<SCFApplication<moldft_lib>>(world, params);
+  // The ground state reads a Dalton seed only when its block says `seed
+  // dalton`; the hook converts it into seeds/ground_state/ before the engine
+  // decides where to start.
   const auto directory = molresponse_v3::effective_dalton_dir(params);
-  if (!directory.empty())
+  if (params.get<CalculationParameters>().seed() == "dalton")
     reference->set_pre_run_hook(
         [directory](madness::World &w, const Params &p,
-                    const std::filesystem::path &output) {
-          molresponse_v3::seed_gs_from_dalton_dir(w, p, output, directory);
+                    const std::filesystem::path &output,
+                    const std::filesystem::path &run) {
+          molresponse_v3::seed_gs_from_dalton_dir(w, p, output, run, directory);
         });
   return reference;
 }
@@ -107,6 +111,14 @@ inline void run_workflow(madness::World &world,
   // logic and interdependent parameter follow later
   Params pm(world, parser);
   const auto &scf_parameters = pm.get<CalculationParameters>();
+  // A seed is read only when the input names it, and a seed's location key is
+  // set only with the seed that names it. Checked once, before any work.
+  if (const auto error = madness::seed_input_error(
+          {scf_parameters.seed(), scf_parameters.nwfile(), scf_parameters.seed_file(),
+           pm.get<IOParameters>().dalton_dir(), pm.get<ResponseParameters>().seed(),
+           pm.get<ResponseParameters>().dalton_dir()});
+      !error.empty())
+    throw std::runtime_error(error);
   const bool shared_scf = user_workflow == "scf" || user_workflow == "response";
   const bool shared_output = shared_scf && !parser.key_exists("optimize");
   const auto run_directory = std::filesystem::absolute(pm.prefix());
@@ -123,10 +135,9 @@ inline void run_workflow(madness::World &world,
   if (shared_scf && pm.get<IOParameters>().hdf5())
     throw std::runtime_error("shared SCF checkpoints require native archives");
   if (parser.key_exists("continue")) {
-    if (!shared_scf || (scf_parameters.restart() != "auto" &&
-                        scf_parameters.restart() != "iterate"))
+    if (!shared_scf || scf_parameters.restart() != "auto")
       throw std::runtime_error(
-          "--continue requires an SCF workflow with restart auto or iterate");
+          "--continue requires an SCF workflow with restart auto");
     require_scf_restart(world, scf_directory);
   }
   if (shared_scf && scf_parameters.restart() == "read_only") {
@@ -150,6 +161,14 @@ inline void run_workflow(madness::World &world,
     };
     absolute_dalton_dir(pm.get<IOParameters>());
     absolute_dalton_dir(pm.get<ResponseParameters>());
+    // `seed_file` likewise names a file beside the deck.
+    {
+      auto &scf = pm.get<CalculationParameters>();
+      const auto f = scf.seed_file();
+      if (!f.empty() && std::filesystem::path(f).is_relative())
+        scf.set_user_defined_value<std::string>(
+            "seed_file", std::filesystem::absolute(f).lexically_normal().string());
+    }
 
     // Deck-level `io` block (roadmap change 5): run-wide restart-backend
     // selection. `io backend hdf5` turns the HDF5 opt-in on for every task

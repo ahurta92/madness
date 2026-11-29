@@ -303,13 +303,15 @@ public:
   }
 
   /// Optional pre-run hook, invoked collectively INSIDE the SCF work directory
-  /// (cwd = the task dir, before the engine constructs its restart plan) and
-  /// only when the engine is about to run (Restart/Redo). The app layer uses it
-  /// to lay down a ground-state seed archive (e.g. madqc: `dalton.dir` ->
-  /// <prefix>.restartdata projected from the DALTON molden), which `restart
-  /// auto` then picks up like any other archive. chem/ stays ignorant of where
-  /// the seed comes from.
+  /// (cwd = the task dir, before the engine decides where to start), only when
+  /// the engine is about to run (Restart/Redo) and the ground state will start
+  /// from its seed (decide_ground_start). The app layer uses it to convert a
+  /// seed into <run>/seeds/ground_state/ (madqc: `seed dalton` -> the molden
+  /// orbitals of `dalton.dir`), which the engine then reads. chem/ stays
+  /// ignorant of where the seed comes from. Arguments: the work directory and
+  /// the run folder.
   using PreRunHook = std::function<void(World &, const Params &,
+                                        const std::filesystem::path &,
                                         const std::filesystem::path &)>;
   void set_pre_run_hook(PreRunHook h) { pre_run_hook_ = std::move(h); }
 
@@ -449,15 +451,19 @@ public:
         print("Next action is ", static_cast<int>(action),
               " (0=Ok,1=ReloadOnly,2=Restart,3=Redo)");
 
-      bool needs_seed = true;
       if constexpr (std::is_same_v<Calc, SCF>) {
-        needs_seed = reference->param.restart() == "none" ||
-            !has_saved_ground_state(world_, scf_checkpoint_directory(*reference));
-      }
-      if (pre_run_hook_ && needs_seed && (action == madness::NextAction::Restart ||
-                            action == madness::NextAction::Redo)) {
-        pre_run_hook_(world_, params_, pm.dir());
-        world_.gop.fence();
+        if (pre_run_hook_ && (action == madness::NextAction::Restart ||
+                              action == madness::NextAction::Redo)) {
+          const auto root = scf_checkpoint_directory(*reference);
+          const auto start = decide_ground_start(
+              saved_state_use_from_string(reference->param.restart()),
+              seed_kind_from_string(reference->param.seed()),
+              has_saved_ground_state(world_, root));
+          if (start.source == GroundStartSource::seed) {
+            pre_run_hook_(world_, params_, pm.dir(), root);
+            world_.gop.fence();
+          }
+        }
       }
       if (action == madness::NextAction::Restart ||
           action == madness::NextAction::Redo || action == madness::NextAction::Ok) {

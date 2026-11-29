@@ -3,6 +3,7 @@
 #include <madness/world/worldgop.h>
 #include <iostream>
 #include <sstream>
+#include <utility>
 
 using namespace madness;
 namespace {
@@ -113,6 +114,32 @@ int main(int argc, char** argv) {
             q.set_user_defined_value("convergence.bsh_residual.relative", 1e-4);
             rejects([&] { scf_iteration_request(q); }, "a programmatic relative tolerance is rejected");
         }
+        // Retired `restart` values name their replacement, programmatically and
+        // from a deck; the seed keys are advertised.
+        for (const auto& [value, replacement] : {std::pair<const char*, const char*>{"iterate", "`restart auto`"},
+                                                 {"ao", "`seed file` with `seed_file"},
+                                                 {"nwchem", "`seed nwchem`"}}) {
+            check(message([&] { p.validate_input_value("restart", value); }).find(replacement) != std::string::npos,
+                  "a retired restart value names its replacement");
+            ScfDeck deck;
+            check(message([&] { deck.read(world, std::string("dft\n restart ") + value + "\nend\n"); })
+                      .find(replacement) != std::string::npos, "a deck with a retired restart value names its replacement");
+        }
+        for (const auto* value : {"auto", "none", "read_only"}) {
+            ScfDeck deck;
+            check(message([&] { deck.read(world, std::string("dft\n restart ") + value + "\nend\n"); }).empty(),
+                  "a current restart value is read");
+        }
+        {
+            ScfDeck deck;
+            check(message([&] { deck.read(world, "dft\n seed file\n seed_file /Some/Path.restartdata\nend\n"); }).empty() &&
+                  deck.seed() == "file" && deck.seed_file() == "/Some/Path.restartdata", "seed and seed_file are read, the path's case kept");
+            ScfDeck bad;
+            check(!message([&] { bad.read(world, "dft\n seed guess\nend\n"); }).empty(), "an unknown seed is refused");
+        }
+        check(printed.find("seed ") != std::string::npos && printed.find("seed_file ") != std::string::npos,
+              "seed and seed_file are advertised");
+        check(response_listing.find("seed ") != std::string::npos, "the response seed is advertised");
         p.set_user_defined_value("freeze_occupied", true);
         check(scf_iteration_request(p).targets.empty(), "frozen default writes no target; the model selects the residual");
         rejects([&] { p.validate_input_value("dconv", "1e-5"); }, "dconv is retired for SCF");

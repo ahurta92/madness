@@ -51,17 +51,9 @@ struct Seed {
   }
 };
 
-// The seed description in `folder`, read without changing anything there.
-// Nothing when it is missing, unreadable, not a seed, or has no archive.
-inline std::optional<it::NodeDescription> inspect_seed(const fs::path& folder) {
-  try {
-    if(!fs::is_directory(it::Node(folder).archive())) return std::nullopt;
-    std::ifstream file(folder/"description.json");
-    auto d=it::read_description(json::parse(file));
-    if(d.kind!="seed") return std::nullopt;
-    return d;
-  } catch(const std::exception&) {return std::nullopt;}
-}
+// The seed description in `folder`, read without changing anything there
+// (the node module's read-only reader).
+using it::inspect_seed;
 
 enum class SeedMatch {missing,matches,differs};
 inline SeedMatch match_seed(const std::optional<it::NodeDescription>& d,const json& settings) {

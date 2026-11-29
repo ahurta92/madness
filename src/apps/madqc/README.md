@@ -54,19 +54,78 @@ operators and reset KAIN and comparison history. Missing history is reported
 as unavailable, never as a zero change. The final requested representation must
 be reached even if an earlier protocol meets the requested tolerances.
 
-`restart auto` reuses a usable checkpoint whose measured metrics satisfy the
-request; otherwise it continues with fresh checks. Each restart receives a
+`restart auto` reuses a usable saved state whose measured metrics satisfy the
+request; otherwise it continues from it with fresh checks. Each restart receives a
 fresh `maxiter` update allowance. `--continue` additionally requires an existing
-shared SCF checkpoint. `restart none` starts fresh. `restart read_only` and
-`--restart_info=<run-directory>` are for inspection and plotting.
+saved ground state. `restart none` sets the saved state aside (the next save
+replaces it). `restart read_only` and `--restart_info=<run-directory>` are for
+inspection and plotting.
 Checkpoint saves default to endpoints; `checkpoint.every_iterations N` enables
 additional saves. Selected-checkpoint damage is an error, not a silent fallback
 to an analysis file. Shared restart archives use the native format.
 
 The response workflow first obtains a qualified SCF checkpoint. The response
-engine loads that exact source. DALTON ground-state seeding uses the same SCF
-setup for `--wf=scf` and `--wf=response`; an existing shared restart wins over a
-seed. Configure `io.dalton.dir` to use an import directory.
+engine loads that exact source.
+
+## Restart, seed, guess
+
+Three kinds of starting functions, and the words are kept apart:
+
+- **Saved state**: functions this run solved and saved in a node folder under
+  `<run>/states/`. Starting from one is a **restart**.
+- **Seed**: functions that come from somewhere else: a Dalton calculation, an
+  NWChem calculation, or a MADNESS restart file of another run. A seed is used
+  only when the input names it with `seed`.
+- **Guess**: the starting functions MADNESS builds itself when it has neither
+  (for the ground state, the atomic guess).
+
+A ground state starts from the first of these that applies:
+
+1. its saved state in `states/ground_state/`, unless the dft block says `restart none`;
+2. the seed the dft block names with `seed`;
+3. the guess.
+
+Nothing else is read. A loose `<prefix>.restartdata` or `<prefix>.restartaodata`
+in the run folder is not read; when one is there the log says it was ignored and
+how to name it. With `restart none` the log says the saved state is set aside.
+
+| dft block key | Values | Meaning |
+|---|---|---|
+| `restart` | `auto` (default), `none`, `read_only` | what to do with the saved state: use it, set it aside, or use it without iterating (an error if there is none). `iterate`, `ao` and `nwchem` are retired and name their replacement. |
+| `seed` | `none` (default), `dalton`, `nwchem`, `file` | the seed to start from when there is no saved state (or with `restart none`) |
+| `seed_file` | a path | with `seed file`: a MADNESS restart file of another run, `<name>.restartdata` (orbitals, geometry checked) or `<name>.restartaodata` (AO projections) |
+| `nwfile` | a base name | with `seed nwchem`: the NWChem `.out`/`.movecs` files |
+
+The Dalton directory is `io.dalton.dir` (the response block's `dalton.dir` is an
+alias). A seed needs its location key, and a location key needs the `seed` that
+names it: `dalton.dir` without any `seed dalton`, `nwfile` without `seed nwchem`,
+or `seed_file` without `seed file` is an input error. A seed made for another
+geometry is an error.
+
+A Dalton seed is converted once into `<run>/seeds/ground_state/` (a node of kind
+`seed`, whose lineage names the Dalton directory and the geometry check); a rerun
+that needs the seed again reuses it, and a seed from another source is replaced,
+with a message. A `seed file` is read where it is, not copied. An NWChem seed is
+converted from its files at every start from it. The saved ground state records
+in its lineage what it started from: `{"start": "seed", ...}` with the seed's
+source, or `{"start": "guess"}`; a restart keeps the lineage of the state it
+continues.
+
+The response block reads Dalton seeds only when it says `seed dalton`; its start
+order is otherwise unchanged: the state's own saved state, the nearest saved
+frequency, a seed in `seeds/response/`, the guess.
+
+```text
+dft
+    seed      dalton
+end
+io
+    dalton.dir  dalton
+end
+response
+    seed      dalton
+end
+```
 
 ## Printed output and inputs
 

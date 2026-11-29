@@ -123,7 +123,8 @@ Full Raman and 2PA retain their documented preliminary scientific status.
 
 Build `madqc` for application runs. CMake continues to build the response
 private test targets and analysis/import tools, including `dump_mra_trees`,
-`seed_from_dalton`, `seed_moldft_from_dalton` and `tpa_from_dalton`. Existing
+`seed_from_dalton` and `tpa_from_dalton` (the ground-state Dalton seed is made
+by `madqc` itself with `seed dalton`). Existing
 optional HDF5 utilities remain supported; shared HDF5 restart is deferred.
 
 Run `ctest -R madness/test/molresponse` for engine tests and the `response_*`

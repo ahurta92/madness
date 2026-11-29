@@ -80,7 +80,8 @@ struct ExecutorSettings {
   madness::iteration::Verbosity verbosity = madness::iteration::Verbosity::detail;
   std::string       calc_dir;      // the response analysis directory
   // DALTON nearest-frequency seed for FD legs absent from the RSPVEC (the
-  // derived two-photon legs at omega_f/2). Set from the deck (`dalton.dir`,
+  // derived two-photon legs at omega_f/2). Set from the deck (response `seed dalton`
+  // with `dalton.dir`,
   // `seed.freq_tol`) or --dalton-dir/--seed-freq-tol. 0 = off (2026-09-09).
   std::string       dalton_dir;
   double            seed_freq_tol         = 0.0;

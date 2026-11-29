@@ -29,6 +29,7 @@ with tempfile.TemporaryDirectory(prefix='madqc-seed-') as scratch:
  convergence.density_change 1000
  convergence.energy_change 1000
  print_level 0
+ seed dalton
 end
 io
  dalton.dir {seed}
@@ -50,7 +51,7 @@ end
             'convergence.bsh_residual 1000\n convergence.density_change 1000\n convergence.energy_change 1000',
             'convergence.bsh_residual 5e-4\n convergence.density_change 1e-4\n convergence.energy_change 1e-6')
         assert 'maxiter 30' in accurate and 'energy_change 1e-6' in accurate
-        cold = accurate.replace(f'io\n dalton.dir {seed}\nend\n','')
+        cold = accurate.replace(f'io\n dalton.dir {seed}\nend\n','').replace(' seed dalton\n','')
         for prefix, text in [('cold',cold),('seeded',accurate)]:
             result=run(prefix,text)
             assert result.returncode==0,result.stdout+result.stderr
@@ -73,10 +74,12 @@ end
     root=work/'seeded'
     pointer=root/'checkpoints/ground_state/tasks/scf/latest'
     previous=pointer.read_bytes()
-    assert json.loads((root/'analysis/ground_state/seeded.gs_seed.json').read_text())['n_occ']==5
-    # A native shared checkpoint is authoritative even after the import archive is removed.
-    for archive in (root/'analysis/ground_state').glob('seeded.restartdata*'):
-        archive.unlink()
+    seed_node=json.loads((root/'seeds/ground_state/description.json').read_text())
+    assert seed_node['kind']=='seed' and seed_node['details']['n_occ']==5
+    assert not list((root/'analysis/ground_state').glob('seeded.restartdata*')), 'a loose seed archive was written'
+    # A saved ground state wins over the seed, even after the seed is removed.
+    import shutil
+    shutil.rmtree(root/'seeds/ground_state')
     repeated=run('seeded')
     assert repeated.returncode==0,repeated.stdout+repeated.stderr
     assert pointer.read_bytes()==previous

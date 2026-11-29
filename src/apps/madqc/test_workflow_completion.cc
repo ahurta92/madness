@@ -207,9 +207,9 @@ void nemo_repeat_case(World& world, const fs::path& root) {
         using SCFApplication<nemo_lib>::SCFApplication;
         void continue_with_more_iterations() {
             params_.get<CalculationParameters>().set_user_defined_value("maxiter", 30);
-            params_.get<CalculationParameters>().set_user_defined_value("restart", std::string("iterate"));
+            params_.get<CalculationParameters>().set_user_defined_value("restart", std::string("auto"));
             calc()->get_calc()->param.set_user_defined_value("maxiter", 30);
-            calc()->get_calc()->param.set_user_defined_value("restart", std::string("iterate"));
+            calc()->get_calc()->param.set_user_defined_value("restart", std::string("auto"));
         }
     } app(world, params);
     app.run(root);

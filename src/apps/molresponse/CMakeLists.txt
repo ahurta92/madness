@@ -188,10 +188,8 @@ add_mad_executable(es_overlap "tools/es_overlap.cpp;GroundState.cpp" "MADchem")
 # path in and breaks the xeonmax toolchain — see es_bench MPI notes).
 add_mad_executable(seed_from_dalton "tools/seed_from_dalton.cpp;GroundState.cpp" "MADchem")
 
-# dalton-cis-seed (GS): project the occupied DALTON/molden MOs and write a
-# moldft version-4 .restartdata (native path only, no HDF5). Ground-state analogue
-# of seed_from_dalton; moldft --restart resumes from it (SCF::load_mos).
-add_mad_executable(seed_moldft_from_dalton "tools/seed_moldft_from_dalton.cpp;GroundState.cpp" "MADchem")
+# The ground-state Dalton seed is made by madqc itself: dft `seed dalton` with
+# io `dalton.dir` writes <run>/seeds/ground_state/ (seed_gs_from_dalton_dir).
 
 
 

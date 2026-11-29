@@ -78,6 +78,7 @@ set(MADCHEM_HEADERS
     LadderPlanner.h
     ScfContinuation.h
     RestartPlan.h
+    GroundStart.h
     PathManager.hpp
     Applications.hpp
     Drivers.hpp
@@ -244,6 +245,8 @@ if(BUILD_TESTING)
   endif()
   # The planner, plan_ladder (DESIGN B6, D7): pure, a table of cases.
   add_unittests(chem "test_plan_ladder.cc" "MADworld;nlohmann_json::nlohmann_json" "unittests;short")
+  # Where a ground state starts (saved state, named seed, guess) and the seed input checks: pure.
+  add_unittests(chem "test_ground_start.cc" "MADworld" "unittests;short")
   # Who decides convergence and the settings table (DESIGN B8, B9): pure.
   add_unittests(chem "test_convergence_settings.cc" "MADworld;nlohmann_json::nlohmann_json" "unittests;short")
   # Measurement-based shared policy; pure scalar fixtures, no numerical solve.

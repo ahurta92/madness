@@ -45,9 +45,12 @@
 
 namespace madness {
 
-/// what the user asked for with the `restart` keyval
+/// what the user asked for with the `restart` keyval, for the prefix-file
+/// planner of the engines outside the scf and response workflows
 ///
 /// `automatic` is spelled "auto" in input files -- `auto` is a C++ keyword.
+/// `iterate`, `ao` and `nwchem` are no longer input values (GroundStart.h:
+/// retired_restart_value); they remain reachable programmatically only.
 enum class RestartMode {
     automatic,   ///< look at what is on disk and choose (the default)
     none,        ///< ignore everything on disk, start from the initial guess
@@ -58,9 +61,9 @@ enum class RestartMode {
     nwchem,      ///< read an NWChem movecs file and iterate
 };
 
-/// the six spellings accepted by the `restart` keyval, for allowed_values
+/// the spellings the `restart` keyval accepts as current values
 inline std::vector<std::string> restart_mode_names() {
-    return {"auto", "none", "iterate", "read_only", "ao", "nwchem"};
+    return {"auto", "none", "read_only"};
 }
 
 inline std::string to_string(const RestartMode m) {

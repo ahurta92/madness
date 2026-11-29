@@ -2,19 +2,17 @@
 #define MOLRESPONSE_V3_SOLVERS_DALTON_GS_SEED_HPP
 
 // ===========================================================================
-// GROUND-STATE SEED FROM A DALTON MOLDEN FILE (2026-09-09) — the library form
-// of tools/seed_moldft_from_dalton, so the madqc response workflow can seed
-// moldft itself when the deck carries `dalton.dir` (the seeding showcase:
-// every stage starts from the basis-set calculation).
+// GROUND-STATE SEED FROM A DALTON MOLDEN FILE (2026-09-09): madqc's
+// `seed dalton` for the ground state (madqc_adapter.hpp, seed_gs_from_dalton_dir,
+// which writes <run>/seeds/ground_state/).
 //
 // Projects the n_occ occupied DALTON/molden MOs onto the MRA basis at the
 // run's box L and (thresh, k), Loewdin-orthonormalizes them (independent MRA
 // projections leave O(1e-4) mutual overlaps that SCF::load_mos does not clean,
 // and an unorthonormal first density collapsed water to -106.9 Ha), and writes
-// <prefix>.restartdata through RestartMetadata (chem/Restart.h) — the same
-// header SCF::save_mos writes, so SCF::load_mos / `restart auto` resume from it
-// as from any other archive. converged_for_dconv is left "unknown", so the
-// plan is `iterate`, never `read_only`: the DALTON orbitals are a guess.
+// <out_prefix>.restartdata through RestartMetadata (chem/Restart.h) — the same
+// header SCF::save_mos writes, so SCF::load_mos reads it as any other archive.
+// The DALTON orbitals are a seed: the SCF iterates from them.
 //
 // Conventions (pinned by the tool's A/B, water 10 -> 5 SCF iterations):
 //   * aocc = 1.0 per occupied spatial orbital (moldft doubles for closed
@@ -89,9 +87,8 @@ struct GsSeedOptions {
   std::string xc       = "hf";    ///< provenance only (load_mos discards)
   std::string localize = "canon"; ///< provenance only
   int         nio      = 1;
-  /// Extra archive prefixes to write the SAME seed to (e.g. "<prefix>.gs_seed"):
-  /// moldft's save_mos overwrites <prefix>.restartdata on its first save, so a
-  /// preserved copy is the only record of what the SCF started from.
+  /// Extra archive prefixes to write the SAME seed to (none in madqc: the seed
+  /// node is never written by a solve, so it is its own record).
   std::vector<std::string> extra_prefixes;
   /// Molecule to stamp into the RestartMetadata. RestartPlan matches the
   /// archive geometry against the deck at 1e-8 bohr and its eprec exactly;

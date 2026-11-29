@@ -30,12 +30,11 @@ those runs comparable.
 
 | target | tool | DALTON input | status |
 |---|---|---|---|
-| Ground state (SCF orbitals) | `seed_moldft_from_dalton` | `molden.inp` | ✅ |
 | Excited states, TDA | `seed_from_dalton` | `RSPVEC` (excitation eigenvectors) | ✅ |
 | Excited states, Full/RPA | `seed_from_dalton --full` | `RSPVEC` (X and Y blocks) | ✅ |
-| Frequency-dependent response | in-solver, `dalton.dir` | `RSPVEC` (linear-response N(ω), exact frequency; `seed.freq_tol` for nearest) | ✅ |
-| Excited states, in-solver | `dalton.dir` | `RSPVEC` (EXCITLAB records) | ✅ |
-| Ground state, in-solver | `dalton.dir` (madqc pre-run hook) | `molden.inp` | ✅ |
+| Frequency-dependent response | in-solver, response `seed dalton` | `RSPVEC` (linear-response N(ω), exact frequency; `seed.freq_tol` for nearest) | ✅ |
+| Excited states, in-solver | response `seed dalton` | `RSPVEC` (EXCITLAB records) | ✅ |
+| Ground state, in-solver | dft `seed dalton` (madqc pre-run hook, `seeds/ground_state/`) | `molden.inp` | ✅ |
 
 DALTON writes two files we consume, both from an ordinary run:
 
@@ -50,21 +49,14 @@ the orbitals portably.
 
 ## Ground state
 
-```bash
-seed_moldft_from_dalton --molden=<dalton>/molden.inp --n-occ=5 --out=mad \
-                        --L=200 --thresh=1e-4
-moldft --input=gs.in          # deck contains `restart true`, matching prefix/L
-```
-
-This writes a `mad.restartdata` archive in moldft's own format, so moldft resumes
-from it with **no change to the SCF code**. The MADNESS SCF then re-converges to
-its own MRA minimum — the DALTON orbitals are a starting guess, not a constraint.
-
-Two couplings to respect:
-- **`--L` must match the deck's box size.** moldft's loader hard-errors on a box
-  mismatch (it tolerates and re-projects a `k`/threshold mismatch).
-- `--thresh` sets the projection resolution; seeding at the rung you intend to
-  start from avoids an immediate re-projection.
+The ground-state seed is made by `madqc` itself: dft `seed dalton` with
+`io.dalton.dir` pointing at a folder that holds `molden.inp` (loose or in a unique
+`*.tar.gz`; `RSPVEC` is not needed for the ground state). The occupied molden
+orbitals are projected at the deck's box and first protocol rung,
+Löwdin-orthonormalized and written to `<run>/seeds/ground_state/`; the SCF starts
+from them and re-converges to its own MRA minimum. (The former
+`seed_moldft_from_dalton` tool, which wrote a loose `<prefix>.restartdata`, is
+retired: nothing reads a loose restart file unless `seed file` names it.)
 
 ## Excited states
 
@@ -140,20 +132,24 @@ doing before trusting any new seeded workflow:
    changes the path, not the destination. If they differ, the seed is wrong, not
    better.
 
-## In-solver seeding from the deck (`dalton.dir`)
+## In-solver seeding from the deck (`seed dalton`)
 
-Since 2026-09-09 every stage can be seeded from ONE DALTON directory named in the
-deck (`io.dalton.dir`), without running the projection tools by hand:
+Every stage can be seeded from ONE DALTON directory named in the deck
+(`io.dalton.dir`), without running the projection tools by hand. A block reads
+the seed only when it says `seed dalton`; `dalton.dir` without any `seed dalton`
+is an input error (see "Restart, seed, guess" in `src/apps/madqc/README.md`):
 
 ```
 dft
   protocol [1e-6]        # request a single fine stage explicitly
+  seed     dalton        # the ground state starts from the molden orbitals
 end
 io
   backend    native                        # shared restart archives
   dalton.dir /path/to/dalton/seed          # run-wide seed: loose RSPVEC + molden.inp, or a unique *.tar.gz
 end
 response
+  seed            dalton                    # response states start from the RSPVEC records
   seed.freq_tol   0.01                      # nearest DALTON N(ω) for legs not in the RSPVEC
   seed.es_y       zero                      # zero | dalton: write the DALTON Y block into the ES seed?
 end
@@ -164,20 +160,21 @@ stage — the SCF, the frequency-dependent legs and the excited states; the
 response-block `dalton.dir` / `hdf5` remain as aliases and lose when both are
 given.
 
-- **Ground state.** `madqc` installs a pre-run hook on the SCF application: when
-  `dalton.dir` is set and no `<prefix>.restartdata` exists, the molden orbitals are
-  projected (Löwdin-orthonormalized) and written as the SCF restart, so moldft
-  starts from the DALTON orbitals. A preserved copy `<prefix>.gs_seed.restartdata`
-  (plus `.h5` when `hdf5` is on) and a `<prefix>.gs_seed.json` record what was
-  seeded; the converged GS is mirrored to `<archive>.h5` when `hdf5` is on.
+- **Ground state.** With dft `seed dalton`, `madqc` installs a pre-run hook on the
+  SCF application: when the ground state has no saved state (or `restart none`),
+  the molden orbitals are projected (Löwdin-orthonormalized) and written once to
+  `<run>/seeds/ground_state/` (a node of kind `seed`; its lineage names the Dalton
+  directory, the molden file and the geometry check), and the SCF starts from
+  them. A rerun that needs the seed again reuses it. A saved ground state always
+  wins over the seed.
 - **Frequency-dependent response.** A dipole FD leg whose frequency matches an
   `XDIPLEN` record to 1e-9 au starts from that vector. Derived legs (the two-photon
   legs at ω_f/2) never match; `seed.freq_tol > 0` takes the closest record within
-  the tolerance as the initial guess (`seed_kind = dalton_nearest` in the metadata).
+  the tolerance as its seed (`seed_kind = dalton_nearest` in the metadata).
 - **Excited states.** `EXCITLAB` records (sorted by energy) become the seed
   `<run>/seeds/response/excited-<model>/` at the active protocol, gauge-rotated
   onto the MRA orbitals and Q-projected; a set with a save of its own wins, and a
-  seed is only a starting guess (never a saved state, never changed by a solve). The Full
+  seed is only a starting point (never a saved state, never changed by a solve). The Full
   solver does not start from that bundle directly: an iteration-0 bundle is routed
   seed → KAIN-free TDA warm-up (`excited.tda_warmup_iters` steps from the seed's X
   block) → promotion to Full with y = 0, the same path the cold guess takes. A

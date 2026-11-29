@@ -40,6 +40,7 @@
 #ifndef MADNESS_CHEM_CALCULATIONPARAMETERS_H__INCLUDED
 #define MADNESS_CHEM_CALCULATIONPARAMETERS_H__INCLUDED
 
+#include <madness/chem/GroundStart.h>
 #include <madness/chem/ConvergenceSettings.h>
 #include<madness/chem/molecule.h>
 #include<madness/chem/molecularbasis.h>
@@ -76,6 +77,8 @@ struct CalculationParameters : public QCCalculationParametersBase {
           key.starts_with("convergence.bsh_residual") || key.starts_with("convergence.density_change") ||
           key.starts_with("convergence.energy_change") || key.starts_with("convergence.kinetic_change");
       if (shared && !scf_input_owner) throw std::invalid_argument("unknown input for this engine: " + key);
+      if (key == "restart")
+          if (const auto retired = retired_restart_value(value); !retired.empty()) throw std::invalid_argument(retired);
       if (scf_input_owner) {
           if (retired_scf_input(key)) throw std::invalid_argument("unknown input: " + key);
           if (const auto retired = iteration::retired_convergence_input(key)) throw std::invalid_argument(*retired);
@@ -89,7 +92,7 @@ struct CalculationParameters : public QCCalculationParametersBase {
   }
 
   // A prefix may include an explicit output directory on a case-sensitive filesystem.
-  std::set<std::string> case_sensitive_keys() const override { return {"prefix"}; }
+  [[nodiscard]] std::set<std::string> case_sensitive_keys() const override { return {"prefix", "seed_file"}; }
   std::set<std::string> full_precision_keys() const override {
       return {"accuracy.bsh_residual", "accuracy.kinetic_trace_change", "progress.minimum_relative_improvement",
               "convergence.bsh_residual", "convergence.bsh_residual.relative",
@@ -173,14 +176,22 @@ struct CalculationParameters : public QCCalculationParametersBase {
 		initialize<bool>  ("plotcube",false,"If true also write Gaussian .cube files (for Avogadro/VMD) alongside .dx");
 		initialize<std::string> ("localize","new","localization method",{"pm","boys","new","new_sys","cholesky","canon"});
 		initialize<std::string> ("pointgroup","c1","use point (sub) group symmetry if not localized",{"c1","c2","ci","cs","c2v","c2h","d2","d2h"});
-		initialize<std::string>("restart","auto","where the initial orbitals come from: auto picks "
-				"between none/iterate/read_only by what is on disk",
-				{"auto","none","iterate","read_only","ao","nwchem"});
+		initialize<std::string>("restart","auto","what to do with the saved state of this run: auto uses it "
+				"when there is one, none sets it aside (the next save replaces it), read_only uses it "
+				"without iterating. The retired values iterate, ao and nwchem stay registered and give "
+				"their replacement",
+				{"auto","none","read_only","iterate","ao","nwchem"});
+		initialize<std::string>("seed","none","functions from another calculation to start from when "
+				"there is no saved state (or with restart none): dalton (from `dalton.dir`), nwchem (from "
+				"`nwfile`), file (a MADNESS restart file named by `seed_file`). Only a named seed is read",
+				{"none","dalton","nwchem","file"});
+		initialize<std::string>("seed_file","","with `seed file`: the path of a MADNESS restart file of "
+				"another run (<name>.restartdata, or <name>.restartaodata for AO projections)");
 		// Retired in favour of the `restart` modes above, but kept registered so a
 		// deck that still sets them gets a migration error instead of the single
 		// easily-missed warning that ignore_unknown_keys would produce. See the
 		// guard at the end of set_derived_values().
-		initialize<bool>  ("restartao",false,"RETIRED -- use restart=ao");
+		initialize<bool>  ("restartao",false,"RETIRED -- use seed=file with seed_file=<prefix>.restartaodata");
 		initialize<bool>  ("no_compute",false,"RETIRED -- use restart=read_only");
 		initialize<bool>  ("save",true,"if true save orbitals to disk");
 		initialize<int>   ("maxsub",10,"size of iterative subspace ... set to 0 or 1 to disable");
@@ -241,7 +252,8 @@ struct CalculationParameters : public QCCalculationParametersBase {
 		initialize<int> ("loadbalparts",2,"??");
 
           //Keyword to use nwchem output for initial guess
-          initialize<std::string> ("nwfile","none","Base name of nwchem output files (.out and .movecs extensions) to read from");
+          initialize<std::string> ("nwfile","none","with `seed nwchem`: base name of the NWChem output files "
+                  "(.out and .movecs extensions) the seed is read from");
 
 	}
 
@@ -338,6 +350,9 @@ struct CalculationParameters : public QCCalculationParametersBase {
 	/// Returns the spelling rather than the RestartMode enum because RestartPlan.h
 	/// includes this header, so the dependency cannot run the other way.
 	std::string restart() const {return get<std::string>("restart");}
+	/// the `seed` keyval as a string; parse with seed_kind_from_string() (GroundStart.h)
+	[[nodiscard]] std::string seed() const {return get<std::string>("seed");}
+	[[nodiscard]] std::string seed_file() const {return get<std::string>("seed_file");}
 	bool restart_cphf() const {return get<bool>("restart_cphf");}
 
 	int maxsub() const {return get<int>("maxsub");}
@@ -469,7 +484,9 @@ struct CalculationParameters : public QCCalculationParametersBase {
         // with different semantics after one warning nobody reads. They stay
         // registered and erroring until the migration is old news.
         if (is_user_defined("restartao"))
-        	error("\n\n`restartao` has been retired: use `restart ao` instead\n\n");
+        	error("\n\n`restartao` has been retired: use `seed file` with `seed_file <prefix>.restartaodata`\n\n");
+        if (const auto retired = retired_restart_value(restart()); !retired.empty())
+        	error(("\n\n" + retired + "\n\n").c_str());
         if (is_user_defined("no_compute"))
         	error("\n\n`no_compute` has been retired: use `restart read_only` instead\n\n");
         if (is_user_defined("nv_factor"))

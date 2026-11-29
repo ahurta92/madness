@@ -36,6 +36,16 @@ const json& orbitals(const it::NodeDescription& d) { return d.details.at("orbita
 
 std::filesystem::path ground_state_node(const std::filesystem::path& run) { return run / "states" / "ground_state"; }
 std::filesystem::path virtuals_node(const std::filesystem::path& run) { return run / "states" / "virtuals"; }
+std::filesystem::path ground_state_seed(const std::filesystem::path& run) { return run / "seeds" / "ground_state"; }
+
+std::optional<it::NodeDescription> read_seed(World& world, const std::filesystem::path& folder) {
+    const auto text = cp::detail::on_root(world, [&] {
+        const auto seed = it::inspect_seed(folder);
+        return seed ? it::description_record(*seed).dump() : std::string{};
+    });
+    if (text.empty()) return std::nullopt;
+    return it::read_description(json::parse(text));
+}
 
 std::optional<it::NodeDescription> read_node(World& world, const std::filesystem::path& folder) {
     // No saved state only when neither a description nor an archive is there

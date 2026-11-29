@@ -120,6 +120,22 @@ inline IterationMetrics stored_metrics(const NodeDescription& description, const
     return result;
 }
 
+// The seed description in `folder`, read without changing anything there:
+// unlike Node::inspect it finishes no interrupted save, since a solve never
+// writes a seed. Nothing when it is missing, unreadable, not a seed, or has no
+// archive.
+inline std::optional<NodeDescription> inspect_seed(const std::filesystem::path& folder) {
+    try {
+        if (!std::filesystem::is_directory(folder / "archive")) return std::nullopt;
+        std::ifstream file(folder / "description.json");
+        auto d = read_description(nlohmann::json::parse(file));
+        if (d.kind != "seed") return std::nullopt;
+        return d;
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+}
+
 class Node {
 public:
     explicit Node(std::filesystem::path folder) : folder_(std::move(folder)) {}

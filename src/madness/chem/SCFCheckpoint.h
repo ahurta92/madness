@@ -9,8 +9,17 @@ namespace madness {
 std::filesystem::path ground_state_node(const std::filesystem::path& run);
 std::filesystem::path virtuals_node(const std::filesystem::path& run);
 
+/// The ground-state seed of a run: <run>/seeds/ground_state/, a node of kind
+/// "seed" holding functions converted from another calculation (Dalton,
+/// NWChem). A solve never writes it.
+std::filesystem::path ground_state_seed(const std::filesystem::path& run);
+
 /// Collective read of a node's description; rank 0 alone touches the folder.
 std::optional<iteration::NodeDescription> read_node(World& world, const std::filesystem::path& folder);
+
+/// Collective, read-only read of a seed's description (iteration::inspect_seed):
+/// nothing when there is no seed in `folder`.
+std::optional<iteration::NodeDescription> read_seed(World& world, const std::filesystem::path& folder);
 
 /// What later calculations record to know whether a saved node has changed:
 /// its settings, its level and its save time.

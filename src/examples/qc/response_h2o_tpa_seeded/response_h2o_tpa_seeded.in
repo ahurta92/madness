@@ -1,6 +1,7 @@
 # Water, two RPA excited states and their two-photon absorption, SEEDED from
 # DALTON: the seeded half of a pair with response_h2o_tpa (same deck, cold
-# guess). io.dalton.dir points at dalton/, a DALTON (master 984913d) HF/aug-cc-pVDZ
+# guess). `seed dalton` in the dft and response blocks names the seed, and
+# io.dalton.dir points at it: dalton/, a DALTON (master 984913d) HF/aug-cc-pVDZ
 # **RESPONSE *QUADRATIC .TWO-PHOTON run at this geometry (inputs h2o_tpa.dal and
 # h2o.mol, output h2o_tpa.out; DALTON omega 0.32186 / 0.38334, D_linear 2.19 /
 # 21.0). The seed reaches every stage: the SCF starts from the molden orbitals,
@@ -27,6 +28,7 @@ dft
     l         200.0
     localize  new
     maxiter   30
+    seed      dalton
 end
 
 io
@@ -43,6 +45,7 @@ response
     convergence.density_change 0.0005
     convergence.energy_change 0.0005
     maxiter               60
+    seed                  dalton
     seed.freq_tol         0.01
     print_level           1
 end

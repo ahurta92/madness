@@ -97,11 +97,12 @@ struct IOParameters : public QCCalculationParametersBase {
         {"native", "hdf5"});
     initialize<std::string>(
         "dalton.dir", "",
-        "run-wide seed directory: a DALTON run (loose RSPVEC + molden.inp, or a "
-        "unique *.tar.gz) that seeds every stage of this calculation — the SCF "
-        "(molden orbitals), the frequency-dependent response legs (XDIPLEN/... "
-        "records) and the excited states (EXCITLAB records). The response-block "
-        "`dalton.dir` is kept as a working alias; this one wins when both are set.");
+        "run-wide Dalton seed directory: a DALTON run (loose RSPVEC + molden.inp, or a "
+        "unique *.tar.gz). Read only by the blocks that say `seed dalton`: the dft "
+        "block (molden orbitals for the ground state) and the response block (the "
+        "frequency-dependent legs from XDIPLEN/... records, the excited states from "
+        "EXCITLAB records). Set without any `seed dalton` it is an input error. The "
+        "response-block `dalton.dir` is kept as an alias; this one wins when both are set.");
   }
 
   std::string get_tag() const override { return std::string(tag); }

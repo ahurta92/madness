@@ -850,6 +850,10 @@ public:
             "letting the written targets decide convergence currently requires "
             "a named moldft stage");
         calc.validate_progress_controls();
+        // This path keeps no node folders, so it has no seeds/ground_state and
+        // reads no seed file; `seed nwchem` works as before through `nwfile`.
+        MADNESS_CHECK_THROW(calc.param.seed() == "none" || calc.param.seed() == "nwchem",
+                            "seed dalton and seed file are read only by the scf and response workflows");
         double xsq = x.sumsq();
         if (xsq == coords_sum) {
             return calc.current_energy;

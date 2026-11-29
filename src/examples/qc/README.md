@@ -41,10 +41,11 @@ ctest -R "madness/test/qc/nemo_he_hf"  # one case
 cmake --build . --target check-qctest-madness
 ```
 
-**Every run starts from an empty working directory.** `madqc` writes its per-task
-scratch to `<case>/task_0/<calc>/` and restarts from `mad.restartdata.*` if it finds
-it, so a second run in the same directory converges onto the first run's orbitals
-rather than solving the deck. `run_qctest.py` therefore erases the working directory
+**Every run starts from an empty working directory.** `madqc` restarts from what an
+earlier run left there (a ground state or response from its saved states under
+`<case>/<prefix>/states/`, the other applications from `<prefix>.restartdata.*` in
+their task directory), so a second run in the same directory converges onto the first
+run's orbitals rather than solving the deck. `run_qctest.py` therefore erases the working directory
 before staging the case. It only does so where it can tell the directory is a scratch
 one -- empty, carrying the `.qctest_workdir` marker, or holding this case's own output
 -- and otherwise refuses rather than deleting; `--clean` overrides.
@@ -110,7 +111,7 @@ DALTON's numbers with MADNESS's own. They were timed on the same Neoverse-N1 hos
 | `response_h2o_raman_tpa` | `response` | H₂O | at the HF/aug-cc-pVQZ optimized geometry: α(0) xyz, one Raman component, two RPA excited states and their 2PA — the nightly case | 1951 s | verylong |
 | `response_lih_raman_full` | `response` | LiH | **full vibrational Raman** (`raman.nuc_atom -1`): all six polarizability-gradient coordinates, the Hessian from the same nuclear response states, the stretch frequency, Raman activity and depolarization ratio | 257 s† | verylong |
 | `response_h2o_tpa` | `response` | H₂O | two RPA roots + their 2PA from the cold guess; the unseeded half of a pair | 3319 s† | verylong |
-| `response_h2o_tpa_seeded` | `response` | H₂O | the same seeded from DALTON (`io.dalton.dir`, a committed HF/aug-cc-pVDZ `.TWO-PHOTON` run): SCF, ES and the 2PA legs all start from the seed; iteration caps below the cold counts and seed-guard overlaps | 2621–3320 s† | verylong |
+| `response_h2o_tpa_seeded` | `response` | H₂O | the same seeded from DALTON (`seed dalton` with `io.dalton.dir`, a committed HF/aug-cc-pVDZ `.TWO-PHOTON` run): SCF, ES and the 2PA legs all start from the seed; iteration caps below the cold counts and seed-guard overlaps | 2621–3320 s† | verylong |
 | `response_f_doublet_beta` | `response` | F | **open shell**, doublet (`nopen 1`): static + dynamic β requested; pins that the legs converge and the quadratic source is refused | 287 s | verylong |
 | `response_c_triplet_beta` | `response` | C | **open shell**, triplet (`nopen 2`): the same, with two unpaired electrons | 305 s | verylong |
 | `response_he_lda_alpha` | `response` | He | LDA α(0), α(0.05) **against DALTON** (t-aug-cc-pVQZ): `reference/` holds DALTON's numbers, not a MADNESS run | 22 s† | medium |

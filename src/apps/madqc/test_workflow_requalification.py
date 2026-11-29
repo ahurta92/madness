@@ -52,7 +52,7 @@ end
         assert initial.returncode == 0, initial.stdout + initial.stderr
         report = work / "nemo/task_0/nemo/nemo.calc_info.json"
         report.unlink()  # force the application through the native archive path
-        stopped = run("nemo", "maxiter 1\n restart iterate")
+        stopped = run("nemo", "maxiter 1\n restart auto")
         assert stopped.returncode == 1, "Nemo reused a pre-solve completion claim\n" + stopped.stdout
         record = json.loads(report.read_text())
         assert not record["outcome"]["complete"]
@@ -100,7 +100,7 @@ end
         assert virtuals.returncode == 0, virtuals.stdout + virtuals.stderr
         report = work / "virtuals/analysis/ground_state/moldft.calc_info.json"
         report.unlink()
-        capped = run("scf", "maxiter 0\n nvalpha 1\n prefix virtuals\n freeze_occupied true\n restart iterate", prefix="virtuals")
+        capped = run("scf", "maxiter 0\n nvalpha 1\n prefix virtuals\n freeze_occupied true\n restart auto", prefix="virtuals")
         assert capped.returncode == 1, capped.stdout + capped.stderr
         record = json.loads(report.read_text())
         assert record["outcome"] == {"complete": False, "reason": "iteration_limit"}

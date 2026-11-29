@@ -221,11 +221,16 @@ struct ResponseParameters : public QCCalculationParametersBase {
             "legs at w, the nuclear legs at 0). Empty (default) = every "
             "dipole.frequencies entry, like beta.frequencies.");
         initialize<bool>("quadratic", false, "Compute quadratic response properties from defined perturbations");
+        initialize<std::string>("seed", "none",
+                                "seed functions for response states that have no saved state: dalton "
+                                "imports them from `dalton.dir` (the io block's, or this block's alias). "
+                                "Only a named seed is imported: `dalton.dir` alone is an input error.",
+                                {"none", "dalton"});
         initialize<std::string>("dalton.dir", "",
-                                "seed-from-directory import (showcase W3): path to a DALTON "
-                                "linear-response output directory (molden.inp + RSPVEC, loose or "
-                                "in the *.tar.gz). The planned dipole FD states warm-start from "
-                                "the projected RSPVEC vectors. Import-only — madness never "
+                                "with `seed dalton`: path to a DALTON linear-response output "
+                                "directory (molden.inp + RSPVEC, loose or in the *.tar.gz), an alias "
+                                "of the io block's `dalton.dir`. The planned dipole FD states start "
+                                "from the projected RSPVEC vectors. Import-only — madness never "
                                 "invokes DALTON. Geometry fingerprint mismatch is a hard error; "
                                 "frequencies must match exactly 1-to-1.");
         initialize<std::string>("seed.start_rung", "coarse",
@@ -234,16 +239,16 @@ struct ResponseParameters : public QCCalculationParametersBase {
                                 "straight to the finest rung when a dalton.dir seed is present "
                                 "(between-pole runs: the coarse rung burns maxiter unconverged "
                                 "and launders away the seed's head start — the seed is already "
-                                "at the physics). Ignored without dalton.dir.",
+                                "at the physics). Ignored without `seed dalton`.",
                                 {"coarse", "fine"});
         initialize<std::string>("seed.es_y", "zero",
-                                "excited-state seed from dalton.dir: y block = 'dalton' (DALTON de-excitation "
+                                "excited-state seed from `seed dalton`: y block = 'dalton' (DALTON de-excitation "
                                 "vector, -sqrt2 Y) or 'zero' (X only; the Full solver builds y as after a TDA "
                                 "warmup). 2026-09-10: the DALTON y block made the seeded RPA solve diverge "
                                 "(h2o, lih) while X-only seeds behave like a converged TDA warmup; default zero "
                                 "until the y convention is validated.", {"dalton", "zero"});
         initialize<bool>("seed.es_warmup", false,
-                         "excited-state seed from dalton.dir: false = start the Full (RPA) solve "
+                         "excited-state seed from `seed dalton`: false = start the Full (RPA) solve "
                          "directly from the seed at the active rung (no TDA warmup); true = run the "
                          "KAIN-free TDA warmup from the seed's X block first, then promote to Full. "
                          "Diagnostic knob (2026-09-10); the seeded workflow wants false.");
@@ -251,8 +256,8 @@ struct ResponseParameters : public QCCalculationParametersBase {
                            "nearest-frequency DALTON seed for FD legs whose frequency is NOT "
                            "in the RSPVEC (the derived two-photon legs at omega_f/2: MADNESS's "
                            "omega_f differs from DALTON's by ~1e-3 au). 0 (default) = exact "
-                           "match only (dalton.dir behaviour); > 0 = use the closest DALTON N(omega) "
-                           "record within this tolerance (au) as the initial guess. Ignored without dalton.dir.");
+                           "match only (the `seed dalton` behaviour); > 0 = use the closest DALTON N(omega) "
+                           "record within this tolerance (au) as the starting functions. Ignored without `seed dalton`.");
         initialize<std::string>("localize", "canon", "localization method", {"pm", "boys", "new", "canon"});
         initialize<size_t>("maxiter", 25, "maximum number of response iterations");
         initialize<std::string>("deriv", "abgv", "derivative method", {"abgv", "bspline", "ble"});
@@ -320,6 +325,10 @@ public:
     }
     [[nodiscard]] std::string dalton_dir() const {
         return get<std::string>("dalton.dir");
+    }
+    /// the response block's `seed`: "none" or "dalton"
+    [[nodiscard]] std::string seed() const {
+        return get<std::string>("seed");
     }
     [[nodiscard]] std::string seed_start_rung() const {
         return get<std::string>("seed.start_rung");

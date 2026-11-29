@@ -418,19 +418,29 @@ exchange, which as a consequence is fairly slow and may require a lot
 of memory (there is low-memory algorithm in the code but I don't think
 it is yet available as an input option).
 
-\section{Restarting}
+\section{Restarting, seeds and the guess}
 
-At completion of an HF or DFT calculation, the molecular orbitals are
-saved in the files \verb+restartdata.*+ (with one file per I/O server
-process).  The projection of the orbtials onto the {\tt sto-3G} AO basis
-set is saved into the file {\tt restartaodata}.
+Three kinds of starting functions are kept apart. A \emph{saved state} is
+what MADNESS solved and saved: with {\tt madqc --wf=scf} or {\tt --wf=response}
+in the node folder {\tt <run>/states/ground\_state/}; starting from it is a
+\emph{restart}. A \emph{seed} is functions from somewhere else (a Dalton or
+NWChem calculation, or a MADNESS restart file of another run), used only when
+the input names it. The \emph{guess} is the atomic guess MADNESS builds itself.
+A ground state starts from its saved state, unless {\tt restart none}; else
+from the named seed; else from the guess. A loose {\tt <prefix>.restartdata}
+is not read unless {\tt seed file} names it.
 
-{\tt restart} --- Restart from numerical orbitals from a previous calculation (default is no)
+{\tt restart value} --- {\tt auto} (default) uses the saved state when there
+is one; {\tt none} sets it aside; {\tt read\_only} uses it without iterating.
+The former values {\tt iterate}, {\tt ao} and {\tt nwchem} are retired and
+give an error naming their replacement.
 
-{\tt restartao} --- Restart from projection of orbitals onto AO basis
-set from a previous calculation (default is no unless doing geometry
-optimization).  If a restart file is not found, or the file contains
-incompatible data then the default atomic guess is used.
+{\tt seed value} --- {\tt none} (default), {\tt dalton} (the molden orbitals
+of the {\tt io} block's {\tt dalton.dir}), {\tt nwchem} (the files named by
+{\tt nwfile}), or {\tt file} (the MADNESS restart file named by
+{\tt seed\_file}: {\tt <name>.restartdata}, or {\tt <name>.restartaodata}
+for the projection of the orbitals onto the AO basis). A location key without
+the {\tt seed} that names it is an input error.
 
 {\tt save value} --- E.g., {\tt save false} --- Boolean flag to save (or not) orbitals at completion (default is true).
 

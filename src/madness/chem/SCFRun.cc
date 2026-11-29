@@ -10,6 +10,7 @@
 #include <chrono>
 #include <ctime>
 #include <exception>
+#include <set>
 #include <type_traits>
 
 namespace madness {
@@ -157,6 +158,99 @@ void report(World& world, const std::filesystem::path& root, const std::filesyst
 }
 } // namespace
 
+namespace {
+// The seed a ground state starts from: what the loader reads and what the
+// ground state records as its lineage.
+struct GroundSeedSource {
+    RestartSource source = RestartSource::initial_guess;
+    std::string archive_base; // the loader reads <archive_base>.restartdata or .restartaodata; empty: none
+    std::string shown;        // for the log
+    json lineage;             // what the ground state started from
+};
+
+// Find the named seed and check it before anything is read: a seed whose
+// geometry is not this molecule's is an error. Collective.
+GroundSeedSource ground_seed_source(World& world, const SCF& scf, const std::filesystem::path& root,
+                                    const SeedKind kind) {
+    namespace fs = std::filesystem;
+    GroundSeedSource s;
+    const auto check_geometry = [&](const std::string& archive) {
+        const auto meta = peek_restartdata(world, archive);
+        cp::records::require(meta.has_value(), "the seed " + s.shown + " cannot be read");
+        cp::records::require(compare_geometry(meta->molecule, scf.molecule) == GeometryMatch::same,
+                             "the seed " + s.shown + " was made for another geometry than this molecule");
+    };
+    const auto exists = [&](const std::string& file, bool archive) {
+        return cp::detail::on_root(world, [&] {
+            return (archive ? restartdata_exists(file) : fs::exists(file)) ? std::string("yes") : std::string("no");
+        }) == "yes";
+    };
+    if (kind == SeedKind::dalton) {
+        const auto folder = ground_state_seed(root);
+        const auto seed = read_seed(world, folder);
+        cp::records::require(seed && seed->lineage.value("source", std::string()) == "dalton",
+                             "seed dalton: there is no Dalton seed in seeds/ground_state");
+        s.source = RestartSource::restartdata;
+        s.archive_base = (it::Node(folder).archive() / "scf").string();
+        s.shown = "in seeds/ground_state (Dalton, " + seed->lineage.value("directory", std::string()) + ")";
+        check_geometry(s.archive_base + ".restartdata");
+        s.lineage = seed->lineage;
+        s.lineage["kind"] = "dalton";
+        s.lineage["folder"] = "seeds/ground_state";
+    } else if (kind == SeedKind::file) {
+        std::string file = scf.param.seed_file();
+        s.shown = "file " + file;
+        s.lineage = {{"kind", "file"}, {"file", file}};
+        const auto strip = [&](const std::string& suffix) {
+            if (file.size() > suffix.size() && file.ends_with(suffix)) file.resize(file.size() - suffix.size());
+        };
+        if (file.ends_with(".restartaodata")) {
+            // AO projections: re-expanded in the AO basis at this geometry; the
+            // file carries no geometry to check.
+            cp::records::require(exists(file, false), "seed file: " + file + " does not exist");
+            strip(".restartaodata");
+            s.source = RestartSource::restartao;
+            s.lineage["geometry_check"] = "not available: AO projections carry no geometry";
+        } else {
+            strip(".00000");
+            strip(".restartdata");
+            cp::records::require(exists(file + ".restartdata", true),
+                                 "seed file: " + scf.param.seed_file() + " is not a MADNESS restart file");
+            s.source = RestartSource::restartdata;
+            check_geometry(file + ".restartdata");
+            s.lineage["geometry_check"] = {{"passed", true}, {"tolerance_bohr", 1e-6}};
+        }
+        s.archive_base = file;
+    } else if (kind == SeedKind::nwchem) {
+        // Converted from the NWChem files at every start from it (SCF::initial_guess_from_nwchem).
+        s.source = RestartSource::nwchem;
+        s.shown = "from NWChem (" + scf.param.nwfile() + ")";
+        s.lineage = {{"kind", "nwchem"}, {"file", scf.param.nwfile()}};
+    } else {
+        throw std::runtime_error("SCF start: no seed named");
+    }
+    return s;
+}
+
+// Rank 0. A loose restart file where an older version read one is not read
+// now: say so once per file, and how to use it.
+void note_ignored_loose_files(const SCF& scf, const std::filesystem::path& root) {
+    namespace fs = std::filesystem;
+    const fs::path prefix = scf.param.prefix();
+    std::string named;
+    if (scf.param.seed() == "file") named = fs::path(scf.param.seed_file()).lexically_normal().string();
+    std::set<fs::path> seen;
+    for (const fs::path& base : {fs::current_path() / prefix, root / prefix.filename()}) {
+        for (const std::string suffix : {".restartdata", ".restartaodata"}) {
+            const auto file = fs::absolute(base).lexically_normal().string() + suffix;
+            const bool present = suffix == ".restartdata" ? fs::exists(file + ".00000") : fs::exists(file);
+            if (!present || !seen.insert(file).second || named == file || named == file + ".00000") continue;
+            print("Ignored:", file, "is not read; to start from it, set `seed file` and `seed_file", file + "`");
+        }
+    }
+}
+} // namespace
+
 std::filesystem::path scf_checkpoint_directory(const SCF& scf) {
     if (!scf.checkpoint_root.empty()) return scf.checkpoint_root;
     return scf.work_dir.empty() ? std::filesystem::current_path() : scf.work_dir;
@@ -279,7 +373,11 @@ double run_scf(World& world, SCF& scf) {
         const bool frozen = scf.param.freeze_occupied();
         const std::string task = frozen ? "virtuals" : "scf";
         const std::string context = "scf-physical-v1";
-        const auto mode = scf.param.restart();
+        // Where the ground state starts: its saved state, unless `restart
+        // none`; else the seed the input names; else the guess (GroundStart.h).
+        const auto restart_use = saved_state_use_from_string(scf.param.restart());
+        const auto seed_kind = seed_kind_from_string(scf.param.seed());
+        const bool skip_saved = !frozen && restart_use == SavedStateUse::none;
         const auto folder = frozen ? virtuals_node(root) : ground_state_node(root);
         write_launch_header(world, folder);
         timing.begin("prepare");
@@ -292,13 +390,15 @@ double run_scf(World& world, SCF& scf) {
         std::optional<it::NodeDescription> occupied_saved;
         std::shared_ptr<SCF> occupied;
         if (frozen) {
-            cp::records::require(mode != "none" && mode != "ao" && mode != "nwchem", "frozen SCF requires an occupied checkpoint");
+            cp::records::require(restart_use != SavedStateUse::none, "frozen SCF requires an occupied checkpoint");
+            cp::records::require(has_saved_ground_state(world, root) || seed_kind != SeedKind::none,
+                                 "frozen SCF requires a saved ground state or a named seed");
             auto p = scf.param;
             p.set_user_defined_value("freeze_occupied", false);
             p.set_user_defined_value("nvalpha", 0); p.set_user_defined_value("nvbeta", 0);
             p.set_user_defined_value("nmo_alpha", p.nalpha()); p.set_user_defined_value("nmo_beta", p.nbeta());
             p.set_user_defined_value("nv_extra", 0);
-            p.set_user_defined_value("restart", std::string("iterate"));
+            p.set_user_defined_value("restart", std::string("auto"));
             occupied = std::make_shared<SCF>(world, p, scf.molecule, scf.pcm_param);
             occupied->work_dir = scf.work_dir;
             occupied->checkpoint_root = root;
@@ -310,11 +410,20 @@ double run_scf(World& world, SCF& scf) {
         }
         prepare(world, scf, ladder.front());
         timing.end();
-        // A ground state started from a seed names it as its lineage; a restart
-        // keeps the lineage of the state it continues.
-        const bool seed = mode == "none" || mode == "ao" || mode == "nwchem";
-        if (!frozen && !seed)
-            if (const auto previous = read_node(world, folder)) lineage = previous->lineage;
+        // A ground state records what it started from as its lineage: the seed
+        // with its source, or the guess. A restart keeps the lineage of the
+        // state it continues, which the reuse check compares.
+        std::optional<GroundStart> ground_start;
+        if (!frozen) {
+            const auto previous = read_node(world, folder);
+            ground_start = decide_ground_start(restart_use, seed_kind, previous.has_value());
+            if (previous && !skip_saved) lineage = previous->lineage;
+            if (world.rank() == 0) {
+                note_ignored_loose_files(scf, root);
+                if (ground_start->saved_state_ignored)
+                    print("Saved state ignored: restart none; the next save replaces states/ground_state");
+            }
+        }
         const int target_alpha = scf.param.nmo_alpha(), target_beta = scf.param.nmo_beta();
         std::size_t start = 0;
         std::size_t previous_updates = 0;
@@ -325,16 +434,19 @@ double run_scf(World& world, SCF& scf) {
         {
             SCFCheckpoint binding(world, scf, folder, {task, context}, lineage);
             const auto saved = binding.saved();
-            if (!seed && saved && saved->details.at("orbitals").at("nmo_alpha").get<int>() > target_alpha &&
+            if (!skip_saved && saved && saved->details.at("orbitals").at("nmo_alpha").get<int>() > target_alpha &&
                 saved->protocol == ladder.front() && saved->lineage == lineage)
                 step_down = saved;
-            else if (!seed) {
+            else if (!skip_saved) {
                 const auto restart = measured("checkpoint_planning", [&] { return binding.plan(ladder, request); });
                 if (restart.plan.action != it::RestartAction::fresh) {
                     start = restart.plan.start_protocol;
                     measured("prepare", [&] { prepare(world, scf, ladder[start]); });
                     measured("load", [&] { binding.load(restart); }, {{"task_id", task}});
                     previous_updates = restart.plan.updates_at_protocol;
+                    if (!frozen && world.rank() == 0 &&
+                        it::prints(it::verbosity(scf.param.print_level()), it::needed::start_source))
+                        print("Start: ground state, from its saved state in states/ground_state (restart)");
                     const auto& orbitals = restart.saved->details.at("orbitals");
                     padded_or_new = orbitals.at("nmo_alpha").get<int>() < target_alpha ||
                         (scf.param.have_beta() && orbitals.at("nmo_beta").get<int>() < target_beta);
@@ -346,20 +458,34 @@ double run_scf(World& world, SCF& scf) {
             } else padded_or_new = true;
             if (padded_or_new && frozen)
                 measured("load_guess", [&] { binding.load_guess(ground_state_node(root)); });
-            else if (padded_or_new && (seed || !saved)) {
-                timing.begin("initial_guess");
-                auto legacy_mode = restart_mode_from_string(mode);
-                if (mode == "auto") {
-                    const auto exists = cp::detail::on_root(world, [&] {
-                        return std::filesystem::exists(scf.param.prefix() + ".restartdata.00000") ? "yes" : "no";
-                    });
-                    legacy_mode = restart_mode_from_string(exists == "yes" ? "iterate" : "none");
-                }
-                auto guess = make_restart_plan(world, legacy_mode, scf.param, scf.molecule,
-                    scf.restart_representation, RestartCapabilities::all(), scf.restart_ncf);
+            else if (padded_or_new && (skip_saved || !saved)) {
+                // The ground state starts from the named seed or from the guess;
+                // nothing else is read.
+                MADNESS_CHECK_THROW(ground_start && ground_start->source != GroundStartSource::saved_state,
+                                    "SCF start: no saved state to restart from");
+                const bool from_seed = ground_start->source == GroundStartSource::seed;
+                timing.begin(from_seed ? "seed" : "initial_guess");
+                const auto source = from_seed ? ground_seed_source(world, scf, root, ground_start->seed)
+                                              : GroundSeedSource{};
+                if (world.rank() == 0 && it::prints(it::verbosity(scf.param.print_level()), it::needed::start_source))
+                    print(from_seed ? "Start: ground state, from the seed " + source.shown
+                                    : std::string("Start: ground state, from the guess"));
+                RestartPlan guess;
+                guess.mode = from_seed ? RestartMode::iterate : RestartMode::none;
+                guess.source = from_seed ? source.source : RestartSource::initial_guess;
                 guess.protocol_start = 0; guess.iterate = true;
                 scf.ao = scf.project_ao_basis(world, scf.aobasis);
-                scf.get_initial_orbitals(world, guess);
+                if (source.archive_base.empty()) scf.get_initial_orbitals(world, guess);
+                else {
+                    // The loaders take their file name from prefix; the seed is
+                    // only read, and the parameters are restored as they were.
+                    const auto parameters = scf.param;
+                    try {
+                        scf.param.set_user_defined_value("prefix", source.archive_base);
+                        scf.get_initial_orbitals(world, guess);
+                    } catch (...) { scf.param = parameters; throw; }
+                    scf.param = parameters;
+                }
                 if (guess.source == RestartSource::restartdata) {
                     const auto defaults = [](int n, int occupied_count) {
                         tensorT values(n);
@@ -372,11 +498,7 @@ double run_scf(World& world, SCF& scf) {
                     scf.aset = scf.group_orbital_sets(world, scf.aeps, scf.aocc, scf.param.nmo_alpha());
                     if (scf.param.have_beta()) scf.bset = scf.group_orbital_sets(world, scf.beps, scf.bocc, scf.param.nmo_beta());
                 }
-                if (guess.source == RestartSource::restartdata)
-                    lineage = {{"seed", scf.param.prefix() + ".restartdata"}};
-                else if (guess.source == RestartSource::restartao || guess.source == RestartSource::nwchem)
-                    lineage = {{"seed", guess.source == RestartSource::nwchem ? "nwchem" : scf.param.prefix() + ".restartaodata"}};
-                else lineage = nullptr;
+                lineage = from_seed ? json{{"start", "seed"}, {"seed", source.lineage}} : json{{"start", "guess"}};
                 padded_or_new = guess.source == RestartSource::initial_guess || scf.last_load_padded;
                 scf.converged_for_thresh = scf.converged_for_dconv = 1e10;
                 scf.last_calculation_outcome = CalculationOutcome{false, "fresh_evaluation_required"};

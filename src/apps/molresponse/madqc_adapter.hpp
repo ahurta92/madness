@@ -36,7 +36,10 @@
 #include <madness/chem/ParameterManager.hpp>   // Params
 #include <madness/chem/ResponseParameters.hpp>
 #include <madness/chem/SCF.h>
+#include <madness/chem/RestartPlan.h>   // compare_geometry
+#include <madness/chem/SCFCheckpoint.h> // ground_state_seed, read_seed
 #include <madness/chem/SCFRun.h>
+#include <madness/misc/info.h>
 #include <nlohmann/json.hpp>
 #include <madness/world/worldprofile.h>
 
@@ -63,17 +66,20 @@ inline bool effective_hdf5(const Params &params) {
 }
 
 // ---------------------------------------------------------------------------
-// GROUND-STATE SEED HOOK (2026-09-09, seeding showcase). Installed by madqc on
-// the SCF application (SCFApplication::set_pre_run_hook) when the deck carries
-// `dalton.dir`. Runs collectively inside the SCF work dir right before the
-// engine plans its restart:
-//   * no-op when an archive <prefix>.restartdata* already exists (a real
-//     restart always wins over a seed) or when `restart` is not auto/iterate;
-//   * locates molden.inp in dalton.dir (same resolver as the FD/ES import),
-//     fingerprints its geometry against the deck's Molecule (hard error);
-//   * n_occ = (sum Z - charge)/2 (closed shell), L = deck `l`,
-//     thresh = first protocol rung; writes <prefix>.restartdata via
-//     write_gs_seed_from_molden, so RestartPlan(auto) -> restartdata/iterate.
+// GROUND-STATE SEED HOOK. Installed by madqc on the SCF application
+// (SCFApplication::set_pre_run_hook) when the dft block says `seed dalton`, and
+// run collectively, before the engine starts, only when the ground state will
+// start from its seed (no saved state, or `restart none`):
+//   * a Dalton seed already in <run>/seeds/ground_state/ from the same
+//     `dalton.dir`, for the same geometry, is reused, not converted again; a
+//     seed from another source is replaced, with a message;
+//   * otherwise locates molden.inp in dalton.dir (same resolver as the FD/ES
+//     import) and fingerprints its geometry against the deck's Molecule (a
+//     hard error);
+//   * n_occ = (sum Z - charge)/2 (closed shell), L = deck `l`, thresh = first
+//     protocol rung; writes the node seeds/ground_state/ (kind "seed", archive
+//     scf.restartdata) through write_gs_seed_from_molden. Nothing is written
+//     beside the deck or in the work directory.
 // The projection happens at the deck's box; SCF re-sets its own
 // FunctionDefaults afterwards, and load_mos re-projects k/thresh as needed.
 // ---------------------------------------------------------------------------
@@ -98,34 +104,37 @@ inline bool effective_hdf5(const Params &params) {
 
 inline void seed_gs_from_dalton_dir(World &world, const Params &params,
                                     const std::filesystem::path &workdir,
+                                    const std::filesystem::path &run,
                                     const std::string &dalton_dir) {
   namespace fs = std::filesystem;
+  namespace it = madness::iteration;
   const auto &cp  = params.get<CalculationParameters>();
   const auto &mol = params.get<Molecule>();
-  const std::string prefix = cp.prefix();
-  const std::string mode   = cp.restart();
-  if (mode != "auto" && mode != "iterate") {
-    if (world.rank() == 0)
-      print("[DALTON-SEED] GS: restart =", mode, "-> not seeding the ground state");
-    return;
-  }
-  // Existing archive wins (rank 0 decides, collective broadcast).
-  int have = 0;
-  if (world.rank() == 0) {
-    for (const auto &e : fs::directory_iterator(workdir)) {
-      const std::string n = e.path().filename().string();
-      if (n.rfind(prefix + ".restartdata", 0) == 0) { have = 1; break; }
+  const fs::path folder = madness::ground_state_seed(fs::absolute(run));
+  const std::string shown = "seeds/ground_state";
+  // A seed already there: reuse it when it comes from this Dalton directory
+  // and was made for this geometry; replace it otherwise.
+  if (const auto stored = madness::read_seed(world, folder)) {
+    const auto &lineage = stored->lineage;
+    const bool same_source = lineage.value("source", std::string()) == "dalton" &&
+        lineage.value("directory", std::string()) == dalton_dir;
+    bool same_geometry = false;
+    try {
+      Molecule made_for;
+      made_for.from_json(stored->settings.at("molecule"));
+      same_geometry = madness::compare_geometry(made_for, mol) == madness::GeometryMatch::same;
+    } catch (const std::exception &) {}
+    if (same_source && same_geometry) {
+      if (world.rank() == 0)
+        print("Seed: reusing the Dalton seed in", shown, "(from", dalton_dir + ")");
+      return;
     }
-  }
-  world.gop.broadcast(have, 0);
-  if (have) {
     if (world.rank() == 0)
-      print("[DALTON-SEED] GS:", prefix + ".restartdata*", "already present in",
-            workdir.string(), "-> restart from it, not from the DALTON seed");
-    return;
+      print("Seed: replacing the", lineage.value("source", std::string("unknown")), "seed in", shown,
+            same_source ? "(made for another geometry)" : "", "with the Dalton seed from", dalton_dir);
   }
   // Locate + fingerprint (rank 0), broadcast the molden path or the error.
-  std::string molden, err, report;
+  std::string molden, err, report, provenance;
   if (world.rank() == 0) {
     try {
       auto m = locate_dalton_dir(dalton_dir, (workdir / "dalton_import").string(),
@@ -136,12 +145,14 @@ inline void seed_gs_from_dalton_dir(World &world, const Params &params,
         throw std::runtime_error(
             "dalton import (GS seed): GEOMETRY FINGERPRINT MISMATCH\n" + check.report);
       molden = m.molden_path;
+      provenance = m.provenance().dump();
     } catch (const std::exception &ex) { err = ex.what(); }
   }
   world.gop.broadcast_serializable(err, 0);
   if (!err.empty()) throw std::runtime_error(err);
   world.gop.broadcast_serializable(molden, 0);
   world.gop.broadcast_serializable(report, 0);
+  world.gop.broadcast_serializable(provenance, 0);
 
   const double Z     = mol.total_nuclear_charge();
   const double nelec = Z - cp.charge();
@@ -154,33 +165,49 @@ inline void seed_gs_from_dalton_dir(World &world, const Params &params,
   opt.thresh   = cp.protocol().empty() ? 1e-4 : cp.protocol().front();
   opt.xc       = cp.get<std::string>("xc");
   opt.localize = cp.get<std::string>("localize");
-  opt.extra_prefixes = {prefix + ".gs_seed"};   // preserved copy (save_mos overwrites <prefix>.restartdata)
-  opt.active_molecule = &mol;   // RestartPlan matches geometry at 1e-8 and eprec exactly
+  opt.active_molecule = &mol;   // the seed is checked against the deck's geometry when read
   if (world.rank() == 0) {
-    print("[DALTON-SEED] GS: metadata molecule (stamped) eprec =", mol.parameters.eprec());
-    for (std::size_t i = 0; i < mol.natom(); ++i) {
-      const auto at = mol.get_atom(i);
-      printf("[DALTON-SEED] GS:   atom %zu  Z=%d  %.10f %.10f %.10f\n", i, at.atomic_number, at.x, at.y, at.z);
-    }
-  }
-  if (world.rank() == 0) {
-    print("[DALTON-SEED] GS: seeding", prefix + ".restartdata", "from", molden,
+    print("[DALTON-SEED] GS: seeding", shown, "from", molden,
           " n_occ =", ne / 2, " L =", opt.L, " thresh =", opt.thresh);
     print(report);
   }
-  auto rep = write_gs_seed_from_molden(world, molden, static_cast<int>(ne / 2), prefix, opt);
-  if (world.rank() == 0) {
-    nlohmann::json j;
-    j["seed"] = "dalton_import"; j["stage"] = "ground_state";
-    j["molden"] = molden; j["dalton_dir"] = dalton_dir;
-    j["n_occ"] = rep.n_occ; j["n_ao"] = rep.n_ao; j["n_mo"] = rep.n_mo;
-    j["L"] = opt.L; j["thresh"] = opt.thresh;
-    j["max_offdiag_pre_loewdin"] = rep.max_offdiag_pre;
-    j["archive"] = rep.archive;
-    j["preserved_copy"] = prefix + ".gs_seed.restartdata";
-    std::ofstream out((workdir / (prefix + ".gs_seed.json")).string());
-    out << j.dump(2) << "\n";
-  }
+  // Written collectively into a staging folder, then rank 0's one Node::save
+  // replaces the seed, as every node save does.
+  const fs::path staging = folder / "archive.staging";
+  madness::checkpoint::detail::on_root(world, [&] {
+    fs::remove_all(staging);
+    fs::create_directories(staging);
+    return std::string{};
+  });
+  world.gop.fence();
+  const auto rep = write_gs_seed_from_molden(world, molden, static_cast<int>(ne / 2),
+                                             (staging / "scf").string(), opt);
+  world.gop.fence();
+  madness::checkpoint::detail::on_root(world, [&] {
+    madness::archive::BinaryFstreamInputArchive header((staging / "scf.restartdata.00000").string());
+    int writers = 0;
+    header & writers;
+    it::NodeDescription d;
+    d.kind = "seed";
+    d.protocol = {opt.thresh, default_k_for_thresh(opt.thresh)};
+    d.settings = {{"seed_for", "ground_state"}, {"molecule", mol.to_json()}};
+    d.metrics = nlohmann::json::array();
+    d.lineage = {{"source", "dalton"}, {"directory", dalton_dir}, {"molden", molden},
+                 {"provenance", nlohmann::json::parse(provenance)},
+                 {"geometry_check", {{"passed", true}, {"tolerance_bohr", 1e-4}, {"report", report}}}};
+    d.code_version = madness::info::git_commit();
+    d.level_finished = true;
+    d.details = {{"seed_for", "ground_state"}, {"scf_node_version", 1}, {"writers", writers},
+                 {"n_occ", rep.n_occ}, {"n_ao", rep.n_ao}, {"n_mo", rep.n_mo}, {"L", opt.L},
+                 {"max_offdiag_pre_loewdin", rep.max_offdiag_pre}};
+    it::Node(folder).save(d, [&](const fs::path &archive) {
+      for (const auto &file : fs::directory_iterator(staging))
+        fs::rename(file.path(), archive / file.path().filename());
+    });
+    fs::remove_all(staging);
+    return std::string{};
+  });
+  world.gop.fence();
 }
 } // namespace molresponse_v3
 
@@ -251,8 +278,10 @@ struct molresponse_v3_lib {
     std::vector<double> protocol = cp.protocol();
     MADNESS_CHECK(!protocol.empty());
 
-    // Explicit imported guesses use the user-requested protocol ladder.
-    const std::string dalton_dir = effective_dalton_dir(params);
+    // The Dalton import runs only when the response block names it with
+    // `seed dalton`; a `dalton.dir` alone is not a reason to read anything.
+    // Imported seeds use the user-requested protocol ladder.
+    const std::string dalton_dir = rp.seed() == "dalton" ? effective_dalton_dir(params) : std::string();
     if (shared_request) {
       // Check the written request before the planner can filter unknown values
       // and before loading/preparing any response reference or operators.
@@ -534,7 +563,7 @@ struct molresponse_v3_lib {
     // Deck `subworld_ranks R` -> universe-level split into subworlds of R ranks
     // that may span nodes (large-system regime); 0 keeps per-node packing.
     in.settings.fd_subworld_ranks = std::max(0, rp.subworld_ranks());
-    // Deck `dalton.dir` + `seed.freq_tol` -> nearest-frequency DALTON guess for
+    // Response `seed dalton` + `seed.freq_tol` -> nearest-frequency DALTON seed for
     // the derived (two-photon) FD legs (calc_executor solve_fd seam).
     in.settings.dalton_dir    = dalton_dir;
     in.settings.seed_freq_tol = rp.seed_freq_tol();
@@ -610,13 +639,10 @@ struct molresponse_v3_lib {
     // moldft's native archive as <prefix>.restartdata.h5 (same stream, one
     // blob) so a calc dir can carry GS + response + ES in HDF5. Native stays
     // authoritative for moldft; GroundState::from_archive reads either.
-    // Always (re)write: the DALTON GS seed hook writes <prefix>.restartdata.h5
-    // BEFORE moldft runs (its HDF5 twin of the seed), so an existence check
-    // here kept the unconverged seed as the .h5 GS (closeout attempt 9, 2026-09-10:
-    // seed_h2o.restartdata.h5 == the 12:01:12 seed twin, native at 12:01:41).
-    // Native was still preferred by from_archive, so nothing was mis-loaded,
-    // but a native-less consumer would have read the seed. The preserved twin
-    // lives under <prefix>.gs_seed.restartdata.h5.
+    // Always (re)write: an existence check here once kept an unconverged seed
+    // twin as the .h5 ground state (closeout attempt 9, 2026-09-10), when the
+    // Dalton seed was written beside it. The seed now lives in
+    // seeds/ground_state/ only.
     if (hdf5_io_enabled()) {
       // An explicit reference may be an immutable checkpoint generation.
       // The response-prepared mirror belongs to this response attempt.
@@ -680,8 +706,8 @@ struct molresponse_v3_lib {
       for (const auto& [id,binding]:in.settings.shared_response->excited) plan_state(id,*binding);
     }
 
-    // Deck `dalton.dir <path>` — the seed-from-directory import contract
-    // (showcase W3; import-only, madness never invokes DALTON). Runs BEFORE
+    // Response `seed dalton` with `dalton.dir <path>` — the seed-from-directory
+    // import contract (import-only, madness never invokes DALTON). Runs BEFORE
     // the workflow and writes a seed, <run>/seeds/response/<node name>/, for
     // each state with no save of its own; the state starts from it.
     // The GS is prepared at protocol.front() above (the documented

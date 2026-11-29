@@ -1,6 +1,6 @@
 # Water, two RPA excited states and their two-photon absorption, from a cold
 # guess. The unseeded half of a pair: response_h2o_tpa_seeded is the same deck
-# started from a DALTON HF/aug-cc-pVDZ calculation (io.dalton.dir), and the two
+# started from a DALTON HF/aug-cc-pVDZ calculation (`seed dalton`), and the two
 # together measure what the seed buys for the ES solve and the 2PA legs.
 # Geometry and rung are response_h2o_raman_tpa's, without the Raman leg and
 # alpha(0): requested_properties [] drops the static legs the default would add,

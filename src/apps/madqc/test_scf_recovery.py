@@ -73,7 +73,7 @@ end
         failures.append("read-only Coulomb plotting failed")
 
     settings = "nvalpha 1\n nv_extra 1\n nv_its 1"
-    for case, extra, restart in [("continue", ["--continue"], "auto"), ("iterate", [], "iterate")]:
+    for case, extra, restart in [("continue", ["--continue"], "auto"), ("rerun", [], "auto")]:
         task = block_main(case)
         try:
             assert run(case, settings) != 0
