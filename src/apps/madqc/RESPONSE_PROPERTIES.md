@@ -181,7 +181,7 @@ scope. ES / diffuse-state references use **d-aug-cc-pVQZ**.
 | `dft` | `dconv` | SCF density convergence |
 | `response` | `maxiter` | response iteration cap |
 | `response` | `dconv` | response convergence target |
-| `response` | `print_level` | 0–3, response verbosity |
+| `io` | `verbosity` | silent, progress, breakdown, detail (default), debug: one level for the whole run |
 
 A coarse single rung (`protocol [1e-4]`) is fastest for a smoke test; climb
 (`[1e-4, 1e-6]`) for converged values (k 6 → 8).

@@ -126,12 +126,8 @@ inline void run_workflow(madness::World &world,
       : run_directory / "task_0" / "moldft";
   if (shared_output) require_shared_run_layout(world, run_directory);
   if (shared_output && summary)
-    *summary = RunSummaryTarget{
-        run_directory,
-        madness::iteration::verbosity(
-            user_workflow == "response"
-                ? pm.get<ResponseParameters>().print_level()
-                : scf_parameters.print_level())};
+    *summary = RunSummaryTarget{run_directory,
+                                pm.get<IOParameters>().verbosity()};
   if (shared_scf && pm.get<IOParameters>().hdf5())
     throw std::runtime_error("shared SCF checkpoints require native archives");
   if (parser.key_exists("continue")) {

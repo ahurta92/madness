@@ -64,6 +64,8 @@ struct CalculationParameters : public QCCalculationParametersBase {
   }
   bool visible_input(const std::string& key) const override {
       if (key == "restartao" || key == "no_compute") return false;
+      // madqc's listing: print_level is retired there in favour of io `verbosity`.
+      if (scf_input_owner && key == "print_level") return false;
       if (scf_input_owner) return !retired_scf_input(key) && !iteration::retired_convergence_input(key);
       return key != "checkpoint.every_iterations" && !key.starts_with("convergence.");
   }
@@ -209,7 +211,10 @@ struct CalculationParameters : public QCCalculationParametersBase {
 		initialize<std::string> ("dispersion_functional","none","functional whose D3 damping parameters to use");
 		initialize<bool> ("dispersion_atm",false,"include the three-body Axilrod-Teller-Muto dispersion term");
 		initialize<bool> ("pure_ae",true,"pure all electron calculation with no pseudo-atoms");
-		initialize<int>  ("print_level",3,"0: no output; 1: final energy; 2: iterations; 3: timings; 10: debug");
+		// Standalone programs only: madqc rejects it (madqc_retired_key) and passes
+		// down the number for its `verbosity` (iteration::print_level).
+		initialize<int>  ("print_level",3,"0: warnings only; 1: one table per iteration; 2: adds the energy "
+				"breakdown; 3: adds timings (default); 4-9: adds solver internals; 10: adds debug output");
 		initialize<std::vector<std::string> > ("population",{"none"},"atomic charges (and spin populations) of the final "
 				"orbitals, printed at the end: none, mulliken, lowdin, iao; several allowed, e.g. [iao,mulliken]");
 		initialize<std::string> ("population_basis","6-31g","basis set for the mulliken and lowdin populations "

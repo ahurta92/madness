@@ -29,7 +29,10 @@ response
     excited.num_states     1
     excited.tda            false
     kain                   false
-    print_level            1
+end
+
+io
+    verbosity  progress
 end
 
 molecule

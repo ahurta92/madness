@@ -235,6 +235,41 @@ namespace madness {
         int print_order = 0; // use this for printing the parameters in the same order as they are defined
     };
 
+    /// Rules one program adds to every block of its own input, on top of each
+    /// block's own rules. They apply only while a ScopedProgramInputRules is
+    /// alive: madqc reads its input inside one; standalone programs never
+    /// install any, so their reading is unchanged.
+    struct ProgramInputRules {
+        /// The message for a key the program has retired, in any block; empty
+        /// when the key is not retired. Checked before the key is looked up.
+        std::function<std::string(const std::string& block, const std::string& key,
+                                  const std::string& value)> retired;
+    };
+
+    /// Installs `rules` for its lifetime, on every rank (reading happens on rank
+    /// zero, inside a collective read). Not nested.
+    class ScopedProgramInputRules {
+    public:
+        explicit ScopedProgramInputRules(ProgramInputRules rules) : rules_(std::move(rules)) {
+            MADNESS_CHECK_THROW(active() == nullptr, "program input rules are already installed");
+            active() = &rules_;
+        }
+        ~ScopedProgramInputRules() { active() = nullptr; }
+        ScopedProgramInputRules(const ScopedProgramInputRules&) = delete;
+        ScopedProgramInputRules& operator=(const ScopedProgramInputRules&) = delete;
+        ScopedProgramInputRules(ScopedProgramInputRules&&) = delete;
+        ScopedProgramInputRules& operator=(ScopedProgramInputRules&&) = delete;
+
+        /// The rules in force, or nullptr.
+        static const ProgramInputRules*& active() {
+            static const ProgramInputRules* rules = nullptr;
+            return rules;
+        }
+
+    private:
+        ProgramInputRules rules_;
+    };
+
     /// class for holding the parameters for calculation
 
     /// Actual parameter classes will be derived from this class with a simple constructor

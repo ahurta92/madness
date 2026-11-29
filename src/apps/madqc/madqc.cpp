@@ -79,7 +79,15 @@ void help(const std::string &wf) {
   print("\nAvailable workflows: " +
         workflow_builders::runnable_workflow_list());
   print("Parameter groups (for --print_parameters): dft, nemo, response, cc2, "
-        "cis, oep, pcm, optimization, geometry");
+        "cis, oep, pcm, optimization, geometry, io");
+  print("\nHow much the run prints: `verbosity` in the io block, one level for "
+        "every application:");
+  print("  silent     warnings only (summary.txt is still written)");
+  print("  progress   one table per update, and the summary at the end of the log");
+  print("  breakdown  adds the energy breakdown of each update");
+  print("  detail     adds timings and the per-value lines (the default)");
+  print("  debug      adds the engines' debug output");
+  print("`print_level` is retired in madqc input, in every block.");
   print("");
   if (wf == "scf") {
     print("madqc --wf=scf");
@@ -140,7 +148,7 @@ void print_parameters(World &world, const commandlineparser &parser,
     print("please specify a data group to print parameters for");
     print("\n  --print_parameters=<group>  : print all parameters and exit");
     print("\nAvailable data groups: dft, nemo, response, cc2, cis, oep, pcm, "
-          "optimization, geometry");
+          "optimization, geometry, io");
   } else if (group == "dft" || group == "scf") {
     print("Available parameters for data group: dft");
     auto parameters = pm.get<CalculationParameters>();
@@ -167,13 +175,17 @@ void print_parameters(World &world, const commandlineparser &parser,
   } else if (group == "pcm") {
     print("Available parameters for data group: pcm");
     pm.get<PCMParameters>().print();
+  } else if (group == "io") {
+    print("Available parameters for data group: io");
+    static_cast<const QCCalculationParametersBase &>(pm.get<IOParameters>())
+        .print(IOParameters::tag, "end");
   } else if (group == "geometry") {
     Molecule::GeometryParameters geometryparam;
     geometryparam.print("geometry", "end");
   } else {
     std::string msg = "Unknown data group: " + group +
                       "\nAvailable data group are: dft, nemo, response, cc2, "
-                      "cis, oep, pcm, optimization, geometry\n";
+                      "cis, oep, pcm, optimization, geometry, io\n";
     print(msg);
   }
 }

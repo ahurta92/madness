@@ -2,6 +2,7 @@
 #include <madness/chem/CCParameters.h>
 #include <madness/chem/CalculationParameters.h>
 #include <madness/chem/SCFInput.h>
+#include <madness/chem/IterationOutput.h>
 #include <algorithm>
 #include <madness/chem/ResponseParameters.hpp>
 #include <madness/chem/TDHF.h>
@@ -103,6 +104,14 @@ struct IOParameters : public QCCalculationParametersBase {
         "frequency-dependent legs from XDIPLEN/... records, the excited states from "
         "EXCITLAB records). Set without any `seed dalton` it is an input error. The "
         "response-block `dalton.dir` is kept as an alias; this one wins when both are set.");
+    initialize<std::string>(
+        "verbosity", "detail",
+        "how much every application of the run prints: silent (warnings only; "
+        "summary.txt is still written), progress (one table per update and the "
+        "summary at the end of the log), breakdown (adds the energy breakdown), "
+        "detail (adds timings and per-value lines), debug (adds the engines' "
+        "debug output)",
+        {"silent", "progress", "breakdown", "detail", "debug"});
   }
 
   std::string get_tag() const override { return std::string(tag); }
@@ -125,7 +134,41 @@ struct IOParameters : public QCCalculationParametersBase {
   [[nodiscard]] std::string dalton_dir() const {
     return get<std::string>("dalton.dir");
   }
+  [[nodiscard]] madness::iteration::Verbosity verbosity() const {
+    return madness::iteration::verbosity_from_name(get<std::string>("verbosity"));
+  }
 };
+
+/// madqc's own retired keys, in any block of a madqc input (standalone
+/// programs keep them). Returns the message, or an empty string.
+inline std::string madqc_retired_key(const std::string &block,
+                                     const std::string &key,
+                                     const std::string &value) {
+  namespace it = madness::iteration;
+  if (key == "print_level") {
+    // Each block had its own number; the run now has one named level.
+    std::string level = "<silent|progress|breakdown|detail|debug>";
+    try {
+      std::size_t used = 0;
+      const int number = std::stoi(value, &used);
+      if (value.find_first_not_of(" \t", used) == std::string::npos)
+        level = it::name(it::verbosity(number));
+    } catch (const std::exception &) {
+    }
+    return "`print_level` (in the " + block +
+           " block) has been retired: a madqc run has one level for every "
+           "application, `verbosity " +
+           level + "` in the `io` block";
+  }
+  return {};
+}
+
+/// The rules madqc adds to every block of its input.
+inline ProgramInputRules madqc_input_rules() {
+  ProgramInputRules rules;
+  rules.retired = madqc_retired_key;
+  return rules;
+}
 
 template <typename... Groups> class ParameterManager {
   std::tuple<Groups...> groups_;
@@ -163,6 +206,9 @@ public:
         commandlineparser::base_name(inputfile));
 
     const path &filename = parser_.value("input");
+    // madqc's own input rules hold while its blocks are read, and only then:
+    // engines that read a block again later keep their standalone rules.
+    const ScopedProgramInputRules rules(madqc_input_rules());
 
     std::string json_text;
     if (world_.rank() == 0) {
@@ -209,6 +255,16 @@ public:
     // the response block is reported as an unknown parameter and ignored);
     // dconv and maxiter used to be independent defaults (1e-6 / 25) that
     // silently disagreed with the dft block.
+    // One level for the run: the io block's `verbosity`. The response reads it
+    // directly (madqc_adapter.hpp); the ground state and cis read a number of
+    // their own, so they get the matching print_level. Only a written verbosity
+    // is passed down: unwritten, each block keeps its default (3, detail) and the
+    // cc2 builder its own 2, which is what a default run printed before.
+    if (const auto &io = this->get<IOParameters>(); io.is_user_defined("verbosity")) {
+      const int number = madness::iteration::print_level(io.verbosity());
+      cparam.set_user_defined_value("print_level", number);
+      this->get<TDHFParameters>().set_user_defined_value("print_level", number);
+    }
     auto &rp = this->get<ResponseParameters>();
     // Response dconv: when the deck does not set it, derive it from the finest
     // protocol threshold as 100 x thresh. The solvers gate at 5 x max(thresh,
@@ -260,6 +316,15 @@ private:
         [&] {
           std::string input_error;
           try {
+          if constexpr (std::is_base_of_v<QCCalculationParametersBase, Groups>) {
+            if (j.contains(Groups::tag))
+              for (const auto &[key, value] : j.at(Groups::tag).items())
+                if (auto message = madqc_retired_key(
+                        Groups::tag, key,
+                        value.is_string() ? value.template get<std::string>() : value.dump());
+                    !message.empty())
+                  throw std::invalid_argument(message);
+          }
           if constexpr (std::is_same_v<Groups, CalculationParameters> ||
                         std::is_same_v<Groups, ResponseParameters>) {
             auto &group = std::get<Groups>(groups_);

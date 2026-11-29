@@ -25,7 +25,10 @@ response
     convergence.energy_change 5e-05
 
     maxiter             40
-    print_level         1
+end
+
+io
+    verbosity  progress
 end
 
 molecule

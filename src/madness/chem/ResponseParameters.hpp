@@ -20,7 +20,7 @@ struct ResponseParameters : public QCCalculationParametersBase {
             key == "dconv" || key == "excited.guess_max_iter" || key == "seed.start_rung" || key == "seed.es_warmup" || key == "excited.maxiter";
     }
     bool visible_input(const std::string& key) const override {
-        return !retired_input(key) && !iteration::retired_convergence_input(key);
+        return key != "print_level" && !retired_input(key) && !iteration::retired_convergence_input(key);
     }
     void validate_input_value(const std::string& key, const std::string& value) const override {
         if (retired_input(key)) throw std::invalid_argument("unknown input: " + key);
@@ -62,7 +62,9 @@ struct ResponseParameters : public QCCalculationParametersBase {
         initialize<std::string>("archive", "../moldft.restartdata", "file to read ground parameters from");
         initialize<bool>("nwchem", false, "Using nwchem files for intelligent starting guess");
         initialize<std::string>("nwchem_dir", "none", "Root name of nwchem files for intelligent starting guess");
-        initialize<int>("print_level", 3, "0: no output; 1: final energy; 2: iterations; 3: timings; 10: debug");
+        // Retired: madqc rejects it in any block (madqc_retired_key); the run's
+        // level is the io block's `verbosity`, which the response reads directly.
+        initialize<int>("print_level", 3, "retired: use `verbosity` in the io block");
         initialize<bool>("kain", false, "Turn on Krylov Accelarated Inexact Newton Solver");
         initialize<double>("kain.min_residual", 0.1,
                            "KAIN hold-off: apply KAIN in an iteration only when its raw BSH "
@@ -299,9 +301,6 @@ public:
     }
     [[nodiscard]] bool nwchem() const {
         return get<bool>("nwchem");
-    }
-    [[nodiscard]] int print_level() const {
-        return get<int>("print_level");
     }
     [[nodiscard]] std::string engine() const {
         return get<std::string>("engine");

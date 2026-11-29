@@ -279,6 +279,16 @@ void QCCalculationParametersBase::read_internal(World& world, std::string& filec
 		if (key[0]=='#') continue;
 		if (key=="end") break;
 
+		// a key the program has retired gives its own message, in any block
+		if (const auto* rules = ScopedProgramInputRules::active(); rules and rules->retired) {
+			std::stringstream sretired(line);
+			std::string skipped, value_word, value_text;
+			sretired >> skipped;
+			while (sretired >> value_word) value_text += (value_text.empty() ? "" : " ") + value_word;
+			if (auto message = rules->retired(tag, key, value_text); not message.empty())
+				throw std::invalid_argument(message);
+		}
+
 		// check if key exists in the initialized parameter list
 		if (not (parameter_exists(key))) {
             if (not ignore_unknown_keys) {

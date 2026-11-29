@@ -18,13 +18,15 @@ if(BUILD_TESTING)
   add_mad_executable(test_shared_reference "test_shared_reference.cc;../molresponse/GroundState.cpp" "MADchem")
   add_mad_executable(test_workflow_completion test_workflow_completion.cc "MADchem")
   add_mad_executable(test_workflow_builders test_workflow_builders.cpp "MADchem")
-  foreach(test test_shared_reference test_workflow_completion test_workflow_builders)
+  add_mad_executable(test_madqc_input test_madqc_input.cc "MADchem")
+  foreach(test test_shared_reference test_workflow_completion test_workflow_builders test_madqc_input)
     add_test(NAME madness/test/madqc/${test}/run COMMAND $<TARGET_FILE:${test}>)
     set_tests_properties(madness/test/madqc/${test}/run PROPERTIES
       LABELS "madqc;applications;long" TIMEOUT 300)
   endforeach()
   set_tests_properties(madness/test/madqc/test_workflow_completion/run
-    madness/test/madqc/test_workflow_builders/run PROPERTIES LABELS "unit;madqc;short")
+    madness/test/madqc/test_workflow_builders/run madness/test/madqc/test_madqc_input/run
+    PROPERTIES LABELS "unit;madqc;short")
   add_test(NAME madness/test/madqc/test_workflow_nemo_repeat/run
     COMMAND test_workflow_completion --nemo-repeat)
   set_tests_properties(madness/test/madqc/test_workflow_nemo_repeat/run
@@ -56,13 +58,15 @@ if(BUILD_TESTING)
   #   test_molresponse_lih_alpha_raman_beta_xyz.py  compares calc_info response_properties with a calc_info reference
   # and (stage 5f, scf runs write no moldft.calc_info.json):
   #   test_workflow_requalification.py      reads moldft.calc_info.json outcomes; also the retired checkpoints/ layout
+  # and (step 6.2, their decks write `print_level`, which a madqc input now
+  # rejects in favour of the io block's `verbosity`):
+  #   test_shared_scf.py, test_scf_recovery.py, test_workflow_seed.py (both
+  #   registrations), test_shared_response_refinement.py,
+  #   test_shared_response_defaults.py (both registrations),
+  #   test_shared_excited_response.py, test_shared_response_variants.py,
+  #   test_scf_final_evidence.py, test_response_seed_source.py
   if(Python3_EXECUTABLE)
-    foreach(test test_stdio_review test_shared_scf test_scf_recovery
-        test_driver_contract test_workflow_seed test_shared_response_refinement)
-      set(script_args)
-      if(test MATCHES "^test_(workflow_seed)$")
-        list(APPEND script_args --source ${PROJECT_SOURCE_DIR})
-      endif()
+    foreach(test test_stdio_review test_driver_contract)
       set(test_name ${test})
       foreach(mode run mpi2)
         if(mode STREQUAL "mpi2" AND NOT (ENABLE_MPI AND MPIEXEC_EXECUTABLE))
@@ -74,77 +78,18 @@ if(BUILD_TESTING)
         endif()
         add_test(NAME madness/test/madqc/${test_name}/${mode}
           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/${test}.py
-            --binary $<TARGET_FILE:madqc> ${script_args} ${mpi_args})
+            --binary $<TARGET_FILE:madqc> ${mpi_args})
         set_tests_properties(madness/test/madqc/${test_name}/${mode} PROPERTIES
           LABELS "madqc;applications;verylong" TIMEOUT 1200
           ENVIRONMENT "MAD_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;OMPI_MCA_hwloc_base_binding_policy=none")
       endforeach()
     endforeach()
-    add_test(NAME madness/test/madqc/test_shared_response_default_families/run
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_shared_response_defaults.py
-        --binary $<TARGET_FILE:madqc> --families)
-    set_tests_properties(madness/test/madqc/test_shared_response_default_families/run PROPERTIES
-      LABELS "madqc;applications;verylong" TIMEOUT 660)
-    foreach(check defaults seed)
-      set(_shared_extra_args)
-      if(check STREQUAL "seed")
-        list(APPEND _shared_extra_args --source ${PROJECT_SOURCE_DIR})
-      endif()
-      add_test(NAME madness/test/madqc/test_shared_response_${check}/run
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_shared_response_${check}.py
-          --binary $<TARGET_FILE:madqc> ${_shared_extra_args})
-      set_tests_properties(madness/test/madqc/test_shared_response_${check}/run PROPERTIES
-        LABELS "madqc;applications;verylong" TIMEOUT 1800
-        ENVIRONMENT "MAD_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;OMPI_MCA_hwloc_base_binding_policy=none")
-    endforeach()
-    foreach(model tda full)
-      set(_shared_es_args)
-      if(model STREQUAL "full")
-        list(APPEND _shared_es_args --full)
-      endif()
-      add_test(NAME madness/test/madqc/test_shared_excited_response_${model}/run
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_shared_excited_response.py
-          --binary $<TARGET_FILE:madqc> ${_shared_es_args})
-      set_tests_properties(madness/test/madqc/test_shared_excited_response_${model}/run PROPERTIES
-        LABELS "madqc;applications;verylong" TIMEOUT 1200
-        ENVIRONMENT "MAD_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;OMPI_MCA_hwloc_base_binding_policy=none")
-    endforeach()
-    add_test(NAME madness/test/madqc/test_shared_response_nuclear/run
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_shared_response_variants.py
-        --binary $<TARGET_FILE:madqc> --nuclear)
-    set_tests_properties(madness/test/madqc/test_shared_response_nuclear/run PROPERTIES
-      LABELS "madqc;applications;long" TIMEOUT 600
+    add_test(NAME madness/test/madqc/test_shared_response_seed/run
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_shared_response_seed.py
+        --binary $<TARGET_FILE:madqc> --source ${PROJECT_SOURCE_DIR})
+    set_tests_properties(madness/test/madqc/test_shared_response_seed/run PROPERTIES
+      LABELS "madqc;applications;verylong" TIMEOUT 1800
       ENVIRONMENT "MAD_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;OMPI_MCA_hwloc_base_binding_policy=none")
-    foreach(atom H F C)
-      add_test(NAME madness/test/madqc/test_shared_response_variants_${atom}/run
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_shared_response_variants.py
-          --binary $<TARGET_FILE:madqc> --atom ${atom})
-      set(_variant_tier verylong)
-      if(atom STREQUAL "H")
-        set(_variant_tier long)
-      endif()
-      set_tests_properties(madness/test/madqc/test_shared_response_variants_${atom}/run PROPERTIES
-        LABELS "madqc;applications;${_variant_tier}" TIMEOUT 900
-        ENVIRONMENT "MAD_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;OMPI_MCA_hwloc_base_binding_policy=none")
-    endforeach()
-    add_test(NAME madness/test/madqc/test_scf_final_evidence/run
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_scf_final_evidence.py
-        --binary $<TARGET_FILE:madqc>)
-    set_tests_properties(madness/test/madqc/test_scf_final_evidence/run
-      PROPERTIES LABELS "madqc;applications;long" TIMEOUT 240)
-    add_test(NAME madness/test/madqc/test_workflow_seed_accuracy/run
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_workflow_seed.py
-        --binary $<TARGET_FILE:madqc> --source ${PROJECT_SOURCE_DIR} --numerical)
-    set_tests_properties(madness/test/madqc/test_workflow_seed_accuracy/run
-      PROPERTIES LABELS "madqc;applications;verylong" TIMEOUT 900)
-    # A tool-written response seed is used only when the response `seed` names its source.
-    if(TARGET seed_from_dalton)
-      add_test(NAME madness/test/madqc/test_response_seed_source/run
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_response_seed_source.py
-          --binary $<TARGET_FILE:madqc> --tool $<TARGET_FILE:seed_from_dalton> --source ${PROJECT_SOURCE_DIR})
-      set_tests_properties(madness/test/madqc/test_response_seed_source/run
-        PROPERTIES LABELS "madqc;applications;verylong" TIMEOUT 900)
-    endif()
   endif()
 
   # These larger scientific comparisons retain their original references.

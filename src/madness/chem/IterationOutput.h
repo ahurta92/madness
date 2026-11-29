@@ -6,21 +6,26 @@
 #include <madness/chem/IterationHistory.h>
 #include <madness/chem/IterationMetrics.h>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <iomanip>
 #include <ostream>
 #include <sstream>
+#include <stdexcept>
+#include <string>
 
 namespace madness::iteration {
 
 /// How much the shared print functions show. The levels are defined by what
-/// the ground state and response print today, at print_level 0, 1, 2 and 3+.
+/// the ground state and response print today, at print_level 0, 1, 2, 3 and 10.
+/// In a madqc input the level is the `io` block's `verbosity` key.
 enum class Verbosity : std::uint8_t {
     silent = 0,     // warnings only
     progress = 1,   // one table per update, its timing, checkpoint and restart notices
     breakdown = 2,  // energy breakdown per update
-    detail = 3      // timings of the final orbital preparation and spectrum
+    detail = 3,     // timings of the final orbital preparation and spectrum
+    debug = 4       // the engines' debug output (print_level 10); no shared print needs it
 };
 
 inline bool prints(Verbosity current, Verbosity needed) { return current >= needed; }
@@ -30,7 +35,35 @@ inline Verbosity verbosity(int print_level) {
     if (print_level <= 0) return Verbosity::silent;
     if (print_level == 1) return Verbosity::progress;
     if (print_level == 2) return Verbosity::breakdown;
-    return Verbosity::detail;
+    if (print_level < 10) return Verbosity::detail;
+    return Verbosity::debug;
+}
+
+/// The one mapping the other way: the print_level madqc passes to an
+/// application that still reads a number of its own (the ground-state engine,
+/// shared with standalone moldft; nemo, cis, cc2, mp2, oep and the optimizer
+/// read the same number). verbosity(print_level(v)) == v for every level.
+inline int print_level(Verbosity v) {
+    switch (v) {
+        case Verbosity::silent: return 0;
+        case Verbosity::progress: return 1;
+        case Verbosity::breakdown: return 2;
+        case Verbosity::detail: return 3;
+        case Verbosity::debug: return 10;
+    }
+    return 3;
+}
+
+/// The input spelling of each level, in order.
+inline constexpr std::array<const char*, 5> verbosity_names{"silent", "progress", "breakdown", "detail", "debug"};
+
+inline const char* name(Verbosity v) { return verbosity_names.at(static_cast<std::size_t>(v)); }
+
+/// The level an input names; throws std::invalid_argument for any other word.
+inline Verbosity verbosity_from_name(const std::string& word) {
+    for (std::size_t i = 0; i < verbosity_names.size(); ++i)
+        if (word == verbosity_names[i]) return static_cast<Verbosity>(i);
+    throw std::invalid_argument("verbosity " + word + ": the levels are silent, progress, breakdown, detail, debug");
 }
 
 /// The level each shared print call needs: the one place that says what each

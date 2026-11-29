@@ -29,7 +29,10 @@ response
     excited.tda            false
     maxiter        20
     excited.maxsub         4
-    print_level            1
+end
+
+io
+    verbosity  progress
 end
 
 molecule

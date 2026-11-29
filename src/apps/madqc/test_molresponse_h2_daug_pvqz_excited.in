@@ -5,7 +5,6 @@ dft
     l 100.0
     localize "canon"
     maxiter 60
-    print_level 2
     protocol [1e-4,1e-6]
     xc "hf"
 end
@@ -18,8 +17,11 @@ response
     excited.tda false
     maxiter 80
     excited.maxsub 8
-    print_level 2
 end
+io
+    verbosity  breakdown
+end
+
 molecule
     eprec 1e-6
     units angstrom

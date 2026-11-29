@@ -91,10 +91,25 @@ int main() {
               "default execution is one rank, one thread");
     }
 
+    // The input names, the number passed to applications that read one, and back.
+    {
+        const std::vector<std::pair<std::string, int>> table{
+            {"silent", 0}, {"progress", 1}, {"breakdown", 2}, {"detail", 3}, {"debug", 10}};
+        for (const auto& [word, number] : table) {
+            const auto v = verbosity_from_name(word);
+            check(name(v) == word, "name of " + word);
+            check(print_level(v) == number, "print_level of " + word);
+            check(verbosity(print_level(v)) == v, "round trip of " + word);
+        }
+        bool rejected = false;
+        try { verbosity_from_name("loud"); } catch (const std::invalid_argument&) { rejected = true; }
+        check(rejected, "an unknown level name is rejected");
+    }
+
     // prints: true at and above the needed level, false below.
     {
         const std::vector<Verbosity> levels{Verbosity::silent, Verbosity::progress,
-                                            Verbosity::breakdown, Verbosity::detail};
+                                            Verbosity::breakdown, Verbosity::detail, Verbosity::debug};
         for (std::size_t c = 0; c < levels.size(); ++c)
             for (std::size_t n = 0; n < levels.size(); ++n)
                 check(prints(levels[c], levels[n]) == (c >= n),
@@ -107,7 +122,8 @@ int main() {
         check(verbosity(1) == Verbosity::progress, "print_level 1");
         check(verbosity(2) == Verbosity::breakdown, "print_level 2");
         check(verbosity(3) == Verbosity::detail, "print_level 3");
-        check(verbosity(10) == Verbosity::detail, "print_level 10");
+        check(verbosity(10) == Verbosity::debug, "print_level 10");
+        check(verbosity(9) == Verbosity::detail, "print_level 9");
         check(verbosity(-1) == Verbosity::silent, "print_level -1");
         check(verbosity(4) == Verbosity::detail, "print_level 4");
         // The table reproduces the guards each application used at the step 2 tag.

@@ -32,6 +32,7 @@ dft
 end
 
 io
+    verbosity  progress
     dalton.dir  dalton
 end
 
@@ -47,7 +48,6 @@ response
     maxiter               60
     seed                  dalton
     seed.freq_tol         0.01
-    print_level           1
 end
 
 molecule

@@ -76,7 +76,8 @@ namespace madness {
             initialize < bool > ("debug", false);
             initialize < bool > ("plot", false);
 //            initialize < bool > ("no_compute", false);
-            initialize<int>  ("print_level",3,"0: no output; 1: final energy; 2: iterations; 3: timings; 10: debug");
+            // Standalone cis only: madqc rejects it and passes down its `verbosity`.
+            initialize<int>  ("print_level",3,"0: no root tables; 1 and 2: the converged and unconverged roots each iteration; 3: adds the frozen orbitals (default)");
 
 //            initialize <std::vector<size_t>> ("restart", std::vector<size_t>(), "excitations which will be read from disk");
             initialize <std::string> ("restart", "iterate", "restart excitations from disk", {"no_restart","iterate","no_compute"});

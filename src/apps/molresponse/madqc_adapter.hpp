@@ -84,22 +84,18 @@ inline bool effective_hdf5(const Params &params) {
 // FunctionDefaults afterwards, and load_mos re-projects k/thresh as needed.
 // ---------------------------------------------------------------------------
 
-/// D-096: the deck's print_level is moldft's scale (0 none, 1 final energy,
-/// 2 iterations, 3 timings, the default, 10 debug); the engine's levels are
-/// Silent, Normal, Verbose, Debug. Mapped as Drivers.hpp maps the scale for
-/// the optimizer (3 -> 1): an unwritten named print_level runs the engine at
-/// Normal, one row per iteration; the unnamed decks writing 1 are unchanged;
-/// 4 to 9 add the channel detail (Verbose); 10 and above are Debug. Before
-/// this the value was cast onto the enum, so the default ran at Debug.
+/// The engine's levels are Silent, Normal, Verbose, Debug; the run's
+/// `verbosity` (io block) picks one. progress, breakdown and detail all run the
+/// engine at Normal, one row per iteration, as print_level 1 to 3 did; debug is
+/// print_level 10's Debug. (Verbose, print_level 4 to 9, has no named level.)
 /// Nothing but printing reads the level.
-[[nodiscard]] inline PrintLevel engine_print_level(int deck_print_level) {
-  if (deck_print_level <= 0)
+[[nodiscard]] inline PrintLevel engine_print_level(madness::iteration::Verbosity v) {
+  namespace it = madness::iteration;
+  if (v == it::Verbosity::silent)
     return PrintLevel::Silent;
-  if (deck_print_level <= 3)
-    return PrintLevel::Normal;
-  if (deck_print_level <= 9)
-    return PrintLevel::Verbose;
-  return PrintLevel::Debug;
+  if (v == it::Verbosity::debug)
+    return PrintLevel::Debug;
+  return PrintLevel::Normal;
 }
 
 inline void seed_gs_from_dalton_dir(World &world, const Params &params,
@@ -607,8 +603,8 @@ struct molresponse_v3_lib {
       in.settings.policy.kain_min_residual = rp.kain_min_residual();
       in.settings.es_kain_min_residual_written = true;  // D-122: it wins
     }
-    in.settings.print_level = engine_print_level(rp.print_level());
-    in.settings.verbosity = madness::iteration::verbosity(rp.print_level());
+    in.settings.verbosity = params.get<IOParameters>().verbosity();
+    in.settings.print_level = engine_print_level(in.settings.verbosity);
     // ES initial-guess knobs (deck: response { excited.guess virtual_ao,
     // excited.guess_basis aug-cc-pvtz }). Deck default (solid_harmonics /
     // aug-cc-pvdz) maps to the ExecutorSettings default — existing decks are

@@ -6,7 +6,6 @@ dft
     l 200.0
     localize "new"
     maxiter 30
-    print_level 20
     protocol [0.0001,1e-06]
     xc "hf"
 end

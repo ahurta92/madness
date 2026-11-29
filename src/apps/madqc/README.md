@@ -160,7 +160,29 @@ all response families use the explicit shared convergence names. The
 [remaining input inventory](../../../docs/design/madqc-input-cleanup-inventory.md)
 records the active controls that still need a migration decision.
 
-For the shared SCF and driven-response paths, `print_level 1` includes aligned
+How much a run prints is one setting for the whole run, `verbosity` in the
+`io` block; every application in the run (ground state, response, nemo, cis,
+cc2, mp2, oep, the optimizer) prints at that level:
+
+```
+io
+    verbosity  progress
+end
+```
+
+| `verbosity` | Prints |
+|---|---|
+| `silent` | warnings only; no summary in the log (`summary.txt` is still written) |
+| `progress` | one table per update with its step times, checkpoint and restart notices, and the summary at the end of the log |
+| `breakdown` | adds the energy breakdown of each update |
+| `detail` (default) | adds the SCF operation timers, the final-orbital timings and the response per-value lines |
+| `debug` | adds the engines' debug output (exchange task and memory maps, solver internals) |
+
+`print_level` is retired in madqc input, in every block: it is an input error
+that names the matching `verbosity`. (Standalone programs such as `nemo` and
+`cis` keep their own `print_level`.)
+
+At `progress` the shared SCF and driven-response paths print aligned
 metric tables, current limits, decisions and iteration step times. Both applications
 use the same printer, with model-specific density and kinetic labels. Measured
 metrics that are not selected for stopping appear as `reported only`; missing
@@ -175,12 +197,11 @@ associated diagnostics and are not fine-grained CPU profiles.
 
 The final summary shows actual SCF completion and representation instead of
 legacy `dconv` stamps, current calculation wall time and execution size, plus
-response planning/solve/property-assembly times. `print_level 0` suppresses
-iteration lines but keeps this summary. Detailed SCF operation timers remain
-available at `print_level 3`, and energy/orbital detail at `print_level 2`.
+response planning/solve/property-assembly times. It is printed at `progress`
+and above and is always written to `summary.txt`.
 Restart output shows saved measurements against current tolerances when they are
 comparable, and states whether the functions are reused or need fresh checks. A
-reuse prints only this invocation's load/check time. At level 3, SCF also shows
+reuse prints only this invocation's load/check time. At `detail`, SCF also shows
 final-orbital overlap, eigensolve and transformation wall intervals; these are
 parts of the broad iteration interval, not additional times to sum into it.
 The [stdout preservation audit](../../../docs/design/madqc-stdout-preservation.md)

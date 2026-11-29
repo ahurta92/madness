@@ -298,9 +298,8 @@ node folder name:
 `<run>/summary.txt` is `results.json` formatted for people. It is written from
 the parsed `results.json` alone, every time `results.json` is written, so the
 two never disagree; nothing reads it back. `madqc` prints the same text last in
-the log when the workflow's `print_level` is 1 or more (the response group's for
-`--wf=response`, the `dft` group's for `--wf=scf`); the file is written at every
-`print_level`.
+the log when the run's `verbosity` (`io` block) is `progress` or more; the file
+is written at every level.
 
 - Tables carry values and convergence only, no status column. A missing value
   prints as `-`; an item that has no value still shows each requested component.

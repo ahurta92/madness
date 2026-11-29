@@ -33,7 +33,10 @@ response
     convergence.density_change 0.0005
     convergence.energy_change 0.0005
     maxiter               60
-    print_level           1
+end
+
+io
+    verbosity  progress
 end
 
 molecule
