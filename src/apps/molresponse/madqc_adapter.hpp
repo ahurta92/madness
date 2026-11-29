@@ -567,6 +567,7 @@ struct molresponse_v3_lib {
     // the derived (two-photon) FD legs (calc_executor solve_fd seam).
     in.settings.dalton_dir    = dalton_dir;
     in.settings.seed_freq_tol = rp.seed_freq_tol();
+    in.settings.seed_source   = rp.seed();
     in.settings.diagnostic_properties = rp.diagnostic_properties();
     if (rp.diagnostic_properties())
       for (char axis : rp.dipole_directions())

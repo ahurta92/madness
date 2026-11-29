@@ -85,6 +85,9 @@ struct ExecutorSettings {
   // `seed.freq_tol`) or --dalton-dir/--seed-freq-tol. 0 = off (2026-09-09).
   std::string       dalton_dir;
   double            seed_freq_tol         = 0.0;
+  // Response `seed`: the source whose seeds in seeds/response/ may be used
+  // (none, dalton, pymra_hdf5). A seed from any other source is ignored.
+  std::string       seed_source           = "none";
   // Deck `diagnostics.properties`: cheap property values in each history row
   // (polarizability rows of dipole states against these axes, excitation
   // energies). Information only; never a result, never a second-order step.
@@ -455,7 +458,7 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
   std::optional<response_seed::Seed> seed;
   if(!binding.has_saved())
     seed=response_seed::find_seed(world,ctx.shared_response->root(),binding.name(),
-        response_seed::seed_settings(binding.scientific_settings()),ctx.verbosity);
+        response_seed::seed_settings(binding.scientific_settings()),ctx.seed_source,ctx.verbosity);
   if(!binding.has_saved() && (seed || !ctx.dalton_dir.empty())) {
     auto& timing=ctx.shared_response->timing();timing.begin("imported_guess");
     bool imported=false;
@@ -569,7 +572,7 @@ NodeResult solve_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) 
   if(!binding.has_saved()) {
     const auto name=std::filesystem::path(binding.folder()).filename().string();
     auto seed=response_seed::find_seed(world,session.root(),name,
-        response_seed::seed_settings(binding.scientific_settings()),ctx.verbosity);
+        response_seed::seed_settings(binding.scientific_settings()),ctx.seed_source,ctx.verbosity);
     if(seed && seed->description.details.at("n_roots").template get<int>()!=n_roots) {
       if(world.rank()==0 && it::prints(ctx.verbosity,it::needed::seed_refused))
         print("Seed ignored:",seed->shown(),"holds",seed->description.details.at("n_roots").template get<int>(),

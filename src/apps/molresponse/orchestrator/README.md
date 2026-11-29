@@ -13,7 +13,7 @@ Workflow seam that, given a prepared ground state and a response session, builds
 
 - Protocol ladders must be nonempty; run_response_with_ground requires the supplied ground state prepared at the first protocol [response_workflow.hpp:run_response_with_ground](./response_workflow.hpp).
 - DFT ground states with VBC or derived-FD requests are rejected because the second XC kernel required by beta/Raman/2PA is absent [response_workflow.hpp:run_response_with_ground](./response_workflow.hpp).
-- Saved response states are matched to the ground state by the session's nodes; seeds (seeds/response/) by their settings, the ground state's geometry and model [response_workflow.hpp:run_response_with_ground](./response_workflow.hpp).
+- Saved response states are matched to the ground state by the session's nodes; seeds (seeds/response/) by the source the response `seed` names, then by their settings, the ground state's geometry and model [response_workflow.hpp:run_response_with_ground](./response_workflow.hpp).
 - Requested FD subworld fan-out needs an archive path: without one the workflow prints a warning and keeps the single-World path [response_workflow.hpp:run_response_with_ground](./response_workflow.hpp).
 
 ## Side Effects

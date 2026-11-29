@@ -9,8 +9,9 @@
 // into a madqc run folder:
 //   <run>/seeds/response/excited-tda/{description.json, archive/root_0.*}
 // The seed carries the run's ground-state model and geometry (from
-// <run>/states/ground_state/description.json) as its settings, so madqc starts
-// the set from it when the set has no save of its own. The in-solver import
+// <run>/states/ground_state/description.json) as its settings and records its
+// source as "pymra_hdf5" (lineage kind), so madqc starts the set from it when
+// the set has no save of its own and the response block says `seed pymra_hdf5`. The in-solver import
 // (dalton.dir) reads DALTON files only; this converter reads pymra functions.
 //
 // Constraints:
@@ -167,8 +168,8 @@ int main(int argc, char **argv) {
             "  thresh =", thresh, "  scale =", scale);
       print("  seed      =", (std::filesystem::path(run_dir) /
                                response_seed::seed_folder(seed_name)).string());
-      print("  madqc --wf=response with excited.num_states 1 and excited.tda true,");
-      print("  run NP=1 in this run folder, starts the set from it.");
+      print("  madqc --wf=response with excited.num_states 1, excited.tda true and");
+      print("  response `seed pymra_hdf5`, run NP=1 in this run folder, starts the set from it.");
     }
   }  // s / root / loaded functions destruct here, before finalize()
 

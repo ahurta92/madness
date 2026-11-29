@@ -63,11 +63,15 @@ retired: nothing reads a loose restart file unless `seed file` names it.)
 ```bash
 seed_from_dalton --rspvec=<dalton>/RSPVEC --molden=<dalton>/molden.inp \
                  --n-occ=5 --roots=0,1,2,3 --omegas=<w0>,<w1>,<w2>,<w3> \
-                 --full --calc-dir=<calc> --thresh=1e-4
+                 --full --run-dir=<run> --thresh=1e-4
 ```
 
-Writes one N-root excited-state bundle into the calc directory; the next response
-run resumes from it. Notes:
+Writes one N-root excited-state seed, `<run>/seeds/response/excited-<model>/`,
+whose lineage records its source as `dalton`. The next response run in that run
+folder starts the set from it only with `seed dalton` in the response block (and
+`dalton.dir`, the Dalton directory the tool read); without it the seed is ignored
+with one line. madqc's own import then finds a Dalton seed with matching settings
+and leaves it as the tool wrote it. Notes:
 
 - **Match the bundle type to the solve.** `--full` writes a Full/RPA (X,Y) bundle
   for an `--es-full` solve; without it the bundle is TDA. A TDA bundle handed to a

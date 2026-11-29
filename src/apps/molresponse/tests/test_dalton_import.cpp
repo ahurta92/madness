@@ -401,13 +401,25 @@ int main() {
     EXPECT(found.has_value() && found->kind == "seed" && found->lineage == d.lineage,
            "the seed's description reads back");
     EXPECT(!fs::exists(folder / "history.jsonl"), "a seed has no history");
-    EXPECT(response_seed::match_seed(found, wanted) == response_seed::SeedMatch::matches,
-           "a seed whose settings match is found");
-    EXPECT(response_seed::match_seed(found, moved) == response_seed::SeedMatch::differs,
+    EXPECT(response_seed::match_seed(found, wanted, "dalton") == response_seed::SeedMatch::matches,
+           "a seed whose source is named and whose settings match is found");
+    EXPECT(response_seed::match_seed(found, moved, "dalton") == response_seed::SeedMatch::differs,
            "a seed made for another geometry is refused");
+    EXPECT(response_seed::match_seed(found, wanted, "none") == response_seed::SeedMatch::other_source,
+           "a Dalton seed with no response seed named is not used");
+    EXPECT(response_seed::match_seed(found, wanted, "pymra_hdf5") == response_seed::SeedMatch::other_source,
+           "a Dalton seed is not used when another source is named");
     EXPECT(response_seed::match_seed(response_seed::inspect_seed(run / response_seed::seed_folder("excited-tda")),
-                                     wanted) == response_seed::SeedMatch::missing,
+                                     wanted, "dalton") == response_seed::SeedMatch::missing,
            "no seed folder: nothing found");
+    EXPECT(response_seed::unnamed_seed_line("seeds/response/excited-full", "dalton") ==
+               "Ignored: seeds/response/excited-full is a seed from dalton; to start from it, set `seed dalton` "
+               "in the response block",
+           "the ignored line names the seed value to set");
+    EXPECT(response_seed::unnamed_seed_line("seeds/response/excited-full", "unknown").find("no response `seed` "
+                                                                                          "value names") !=
+               std::string::npos,
+           "a seed of an unknown source says no value names it");
 
     // A solved node in the same layout is never taken for a seed.
     const fs::path node = run / "states" / "response" / "excited-full";

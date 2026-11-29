@@ -569,7 +569,7 @@ inline bool dalton_seed_needed(madness::World &world, const std::map<std::string
       madness::print("[DALTON-SEED]", name, "— the state has a save of its own; not seeded");
     return false;
   }
-  const auto status = response_seed::seed_status(world, root, name, target->second);
+  const auto status = response_seed::seed_status(world, root, name, target->second, "dalton");
   if (status == response_seed::SeedMatch::matches) {
     if (world.rank() == 0)
       madness::print("[DALTON-SEED]", name, "— a seed with matching settings is already in",
@@ -579,6 +579,9 @@ inline bool dalton_seed_needed(madness::World &world, const std::map<std::string
   if (status == response_seed::SeedMatch::differs && world.rank() == 0)
     madness::print("[DALTON-SEED]", name, "— the seed in", response_seed::seed_folder(name).generic_string(),
                    "has other settings; replacing it");
+  if (status == response_seed::SeedMatch::other_source && world.rank() == 0)
+    madness::print("[DALTON-SEED]", name, "— the seed in", response_seed::seed_folder(name).generic_string(),
+                   "is not from Dalton and `seed dalton` names Dalton; replacing it");
   return true;
 }
 

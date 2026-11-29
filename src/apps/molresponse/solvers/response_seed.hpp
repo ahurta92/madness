@@ -8,7 +8,10 @@
 // of that node's archive (archive/response for a driven state,
 // archive/root_<slot> for an excited-state set), so the node loaders read both.
 // A seed has no metrics and is never judged against convergence targets; a
-// solve never writes it. It belongs to a calculation when its settings, the
+// solve never writes it. Its lineage's "kind" records its source ("dalton":
+// madqc's import or seed_from_dalton; "pymra_hdf5": seed_es_from_hdf5), and a
+// state starts from it only when the response block's `seed` names that
+// source; any other seed is ignored with one line. It belongs to a calculation when its settings, the
 // ground state's geometry and model plus the state's own physical settings,
 // equal the calculation's. The ground state's save time is not compared: a
 // seed is only a guess and stays usable when the ground state is refined.
@@ -43,6 +46,8 @@ struct Seed {
   fs::path folder;
   it::NodeDescription description;
   [[nodiscard]] std::string shown() const {return seed_folder(name).generic_string();}
+  // The source its writer recorded: the response `seed` value that names it.
+  [[nodiscard]] std::string source() const {return description.lineage.value("kind",std::string("unknown"));}
   // The lineage entry of a state that starts from this seed.
   [[nodiscard]] json guess() const {
     json g=description.lineage;
@@ -55,23 +60,37 @@ struct Seed {
 // (the node module's read-only reader).
 using it::inspect_seed;
 
-enum class SeedMatch {missing,matches,differs};
-inline SeedMatch match_seed(const std::optional<it::NodeDescription>& d,const json& settings) {
+enum class SeedMatch {missing,matches,differs,other_source};
+inline SeedMatch match_seed(const std::optional<it::NodeDescription>& d,const json& settings,
+                            const std::string& source) {
   if(!d) return SeedMatch::missing;
+  if(d->lineage.value("kind",std::string("unknown"))!=source) return SeedMatch::other_source;
   return d->settings==settings ? SeedMatch::matches : SeedMatch::differs;
 }
 
-// Whether node `name` has a seed under `root`, and whether its settings match.
-// Collective: rank 0 reads, every process gets the same answer.
-inline SeedMatch seed_status(madness::World& world,const fs::path& root,const std::string& name,const json& settings) {
+// Whether node `name` has a seed from `source` under `root`, and whether its
+// settings match. Collective: rank 0 reads, every process gets the same answer.
+inline SeedMatch seed_status(madness::World& world,const fs::path& root,const std::string& name,const json& settings,
+                             const std::string& source) {
   const auto text=cp::detail::on_root(world,[&] {
-    switch(match_seed(inspect_seed(fs::absolute(root)/seed_folder(name)),settings)) {
+    switch(match_seed(inspect_seed(fs::absolute(root)/seed_folder(name)),settings,source)) {
       case SeedMatch::matches: return std::string("matches");
       case SeedMatch::differs: return std::string("differs");
+      case SeedMatch::other_source: return std::string("other_source");
       default: return std::string("missing");
     }
   });
-  return text=="matches" ? SeedMatch::matches : text=="differs" ? SeedMatch::differs : SeedMatch::missing;
+  if(text=="matches") return SeedMatch::matches;
+  if(text=="differs") return SeedMatch::differs;
+  return text=="other_source" ? SeedMatch::other_source : SeedMatch::missing;
+}
+
+// The one line for a seed whose source the response `seed` does not name.
+inline std::string unnamed_seed_line(const std::string& shown,const std::string& source) {
+  const bool nameable=source=="dalton" || source=="pymra_hdf5";
+  return "Ignored: "+shown+" is a seed from "+source+
+         (nameable ? "; to start from it, set `seed "+source+"` in the response block"
+                   : ", which no response `seed` value names");
 }
 
 // The seed of node `name` whatever its settings. Collective.
@@ -85,13 +104,19 @@ inline std::optional<Seed> read_seed(madness::World& world,const fs::path& root,
   return Seed{name,folder,it::read_description(json::parse(text))};
 }
 
-// The seed for node `name` when its settings match `settings`. A seed made for
-// another geometry or model is ignored, with one line that names its folder.
-// Collective.
+// The seed for node `name` when the response `seed` (`named_source`) names
+// its source and its settings match `settings`. A seed from a source not named
+// is ignored with one line (always printed, like a loose restart file); one
+// made for another geometry or model is ignored with one line that names its
+// folder. Collective.
 inline std::optional<Seed> find_seed(madness::World& world,const fs::path& root,const std::string& name,
-                                     const json& settings,it::Verbosity verbosity) {
+                                     const json& settings,const std::string& named_source,it::Verbosity verbosity) {
   auto seed=read_seed(world,root,name);
   if(!seed) return std::nullopt;
+  if(seed->source()!=named_source) {
+    if(world.rank()==0) madness::print(unnamed_seed_line(seed->shown(),seed->source()));
+    return std::nullopt;
+  }
   if(seed->description.settings==settings) return seed;
   if(world.rank()==0 && it::prints(verbosity,it::needed::seed_refused)) it::write_seed_refused(std::cout,seed->shown());
   return std::nullopt;

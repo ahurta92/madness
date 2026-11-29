@@ -222,10 +222,15 @@ struct ResponseParameters : public QCCalculationParametersBase {
             "dipole.frequencies entry, like beta.frequencies.");
         initialize<bool>("quadratic", false, "Compute quadratic response properties from defined perturbations");
         initialize<std::string>("seed", "none",
-                                "seed functions for response states that have no saved state: dalton "
-                                "imports them from `dalton.dir` (the io block's, or this block's alias). "
-                                "Only a named seed is imported: `dalton.dir` alone is an input error.",
-                                {"none", "dalton"});
+                                "seed functions for response states that have no saved state, named by "
+                                "their source. A seed in seeds/response/ is used only when this key names "
+                                "the source its lineage records; any other is ignored with one line. "
+                                "dalton: the Dalton seeds (written by madqc from `dalton.dir`, the io "
+                                "block's or this block's alias, or by the seed_from_dalton tool); madqc "
+                                "imports the missing ones from `dalton.dir`, which is required. "
+                                "pymra_hdf5: the seeds written by the seed_es_from_hdf5 tool. "
+                                "`dalton.dir` without a `seed dalton` is an input error.",
+                                {"none", "dalton", "pymra_hdf5"});
         initialize<std::string>("dalton.dir", "",
                                 "with `seed dalton`: path to a DALTON linear-response output "
                                 "directory (molden.inp + RSPVEC, loose or in the *.tar.gz), an alias "

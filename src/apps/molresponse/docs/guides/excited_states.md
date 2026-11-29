@@ -84,7 +84,9 @@ end
 `madqc --wf=response <deck>`; roots and transition properties land in
 `results.json` under `excited_states`, one item per `root`. Full recipe:
 [`madqc/RESPONSE_PROPERTIES.md`](../../../madqc/RESPONSE_PROPERTIES.md). Seeding
-from DALTON uses the `seed_from_dalton` tool.
+from DALTON uses `seed dalton` in the response block (with `dalton.dir`), or the
+`seed_from_dalton` tool plus `seed dalton`; a tool-written seed is used only when
+the response `seed` names its source.
 
 ## Under the hood
 

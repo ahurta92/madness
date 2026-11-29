@@ -111,9 +111,25 @@ in its lineage what it started from: `{"start": "seed", ...}` with the seed's
 source, or `{"start": "guess"}`; a restart keeps the lineage of the state it
 continues.
 
-The response block reads Dalton seeds only when it says `seed dalton`; its start
-order is otherwise unchanged: the state's own saved state, the nearest saved
-frequency, a seed in `seeds/response/`, the guess.
+The response block has its own `seed`, which names a source: `none` (default),
+`dalton` or `pymra_hdf5`. A response state starts from its own saved state, the
+nearest saved frequency, a seed in `seeds/response/` whose source the response
+`seed` names, the guess, in that order. Each seed in `seeds/response/` records
+its source in its lineage (`kind`); one whose source is not named is ignored, with
+one line:
+
+```text
+Ignored: seeds/response/excited-full is a seed from dalton; to start from it, set `seed dalton` in the response block
+```
+
+| Response `seed` | Seeds it uses | Written by | Location key |
+|---|---|---|---|
+| `dalton` | lineage `kind: dalton` | madqc's import from `dalton.dir`, which runs for the states with no seed; or the `seed_from_dalton` tool | `dalton.dir` (required) |
+| `pymra_hdf5` | lineage `kind: pymra_hdf5` | the `seed_es_from_hdf5` tool (HDF5 builds) | none: the tool writes into the run folder |
+
+With `seed dalton`, madqc's import leaves a matching Dalton seed as it is (so a
+`seed_from_dalton` seed is used as the tool wrote it) and replaces a seed from
+another source.
 
 ```text
 dft

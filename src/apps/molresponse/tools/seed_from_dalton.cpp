@@ -7,8 +7,9 @@
 // the excited-state set (solvers/response_seed.hpp) into a madqc run folder:
 //   <run>/seeds/response/excited-<tda|full>/
 // The seed carries the run's ground-state model and geometry (from
-// <run>/states/ground_state/description.json) as its settings, so madqc starts
-// the set from it when the set has no save of its own. Unlike the in-solver
+// <run>/states/ground_state/description.json) as its settings and records its
+// source as "dalton" (lineage kind), so madqc starts the set from it when the
+// set has no save of its own and the response block says `seed dalton`. Unlike the in-solver
 // import (dalton.dir), this tool picks any DALTON roots (--roots), takes their
 // energies from --omegas, can write a TDA seed, and offers --yflip / --yzero.
 //
@@ -411,9 +412,9 @@ int main(int argc, char** argv) {
             print("  protocol_key =", key, "  k =", k, "  thresh =", thresh);
             print("  seed      =", (std::filesystem::path(run_dir) /
                                     response_seed::seed_folder(seed_name)).string());
-            print("  madqc --wf=response with excited.num_states", static_cast<int>(NR),
-                  "and excited.tda", full ? "false" : "true",
-                  "in this run folder starts the set from it.");
+            print("  madqc --wf=response in this run folder starts the set from it with",
+                  "excited.num_states", static_cast<int>(NR), ", excited.tda", full ? "false" : "true",
+                  "and response `seed dalton` (with dalton.dir); without `seed dalton` it is ignored.");
         }
     }  // all Function/State objects destruct here, before finalize()
 

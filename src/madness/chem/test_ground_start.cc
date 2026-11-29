@@ -71,6 +71,10 @@ int main() {
           "U2 response seed dalton + io dalton.dir: accepted");
     check(error({.ground_seed = "dalton", .response_dalton_dir = "/d"}).empty(),
           "U2 seed dalton + response dalton.dir (the alias): accepted");
+    check(error({.response_seed = "pymra_hdf5"}).empty(),
+          "U2 response seed pymra_hdf5: accepted (the tool writes into the run folder)");
+    check(has(error({.io_dalton_dir = "/d", .response_seed = "pymra_hdf5"}), "add `seed dalton`"),
+          "U2 response seed pymra_hdf5 + dalton.dir: dalton.dir still needs seed dalton");
     check(error({.ground_seed = "nwchem", .nwfile = "h2o"}).empty(), "U2 seed nwchem + nwfile: accepted");
     check(error({.ground_seed = "file", .seed_file = "/x.restartdata"}).empty(), "U2 seed file + seed_file: accepted");
 

@@ -137,6 +137,14 @@ if(BUILD_TESTING)
         --binary $<TARGET_FILE:madqc> --source ${PROJECT_SOURCE_DIR} --numerical)
     set_tests_properties(madness/test/madqc/test_workflow_seed_accuracy/run
       PROPERTIES LABELS "madqc;applications;verylong" TIMEOUT 900)
+    # A tool-written response seed is used only when the response `seed` names its source.
+    if(TARGET seed_from_dalton)
+      add_test(NAME madness/test/madqc/test_response_seed_source/run
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_response_seed_source.py
+          --binary $<TARGET_FILE:madqc> --tool $<TARGET_FILE:seed_from_dalton> --source ${PROJECT_SOURCE_DIR})
+      set_tests_properties(madness/test/madqc/test_response_seed_source/run
+        PROPERTIES LABELS "madqc;applications;verylong" TIMEOUT 900)
+    endif()
   endif()
 
   # These larger scientific comparisons retain their original references.
