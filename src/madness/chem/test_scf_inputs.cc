@@ -30,8 +30,7 @@ int main(int argc, char** argv) {
         const auto response_listing = response.print_to_string();
         for (const auto* key : {"accuracy.bsh_residual", "accuracy.kinetic_trace_change",
                  "convergence.use_default_criteria", "progress.window", "progress.minimum_relative_improvement",
-                 "diagnostic.iterations_per_rung", "stall.window", "stall.ratio",
-                 "seed.start_rung", "seed.es_warmup", "excited.maxiter"}) {
+                 "stall.window", "stall.ratio", "seed.es_warmup", "excited.maxiter"}) {
             check(response_listing.find(std::string(key) + " ") == std::string::npos,
                   "retired response input is still advertised");
             rejects([&] { response.validate_input_value(key, "0"); }, "retired response input accepted");

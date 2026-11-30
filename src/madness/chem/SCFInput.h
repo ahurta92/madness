@@ -19,8 +19,7 @@ inline iteration::Request scf_iteration_request(const CalculationParameters& par
         const auto& key = i.key();
         if (key == "dconv" || key == "econv" || key == "save" || key == "convergence_criteria" ||
             key == "conv_only_dens" || key.starts_with("accuracy.") || key.starts_with("progress.") ||
-            key == "convergence.use_default_criteria" || key == "diagnostic.iterations_per_rung" ||
-            key == "restart.start_rung" || key == "maxiter_per_rung" ||
+            key == "convergence.use_default_criteria" ||
             iteration::retired_convergence_input(key))
             p.validate_input_value(key, "0");
     }

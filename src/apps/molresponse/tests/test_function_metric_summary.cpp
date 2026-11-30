@@ -77,7 +77,7 @@ int main() {
     const json stalled_history = json::array({
         {{"metric", {{"status", "unmet"}, {"value", 2.0}, {"target", {{"value", 1.0}}}}}},
         {{"metric", {{"status", "unmet"}, {"value", 2.0}, {"target", {{"value", 1.0}}}}}}});
-    expect(madness::explicit_progress(stalled_history, 1, 0.1, true, false).at("action") == "advance_supplied_rung",
+    expect(madness::explicit_progress(stalled_history, 1, 0.1, true, false).at("action") == "advance_protocol_level",
            "usable explicit stall advances only when a supplied rung exists");
     expect(madness::explicit_progress(stalled_history, 1, 0.1, false, false).at("action") == "retain_unmet",
            "final explicit stall retains state without successful accuracy");

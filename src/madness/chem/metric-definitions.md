@@ -44,7 +44,7 @@ sample provenance. The application still owns its fixed-point equation.
 SCF uses its already computed residual functions and norms. The observer's
 components follow its historical aggregate from the previous update. Named
 response measures the raw input/update pair before KAIN, on independent copies,
-and records `function_bsh_history` for each solve/rung. Restricted ground state
+and records `function_bsh_history` for each solve/protocol level. Restricted ground state
 has `alpha`; static response has `x_alpha`; full response also has `y_alpha`.
 The helper supports explicit beta blocks without inventing restricted partners.
 
@@ -53,7 +53,7 @@ over response functions/blocks. Existing response relative gates retain their
 output-state normalization; the new raw components are not normalized by it.
 Saved-state validation recomputes the fixed-point difference on the archived
 state independently. Historical function indices refer to the sampled working
-basis; they do not establish correspondence across orbital rotations or rungs.
+basis; they do not establish correspondence across orbital rotations or protocol levels.
 Older checkpoints without these optional fields remain usable, with no inferred
 components. Invalid individual scalars are rejected before reuse/publication.
 
@@ -78,7 +78,7 @@ Historical solver samples and independently reevaluated saved-state samples
 remain distinct. The report records iteration, representation, phase, state and
 reference identity, availability and whether a measurement is an active gate.
 Function indices refer to the current reference's orbital ordering. Histories
-restart at a new solve/rung/reference; unrelated function identities must not be
+restart at a new solve/protocol level/reference; unrelated function identities must not be
 compared implicitly. Old missing measurements remain unavailable.
 
 The existing SCF gates and the response absolute/relative gate policy remain in

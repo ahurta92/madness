@@ -65,8 +65,12 @@ if(BUILD_TESTING)
   #   test_shared_response_defaults.py (both registrations),
   #   test_shared_excited_response.py, test_shared_response_variants.py,
   #   test_scf_final_evidence.py, test_response_seed_source.py
+  # and (step 6.2, it expects `seed.start_rung` and
+  # `diagnostic.iterations_per_rung` to be rejected as retired, and both keys
+  # are now removed):
+  #   test_stdio_review.py (both registrations)
   if(Python3_EXECUTABLE)
-    foreach(test test_stdio_review test_driver_contract)
+    foreach(test test_driver_contract)
       set(test_name ${test})
       foreach(mode run mpi2)
         if(mode STREQUAL "mpi2" AND NOT (ENABLE_MPI AND MPIEXEC_EXECUTABLE))

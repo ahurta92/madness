@@ -135,7 +135,7 @@ const char* unavailable_and_dropped = R"json({
      },
      "run": {"stop_reason": "complete_with_dropped_beta",
              "dropped_work": [{"id": "vbc_dipole_z-dipole_z-f0.00000-f0.05000", "top_protocol_key": "1e-04_k6",
-                               "reason": "prerequisite dipole_z-f0.05000 did not converge at the top rung"}]},
+                               "reason": "prerequisite dipole_z-f0.05000 did not converge at the top protocol level"}]},
      "state_metrics": {}}
   ]
 })json";
@@ -143,7 +143,7 @@ const char* unavailable_and_dropped = R"json({
 const char* unavailable_and_dropped_text = R"text(NOT COMPLETE
   response: run stopped: complete_with_dropped_beta
   response: dropped: vbc_dipole_z-dipole_z-f0.00000-f0.05000: prerequisite dipole_z-f0.05000 did not
-        converge at the top rung
+        converge at the top protocol level
   response excited_states root es_root_0000: excited-full has not met the requested criteria
   response hyperpolarizability frequency_b 0.00000 frequency_c 0.05000:
         vbc_dipole_z-dipole_z-f0.00000-f0.05000 has not met the requested criteria

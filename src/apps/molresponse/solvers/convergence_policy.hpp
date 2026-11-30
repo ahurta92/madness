@@ -63,7 +63,6 @@ struct ConvergencePolicy {
   // always evaluated and recorded. No driven-response energy is manufactured.
   nlohmann::json explicit_accuracy_targets = nlohmann::json::object();
   nlohmann::json explicit_progress_configuration = nlohmann::json::object();
-  int diagnostic_iterations_per_rung = 0; // explicit diagnostic, disabled by default
   madness::convergence::Decider decider
       = madness::convergence::Decider::engine_check;
   // User-facing density-convergence target. The effective target at each
@@ -241,7 +240,8 @@ struct ConvergencePolicy {
   // ---- KAIN acceleration + step restriction ----
   // KAIN is enabled by default. The solver allocates an
   // XNonlinearSolver over the flat state vector; size of the KAIN
-  // subspace history is kain_maxsub. Disable by setting kain=false.
+  // subspace history is kain_maxsub (deck freq.maxsub for the FD solves,
+  // excited.maxsub for ES). Disable by setting kain=false.
   bool kain = true;
   int  kain_maxsub = 5;
   // Blowup safeguard threshold for KAIN coefficient max-abs. When the

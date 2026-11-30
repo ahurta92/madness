@@ -221,7 +221,7 @@ plan_ladder(const std::optional<SavedState>& own,
     return seeded(detail::start_on_ladder(request.ladder, own->rung, false),
                   "the saved state diverged at "
                       + detail::rung_values(own->rung)
-                      + "; that rung starts again from its seed");
+                      + "; that protocol level starts again from its seed");
 
   // B6, B8: the deciding check, judged today on the saved values.
   const auto engine = engine_check_today(*own, request.engine_limits);
@@ -256,8 +256,8 @@ plan_ladder(const std::optional<SavedState>& own,
     plan.iterations_done = same_final ? own->iterations_at_rung : 0;
     plan.why = engine_unjudgeable
                    ? "the saved values cannot be re-judged (a value or a "
-                     "norm is missing); resuming the final rung"
-                   : "saved state does not meet the request at the final rung";
+                     "norm is missing); resuming the final protocol level"
+                   : "saved state does not meet the request at the final protocol level";
     return plan;
   }
 
@@ -270,10 +270,10 @@ plan_ladder(const std::optional<SavedState>& own,
       = scf_continuation::same_rung(request.ladder[plan.start_rung], own->rung)
             ? own->iterations_at_rung
             : 0;
-  plan.why = finished ? std::string("saved state finished its rung (")
+  plan.why = finished ? std::string("saved state finished its protocol level (")
                             + convergence::to_string(own->stop)
-                            + "); a finished rung is never redone"
-                      : std::string("saved state stopped inside its rung");
+                            + "); a finished protocol level is never redone"
+                      : std::string("saved state stopped inside its protocol level");
   return plan;
 }
 
@@ -323,7 +323,7 @@ coarser_seed(const std::vector<SavedState>& same_state, const Rung& rung) {
            + (plan.unmet.empty() ? "" : "; unmet: " + plan.unmet.front());
   case Action::resume:
     return "resumed at " + rung + ", iteration "
-           + std::to_string(plan.iterations_done + 1) + " of that rung";
+           + std::to_string(plan.iterations_done + 1) + " of that protocol level";
   case Action::seed:
     return "seeded from " + plan.seed_from + ", starting at " + rung;
   case Action::fresh:

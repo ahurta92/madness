@@ -76,7 +76,7 @@ int main() {
       progress_history.push_back(madness::evaluate_explicit_criteria(metric, progress_target).at("criteria"));
     }
     const auto coarse = molresponse_v3::fd_progress_decision(progress_history, configuration, 1e-4, false, 0);
-    require(coarse.at("action") == "advance_supplied_rung" && coarse.at("action_applied") == true, "coarse stall action");
+    require(coarse.at("action") == "advance_protocol_level" && coarse.at("action_applied") == true, "coarse stall action");
     const auto fine = molresponse_v3::fd_progress_decision(progress_history, configuration, 1e-6, false, 0);
     require(fine.at("action") == "retain_unmet", "final stall invented a rung");
     require(molresponse_v3::fd_progress_decision(progress_history, configuration, 1e-4, false, 5).at("action_applied") == false,

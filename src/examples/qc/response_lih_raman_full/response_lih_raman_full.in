@@ -1,5 +1,5 @@
 # Full vibrational Raman of LiH -- the smallest full-tensor Raman deck.
-# One rung (protocol 1e-4, k 6): alpha(0) xyz, the complete static
+# One protocol level (protocol 1e-4, k 6): alpha(0) xyz, the complete static
 # polarizability gradient over all 3N = 6 nuclear coordinates
 # (raman.nuc_atom -1), the Hessian built from the same six nuclear response
 # states, the one vibrational mode, and its Raman activity and depolarization

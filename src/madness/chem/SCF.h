@@ -820,17 +820,6 @@ public:
 
     bool provides_gradient() const { return true; }
 
-    /// Named stages (DESIGN B5): maxiter at rung `proto` when the deck gave one
-    /// per rung. maxiter is per run (D-007), so a resumed rung gets all of it.
-    /// Nothing otherwise: maxiter applies at every rung, as before.
-    std::optional<int> named_rung_cap(std::size_t proto) const {
-        const auto per_rung = calc.param.get<std::vector<int>>("maxiter_per_rung");
-        if (per_rung.empty())
-            return std::nullopt;
-        return planning::maxiter_at_rung(per_rung, calc.param.maxiter(), 0,
-                                         proto);
-    }
-
     double value(const Tensor<double>& x) override;
 
     // Kept for the separate named-stage implementation until its agreed
@@ -869,19 +858,6 @@ public:
         RestartPlan plan = make_restart_plan(world, restart_mode_from_string(calc.param.restart()),
                 calc.param, calc.molecule, calc.restart_representation,
                 RestartCapabilities::all(), calc.restart_ncf);
-
-        // Named stages (DESIGN B6, Q6): on --continue the stage adapter decides
-        // the starting rung from the saved generation and passes it here; the
-        // restart planner still picks the orbital source, not the rung.
-        const int adapter_start_rung = calc.param.get<int>("restart.start_rung");
-        if (adapter_start_rung >= 0) {
-            MADNESS_CHECK_THROW(std::size_t(adapter_start_rung) < calc.param.protocol().size()
-                                and plan.source == RestartSource::restartdata,
-                                "restart.start_rung needs a restartdata archive and a rung of the protocol");
-            plan.protocol_start = adapter_start_rung;
-            plan.iterate = true;
-            plan.why = "starting rung chosen by the named-stage adapter";
-        }
 
         // set the target basis BEFORE reading, so load_mos reprojects straight
         // into the rung we are about to iterate at rather than into whatever k
@@ -933,7 +909,7 @@ public:
             plan.protocol_start = calc.param.protocol().size() - 1;
             if (world.rank() == 0)
                 print("the orbitals had to be reprojected on reading and are no longer "
-                      "converged; iterating at the final protocol rung after all");
+                      "converged; iterating at the final protocol level after all");
         }
 
         // AOs are needed for final analysis, and for localization
@@ -1031,9 +1007,7 @@ public:
                     // invalidates the combined occupied+virtual completion.
                     calc.converged_for_thresh = plan.archive_converged_for_thresh;
                     calc.solve_virtuals(world);
-                } else if (const auto cap = named_rung_cap(proto))
-                    calc.solve(world, cap);
-                else calc.solve(world);
+                } else calc.solve(world);
 
                 if (calc.param.save())
                     calc.save_mos(world);

@@ -65,7 +65,7 @@ struct SavedRung {
 namespace detail {
 inline std::string describe(std::size_t index, const Rung& rung) {
   std::ostringstream text;
-  text << "rung " << index + 1 << " (thresh " << std::setprecision(0)
+  text << "protocol level " << index + 1 << " (thresh " << std::setprecision(0)
        << std::scientific << rung.thresh << ", k " << rung.k << ")";
   return text.str();
 }

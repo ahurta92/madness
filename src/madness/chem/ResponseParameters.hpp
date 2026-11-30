@@ -16,14 +16,40 @@ struct ResponseParameters : public QCCalculationParametersBase {
     }
     static bool retired_input(const std::string& key) {
         return key.starts_with("accuracy.") || key.starts_with("progress.") || key.starts_with("stall.") ||
-            key == "convergence.use_default_criteria" || key == "diagnostic.iterations_per_rung" ||
-            key == "dconv" || key == "excited.guess_max_iter" || key == "seed.start_rung" || key == "seed.es_warmup" || key == "excited.maxiter";
+            key == "convergence.use_default_criteria" ||
+            key == "dconv" || key == "excited.guess_max_iter" || key == "seed.es_warmup" || key == "excited.maxiter";
+    }
+    /// Keys retired because nothing reads them or what they set has no effect
+    /// (step 6.2 inventory). They stay registered so a deck that writes one gets
+    /// this message; empty for any other key.
+    static std::string removed_input(const std::string& key) {
+        const auto retired = [&](const std::string& why) { return "`" + key + "` has been retired: " + why; };
+        if (key == "prefix") return retired("the run's files are named by the dft block's `prefix`");
+        if (key == "fock_json_file" || key == "archive")
+            return retired("the response reads the ground state from the run folder");
+        if (key == "nwchem" || key == "nwchem_dir")
+            return retired("it had no effect; an NWChem seed is `seed nwchem` with `nwfile` in the dft block");
+        if (key == "maxsub")
+            return retired("it had no effect; the KAIN subspace is `freq.maxsub` for the frequency response "
+                           "and `excited.maxsub` for excited states");
+        if (key == "xc" || key == "hfexalg" || key == "deriv" || key == "dft_deriv" || key == "localize")
+            return retired("the response uses the ground state's value; set `" + key + "` in the dft block");
+        if (key == "engine") return retired("molresponse_v3 is the only response engine; delete the line");
+        for (const auto* none : {"step_restrict", "beta.shg", "beta.all_triplets", "state_parallel",
+                                 "state_parallel_groups", "state_parallel_min_states",
+                                 "state_parallel_property_group", "state_parallel_point_start_protocol",
+                                 "force_retry_removed_frequencies", "excited.owner_group"})
+            if (key == none) return retired("it had no effect");
+        return {};
     }
     bool visible_input(const std::string& key) const override {
-        return key != "print_level" && !retired_input(key) && !iteration::retired_convergence_input(key);
+        return key != "print_level" && removed_input(key).empty() && !retired_input(key) && !iteration::retired_convergence_input(key);
     }
     void validate_input_value(const std::string& key, const std::string& value) const override {
+        if (auto removed = removed_input(key); !removed.empty()) throw std::invalid_argument(removed);
         if (retired_input(key)) throw std::invalid_argument("unknown input: " + key);
+        if ((key == "freq.maxsub" || key == "excited.maxsub") && std::stol(value) < 1)
+            throw std::invalid_argument(key + " must be at least 1");
         if (const auto retired = iteration::retired_convergence_input(key)) throw std::invalid_argument(*retired);
         if (key == "checkpoint.every_iterations" || key == "maxiter" || key == "convergence.floor_factor" ||
             key.starts_with("convergence.bsh_residual") || key.starts_with("convergence.density_change") ||
@@ -37,10 +63,6 @@ struct ResponseParameters : public QCCalculationParametersBase {
     ResponseParameters(const ResponseParameters& other) = default;
     ResponseParameters(World& world, const commandlineparser& parser) : ResponseParameters() {
         read_input_and_commandline_options(world, parser, tag);
-        if (!is_user_defined("state_parallel_groups")) {
-            const auto world_groups = static_cast<size_t>(world.size() > 0 ? world.size() : 1);
-            set_derived_value("state_parallel_groups", world_groups);
-        }
         set_derived_properties();
         validate_user_specified_properties();
     }
@@ -75,8 +97,6 @@ struct ResponseParameters : public QCCalculationParametersBase {
                          "Add cheap property values (polarizability rows of dipole states, excitation "
                          "energies) to each per-update history row, marked as diagnostics. Never a result, "
                          "and never starts a second-order (beta, Raman, 2PA) step.");
-        initialize<int>("diagnostic.iterations_per_rung", 0,
-                        "Explicit diagnostic iteration count per supplied rung; 0 disables. Invalid states still stop.");
         // Written targets of a named stage (DESIGN B8): dconv is the
         // induced-density-change target; a driven response has no energy one.
         for (const auto* metric : {"bsh_residual", "kinetic_trace_change"})
@@ -104,7 +124,9 @@ struct ResponseParameters : public QCCalculationParametersBase {
             "the gate distance over stall.window iterations to count as "
             "progress.");
         initialize<double>("maxrotn", .50, "Max orbital rotation per iteration");
-        initialize<size_t>("maxsub", 8, "size of iterative subspace ... set to 0 or 1 to disable");
+        initialize<size_t>("maxsub", 8, "retired: use `freq.maxsub` or `excited.maxsub`");
+        initialize<size_t>("freq.maxsub", 5,
+                           "frequency response: the largest number of previous iterates the KAIN solver keeps");
         initialize<std::string>("xc", "hf", "XC input line");
         initialize<std::string>("hfexalg", "multiworld_row",
                                 "hf exchange algorithm: choose from multiworld "
@@ -118,7 +140,7 @@ struct ResponseParameters : public QCCalculationParametersBase {
                                 "response engine backend: v3 (molresponse_v3 — alpha, beta, "
                                 "single-component raman; ES experimental). 'v2' was removed "
                                 "(M1) and is rejected with a migration hint.",
-                                {"v2", "v3"});
+                                {"v2", "v3"}); // retired: removed_input
         initialize<bool>("hdf5", false,
                          "opt-in HDF5-backed response-state restart I/O (writes .h5 "
                          "archives; readers auto-detect). Requires a build with "
@@ -169,7 +191,8 @@ struct ResponseParameters : public QCCalculationParametersBase {
                          "residue contraction. Off = roots only.");
         initialize<size_t>("excited.guess_max_iter", 5, "maximum iterations for excited-state guess stage");
         initialize<size_t>("excited.maxiter", 20, "maximum iterations for excited-state solve stage");
-        initialize<size_t>("excited.maxsub", 8, "subspace size for excited-state iterative solves");
+        initialize<size_t>("excited.maxsub", 8,
+                           "excited states: the largest number of previous iterates the KAIN solver keeps");
         initialize<size_t>("excited.owner_group", 0, "subgroup lane reserved for excited-state bundle execution");
         initialize<std::string>("excited.guess", "solid_harmonics",
                                 "excited-state initial-guess generator. solid_harmonics "
@@ -240,14 +263,6 @@ struct ResponseParameters : public QCCalculationParametersBase {
                                 "from the projected RSPVEC vectors. Import-only — madness never "
                                 "invokes DALTON. Geometry fingerprint mismatch is a hard error; "
                                 "frequencies must match exactly 1-to-1.");
-        initialize<std::string>("seed.start_rung", "coarse",
-                                "protocol rung where a SEEDED response run starts. 'coarse' "
-                                "(default) climbs the full coarse->fine ladder; 'fine' skips "
-                                "straight to the finest rung when a dalton.dir seed is present "
-                                "(between-pole runs: the coarse rung burns maxiter unconverged "
-                                "and launders away the seed's head start — the seed is already "
-                                "at the physics). Ignored without `seed dalton`.",
-                                {"coarse", "fine"});
         initialize<std::string>("seed.es_y", "zero",
                                 "excited-state seed from `seed dalton`: y block = 'dalton' (DALTON de-excitation "
                                 "vector, -sqrt2 Y) or 'zero' (X only; the Full solver builds y as after a TDA "
@@ -256,7 +271,7 @@ struct ResponseParameters : public QCCalculationParametersBase {
                                 "until the y convention is validated.", {"dalton", "zero"});
         initialize<bool>("seed.es_warmup", false,
                          "excited-state seed from `seed dalton`: false = start the Full (RPA) solve "
-                         "directly from the seed at the active rung (no TDA warmup); true = run the "
+                         "directly from the seed at the active protocol level (no TDA warmup); true = run the "
                          "KAIN-free TDA warmup from the seed's X block first, then promote to Full. "
                          "Diagnostic knob (2026-09-10); the seeded workflow wants false.");
         initialize<double>("seed.freq_tol", 0.0,
@@ -284,27 +299,6 @@ struct ResponseParameters : public QCCalculationParametersBase {
 public:
     using QCCalculationParametersBase::read_input_and_commandline_options;
 
-    [[nodiscard]] std::string prefix() const {
-        return get<std::string>("prefix");
-    }
-    [[nodiscard]] std::string fock_json_file() const {
-        return get<std::string>("fock_json_file");
-    }
-    [[nodiscard]] std::string localize() const {
-        return get<std::string>("localize");
-    }
-    [[nodiscard]] std::string archive() const {
-        return get<std::string>("archive");
-    }
-    [[nodiscard]] std::string nwchem_dir() const {
-        return get<std::string>("nwchem_dir");
-    }
-    [[nodiscard]] bool nwchem() const {
-        return get<bool>("nwchem");
-    }
-    [[nodiscard]] std::string engine() const {
-        return get<std::string>("engine");
-    }
     [[nodiscard]] bool hdf5() const {
         return get<bool>("hdf5");
     }
@@ -314,9 +308,6 @@ public:
     }
     [[nodiscard]] int subworld_ranks() const {
         return get<int>("subworld_ranks");
-    }
-    [[nodiscard]] bool step_restrict() const {
-        return get<bool>("step_restrict");
     }
     [[nodiscard]] size_t maxiter() const {
         return get<size_t>("maxiter");
@@ -333,9 +324,6 @@ public:
     /// the response block's `seed`: "none" or "dalton"
     [[nodiscard]] std::string seed() const {
         return get<std::string>("seed");
-    }
-    [[nodiscard]] std::string seed_start_rung() const {
-        return get<std::string>("seed.start_rung");
     }
     [[nodiscard]] bool seed_es_warmup() const {
         return get<bool>("seed.es_warmup");
@@ -358,21 +346,6 @@ public:
     [[nodiscard]] double stall_ratio() const {
         return get<double>("stall.ratio");
     }
-    [[nodiscard]] size_t maxsub() const {
-        return get<size_t>("maxsub");
-    }
-    [[nodiscard]] std::string deriv() const {
-        return get<std::string>("deriv");
-    }
-    [[nodiscard]] std::string dft_deriv() const {
-        return get<std::string>("dft_deriv");
-    }
-    [[nodiscard]] std::string xc() const {
-        return get<std::string>("xc");
-    }
-    [[nodiscard]] std::string hfexalg() const {
-        return get<std::string>("hfexalg");
-    }
     [[nodiscard]] double maxrotn() const {
         return get<double>("maxrotn");
     }
@@ -382,38 +355,14 @@ public:
     [[nodiscard]] std::vector<std::string> requested_properties() const {
         return get<std::vector<std::string>>("requested_properties");
     }
-    [[nodiscard]] bool beta_shg() const {
-        return get<bool>("beta.shg");
-    }
     [[nodiscard]] bool beta_or() const {
         return get<bool>("beta.or");
     }
     [[nodiscard]] std::vector<double> beta_frequencies() const {
         return get<std::vector<double>>("beta.frequencies");
     }
-    [[nodiscard]] bool beta_all_triplets() const {
-        return get<bool>("beta.all_triplets");
-    }
     [[nodiscard]] bool dipole() const {
         return get<bool>("dipole");
-    }
-    [[nodiscard]] std::string state_parallel() const {
-        return get<std::string>("state_parallel");
-    }
-    [[nodiscard]] size_t state_parallel_groups() const {
-        return get<size_t>("state_parallel_groups");
-    }
-    [[nodiscard]] size_t state_parallel_min_states() const {
-        return get<size_t>("state_parallel_min_states");
-    }
-    [[nodiscard]] size_t state_parallel_property_group() const {
-        return get<size_t>("state_parallel_property_group");
-    }
-    [[nodiscard]] size_t state_parallel_point_start_protocol() const {
-        return get<size_t>("state_parallel_point_start_protocol");
-    }
-    [[nodiscard]] bool force_retry_removed_frequencies() const {
-        return get<bool>("force_retry_removed_frequencies");
     }
     [[nodiscard]] bool excited_enable() const {
         return get<bool>("excited.enable");
@@ -433,11 +382,11 @@ public:
     [[nodiscard]] size_t excited_maxiter() const {
         return get<size_t>("excited.maxiter");
     }
+    [[nodiscard]] size_t freq_maxsub() const {
+        return get<size_t>("freq.maxsub");
+    }
     [[nodiscard]] size_t excited_maxsub() const {
         return get<size_t>("excited.maxsub");
-    }
-    [[nodiscard]] size_t excited_owner_group() const {
-        return get<size_t>("excited.owner_group");
     }
     [[nodiscard]] std::string excited_guess() const {
         return get<std::string>("excited.guess");

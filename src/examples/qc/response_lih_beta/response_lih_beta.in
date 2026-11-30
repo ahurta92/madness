@@ -1,5 +1,5 @@
 # Static first hyperpolarizability of LiH -- the smallest `quadratic` deck.
-# One direction (z, the molecular axis), one rung (protocol 1e-4, k 6): alpha_zz(0)
+# One direction (z, the molecular axis), one protocol level (protocol 1e-4, k 6): alpha_zz(0)
 # and beta_zzz(0;0,0). LiH is polar, so beta_zzz is large (~3e2 au) and a
 # meaningful regression number; a centrosymmetric molecule would give zero.
 # `l 50.0` rather than 80.0 to hold the wall down: the larger box costs 8 s and

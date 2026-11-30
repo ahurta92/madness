@@ -14,18 +14,18 @@ detail is in the [feature guides](guides/).
 - 🟡 **Experimental / preliminary** — works, opt-in and/or interface may still change.
 - 🔬 **In development** — not in this release; tracked for a follow-up.
 
-> **The v2 engine is removed.** `molresponse` is *the* response engine (`engine v3`
-> is the default; `engine v2` in an old deck fails with a migration hint — see
-> `MIGRATION_FROM_V2.md`). Pre-removal v2↔v3 parity reference data is archived
+> **The v2 engine is removed.** `molresponse` is *the* response engine (the
+> `engine` key is retired: any `engine` line in an old deck fails with a migration
+> hint — see `MIGRATION_FROM_V2.md`). Pre-removal v2↔v3 parity reference data is archived
 > outside the release tree.
 
 ## Features
 
 | Feature | Status | Enable | Why you'd use it | Guide |
 |---|---|---|---|---|
-| Response solver (α, β) | ✅ Stable | default (`engine v3`) | Modern unified solver; restart-safe, structured diagnostics | [polarizability](guides/polarizability.md), [hyperpolarizability](guides/hyperpolarizability.md) |
+| Response solver (α, β) | ✅ Stable | default | Modern unified solver; restart-safe, structured diagnostics | [polarizability](guides/polarizability.md), [hyperpolarizability](guides/hyperpolarizability.md) |
 | madqc orchestration | ✅ Stable | default | One SCF→response driver, one input deck; `.out` human summary + `results.json` (rank-0, atomic, failure records) | [`madqc/README.md`](../../madqc/README.md), `MIGRATION_FROM_V2.md` |
-| Protocol ladder (honest-climb) | ✅ Stable | automatic | Coarse rungs seed finer ones even when unconverged; properties carry per-row accuracy of the states that built them | [excited_states](guides/excited_states.md) |
+| Protocol ladder (honest-climb) | ✅ Stable | automatic | Coarse protocol levels seed finer ones even when unconverged; properties carry per-row accuracy of the states that built them | [excited_states](guides/excited_states.md) |
 | State-parallel FD | ✅ Stable | `--fd-subworlds=P` (per node; 0 = single-world) | Faster + much less per-rank memory via node-aligned subworlds | [parallelism](guides/parallelism.md) |
 | FD exchange tensor | ✅ Stable (opt-in) | `--fd-tensor` (FD), `--es-tensor` (ES γ) | Shared convolution tensors + per-protocol g0 cache + tiling (bounds n² memory; required at n≳34) | [parallelism](guides/parallelism.md), [formalism](guides/formalism.md) |
 | DALTON warm-start | ✅ Stable | `seed dalton` in the deck; `seed_from_dalton` tool (used with response `seed dalton`) | Seed the SCF, response and excited-state solves from a DALTON calculation — fewer iterations and correct root selection; uses the explicitly requested protocol ladder | [DALTON warm-start](guides/dalton_warm_start.md) |
@@ -51,7 +51,7 @@ detail is in the [feature guides](guides/).
   madqc shared response path rejects HDF5 restart.
 - **Large-molecule dynamics on small subworlds**: 20+-occupied Full solves at k8+
   can exceed the hang-watchdog on 2-rank subworlds (`MAD_WAIT_TIMEOUT` raises it);
-  prefer more ranks per subworld or the single-world path for the finest rung.
+  prefer more ranks per subworld or the single-world path for the finest protocol level.
 - **Visualization export** is single-rank (NP=1); production restart I/O is not.
 
 ## Roadmap — madqc as the comprehensive QC driver

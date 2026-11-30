@@ -34,7 +34,6 @@ dft
     dconv     1e-4
 end
 response
-    engine              v3
     dipole              true
     dipole.directions   xyz
     dipole.frequencies  [0.0, 0.04]
@@ -61,7 +60,6 @@ The linear dipole–dipole response α(ω). Static (ω=0) and frequency-dependen
 
 ```text
 response
-    engine              v3
     dipole              true
     dipole.directions   z          # α_zz only (fast); use xyz for the full tensor
     dipole.frequencies  [0.0]
@@ -87,13 +85,12 @@ caveat:** for dynamic β, make sure all VBC contributions reach the top protocol
 | Knob | Meaning |
 |------|---------|
 | `quadratic true` | compute β from the defined perturbations (adds `hyperpolarizability`) |
-| `beta.shg true` | second-harmonic generation β(−2ω; ω, ω) (default) |
-| `beta.or true` | optical rectification β(0; ω, −ω) |
+| (default) | second-harmonic generation β(−2ω; ω, ω) |
+| `beta.or true` | optical rectification β(0; ω, −ω): not implemented, refused |
 | `dipole.frequencies` | the ω used to form the β process |
 
 ```text
 response
-    engine              v3
     dipole              true
     dipole.directions   z
     dipole.frequencies  [0.0]      # static β
@@ -157,11 +154,10 @@ treat ES results as experimental and check residuals.
 | `excited.enable true` | run the excited-state bundle |
 | `excited.num_states N` | number of roots to target |
 | `excited.tda true` | Tamm-Dancoff approximation; `false` = full RPA (X,Y) |
-| `excited.maxiter` / `excited.maxsub` | iteration cap / subspace size |
+| `excited.maxsub` | the largest number of previous iterates the KAIN solver keeps (default 8); the iteration cap is `maxiter` |
 
 ```text
 response
-    engine          v3
     excited.enable  true
     excited.num_states 3
     excited.tda     true
@@ -177,13 +173,13 @@ scope. ES / diffuse-state references use **d-aug-cc-pVQZ**.
 
 | Where | Knob | Effect |
 |-------|------|--------|
-| `dft` | `protocol [1e-4, 1e-6]` | truncation-threshold ladder; each rung raises k and reprojects |
-| `dft` | `dconv` | SCF density convergence |
+| `dft` | `protocol [1e-4, 1e-6]` | truncation-threshold ladder; each protocol level raises k and reprojects |
+| `dft` | `convergence.density_change` | SCF density-change target |
 | `response` | `maxiter` | response iteration cap |
-| `response` | `dconv` | response convergence target |
+| `response` | `convergence.density_change` | response density-change target |
 | `io` | `verbosity` | silent, progress, breakdown, detail (default), debug: one level for the whole run |
 
-A coarse single rung (`protocol [1e-4]`) is fastest for a smoke test; climb
+A coarse single protocol level (`protocol [1e-4]`) is fastest for a smoke test; climb
 (`[1e-4, 1e-6]`) for converged values (k 6 → 8).
 
 ---

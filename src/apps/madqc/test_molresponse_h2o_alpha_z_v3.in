@@ -15,7 +15,6 @@ response
     dipole.directions z
     quadratic false
     dipole.frequencies [0, 0.02]
-    engine v3
 end
 molecule
     eprec 1e-6

@@ -202,7 +202,7 @@ inline void run_workflow(madness::World &world,
     // The response workflow is built HERE in the app — MADchem's
     // WorkflowBuilders cannot reference v3 (circular lib dependency), and the
     // v2 engine was removed (M1 decoupling Stage 2). molresponse_v3 is THE
-    // response engine; `engine v2` in old decks fails loudly below.
+    // response engine; `engine` in old decks is a retired key.
     if (is_response_wf && optimize_geometry) {
       // The response step would have to run at the optimized geometry, which
       // needs the downstream consumer work of ARCHITECTURE_ROADMAP change 2.
@@ -213,15 +213,6 @@ inline void run_workflow(madness::World &world,
     }
 
     if (is_response_wf) {
-      const std::string engine = pm.get<ResponseParameters>().engine();
-      if (engine == "v2") {
-        if (world.rank() == 0)
-          print("ERROR: response engine 'v2' (MolresponseLib) was removed.\n"
-                "       Delete the `engine v2` line (v3 is the default) — the\n"
-                "       input deck is otherwise unchanged; see\n"
-                "       molresponse_v3/MIGRATION_FROM_V2.md.");
-        throw std::runtime_error("response engine v2 removed — use v3");
-      }
       if (world.rank() == 0)
         print("response engine : molresponse_v3");
       auto reference = make_scf_reference(world, pm);

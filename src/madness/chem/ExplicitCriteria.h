@@ -182,7 +182,7 @@ inline nlohmann::json explicit_progress(const nlohmann::json& history,
             if (now.at("status") == "unmet" && value <= (1.0 - minimum_relative_improvement) * prior)
                 return result;
         }
-        return finish("stalled", has_next_supplied_rung ? "advance_supplied_rung" : "retain_unmet");
+        return finish("stalled", has_next_supplied_rung ? "advance_protocol_level" : "retain_unmet");
     } catch (const std::exception&) {
         return finish("invalid_history", "stop_invalid");
     }

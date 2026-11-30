@@ -150,7 +150,7 @@ int main() {
   check(render_settings_table(plain).find("engine default econv 1.0e-05")
             != std::string::npos,
         "an engine default is shown as one, not as a target");
-  check(table.find("Iteration cap (maxiter): 30 at every rung (engine default)")
+  check(table.find("Iteration cap (maxiter): 30 at every protocol level (engine default)")
             != std::string::npos,
         "the iteration cap is shown with who set it");
   check(table.find("WARNING: dconv 1.0e-04 is reported") != std::string::npos,

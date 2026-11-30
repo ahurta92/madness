@@ -2,7 +2,7 @@
 # guess. The unseeded half of a pair: response_h2o_tpa_seeded is the same deck
 # started from a DALTON HF/aug-cc-pVDZ calculation (`seed dalton`), and the two
 # together measure what the seed buys for the ES solve and the 2PA legs.
-# Geometry and rung are response_h2o_raman_tpa's, without the Raman leg and
+# Geometry and protocol level are response_h2o_raman_tpa's, without the Raman leg and
 # alpha(0): requested_properties [] drops the static legs the default would add,
 # since 2PA needs only the dipole legs at omega_f/2. The response gates are
 # tighter than that case's (dconv 1e-4, not 1e-3, which it needs only for its

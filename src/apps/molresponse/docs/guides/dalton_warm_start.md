@@ -1,8 +1,8 @@
 # DALTON warm-start
 
 Current madqc uses native shared restart archives. Set the desired starting
-precision explicitly in `dft.protocol`; `seed.start_rung` and `seed.es_warmup`
-are retired inputs. Historical HDF5/archive details below describe the older
+precision explicitly in `dft.protocol`; `seed.es_warmup` is a retired input
+(the old `seed.start_rung` is gone). Historical HDF5/archive details below describe the older
 import path, not the shared-checkpoint interface.
 
 Seed a MADNESS calculation from a converged DALTON calculation: project DALTON's
@@ -52,7 +52,7 @@ the orbitals portably.
 The ground-state seed is made by `madqc` itself: dft `seed dalton` with
 `io.dalton.dir` pointing at a folder that holds `molden.inp` (loose or in a unique
 `*.tar.gz`; `RSPVEC` is not needed for the ground state). The occupied molden
-orbitals are projected at the deck's box and first protocol rung,
+orbitals are projected at the deck's box and first protocol level,
 Löwdin-orthonormalized and written to `<run>/seeds/ground_state/`; the SCF starts
 from them and re-converges to its own MRA minimum. (The former
 `seed_moldft_from_dalton` tool, which wrote a loose `<prefix>.restartdata`, is
@@ -106,15 +106,15 @@ records them for exactly that purpose.
 
 ## Choosing where to start the protocol ladder
 
-MADNESS normally climbs a resolution ladder — a cheap coarse rung to reach the
-right basin, then the production rung. **A seeded run does not need the coarse
-rung**, and skipping it is the fastest route: the seed already provides what the
-coarse rung exists to produce.
+MADNESS normally climbs a resolution ladder — a cheap coarse protocol level to reach the
+right basin, then the production protocol level. **A seeded run does not need the coarse
+protocol level**, and skipping it is the fastest route: the seed already provides what the
+coarse protocol level exists to produce.
 
-This also removes a failure mode rather than just saving time: the coarse rung is
+This also removes a failure mode rather than just saving time: the coarse protocol level is
 where a cold guess can latch onto the wrong set of roots, so a seeded run that
 enters directly at the production resolution both runs faster and selects states
-more reliably. A cold run, by contrast, *needs* the coarse rung — forced to skip
+more reliably. A cold run, by contrast, *needs* the coarse protocol level — forced to skip
 it, it spends every iteration at the expensive resolution and is the slowest
 configuration of all.
 

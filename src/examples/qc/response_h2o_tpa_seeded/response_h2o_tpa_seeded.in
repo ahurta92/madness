@@ -8,7 +8,7 @@
 # the ES solve from the EXCITLAB eigenvectors, and the derived 2PA legs from
 # the nearest DIPLEN record at DALTON's omega_f/2 (seed.freq_tol). The answer
 # must match the cold case; the iteration count is what the seed buys. At this
-# rung it matches to about the gates (omega ~1e-4, D ~0.5%; see check.json).
+# protocol level it matches to about the gates (omega ~1e-4, D ~0.5%; see check.json).
 #
 # A seeded ES solve converges the states the seed hands it. Those are the
 # seeding basis's eigenstates, and basis incompleteness can make them differ

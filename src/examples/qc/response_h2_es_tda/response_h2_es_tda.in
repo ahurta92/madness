@@ -1,5 +1,5 @@
 # Excited states of H2 in the Tamm-Dancoff approximation -- the smallest
-# `excited.*` deck. The lowest root at one rung (protocol 1e-4, k 6) plus the
+# `excited.*` deck. The lowest root at one protocol level (protocol 1e-4, k 6) plus the
 # static alpha_zz that the same run gives for free. The RPA twin is
 # response_h2_es_rpa.
 #

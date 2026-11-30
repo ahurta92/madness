@@ -57,13 +57,26 @@ struct CalculationParameters : public QCCalculationParametersBase {
   static bool retired_scf_input(const std::string& key) {
       for (const auto* old : {"dconv", "econv", "save", "convergence_criteria", "conv_only_dens",
                "accuracy.bsh_residual", "accuracy.kinetic_trace_change", "convergence.use_default_criteria",
-               "progress.window", "progress.minimum_relative_improvement", "diagnostic.iterations_per_rung",
-               "maxiter_per_rung", "restart.start_rung", "checkpoint.keep_all"})
+               "progress.window", "progress.minimum_relative_improvement", "checkpoint.keep_all"})
           if (key == old) return true;
       return false;
   }
+  /// Keys retired because nothing reads them or what they set has no effect
+  /// (step 6.2 inventory). They stay registered so a deck that writes one gets
+  /// this message in every program; empty for any other key.
+  static std::string removed_input(const std::string& key) {
+      const auto retired = [&](const std::string& why) { return "`" + key + "` has been retired: " + why; };
+      if (key == "molecular_structure")
+          return retired("it had no effect; the geometry comes from the molecule (or geometry) block");
+      if (key == "smear") return retired("smearing is not implemented and the value was never used");
+      if (key == "psp_calc" || key == "pure_ae")
+          return retired("the dft copy had no effect; set `" + key + "` in the molecule (or geometry) block");
+      if (key == "conv_only_dens") return retired("it had no effect; the convergence targets are `convergence.*`");
+      return {};
+  }
   bool visible_input(const std::string& key) const override {
       if (key == "restartao" || key == "no_compute") return false;
+      if (!removed_input(key).empty()) return false;
       // madqc's listing: print_level is retired there in favour of io `verbosity`.
       if (scf_input_owner && key == "print_level") return false;
       if (scf_input_owner) return !retired_scf_input(key) && !iteration::retired_convergence_input(key);
@@ -75,6 +88,7 @@ struct CalculationParameters : public QCCalculationParametersBase {
           key == "convergence.kinetic_change";
   }
   void validate_input_value(const std::string& key, const std::string& value) const override {
+      if (auto removed = removed_input(key); !removed.empty()) throw std::invalid_argument(removed);
       const bool shared = key == "convergence.criteria" || key == "convergence.floor_factor" || key == "checkpoint.every_iterations" ||
           key.starts_with("convergence.bsh_residual") || key.starts_with("convergence.density_change") ||
           key.starts_with("convergence.energy_change") || key.starts_with("convergence.kinetic_change");
@@ -150,15 +164,6 @@ struct CalculationParameters : public QCCalculationParametersBase {
 		initialize<std::vector<double> >("bocc",std::vector<double>(),"explicit beta occupations (0 or 1) by orbital index within the occupied span; a 0 is a hole");
 		initialize<int>   ("nopen",0,"number of unpaired electrons = nalpha-nbeta");
 		initialize<int>   ("maxiter",25,"maximum number of iterations");
-        // Named stages only (DESIGN B5, B6). A deck writes "maxiter [30, 10]";
-        // the parser stores the list here. restart.start_rung is set by the
-        // stage adapter on --continue, never by a deck.
-        initialize<std::vector<int>>("maxiter_per_rung", std::vector<int>(),
-            "Per-rung iteration caps (named stages); empty: maxiter at every rung");
-        initialize<int>("restart.start_rung", -1,
-            "Protocol rung index the stage adapter chose on --continue; -1: the restart planner chooses");
-        initialize<int>("diagnostic.iterations_per_rung", 0,
-                        "Explicit fixed iteration count per supplied rung; zero disables diagnostics");
         initialize<int>("progress.window", 0, "Explicit progress lookback; zero disables stall exits");
         initialize<double>("progress.minimum_relative_improvement", -1.0,
             "Explicit experimental minimum improvement fraction; requires progress.window and accuracy targets");

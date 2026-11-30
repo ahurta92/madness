@@ -452,7 +452,7 @@ int main() {
       = plan_ladder(state(fine, 3, S::in_progress, false), {}, request());
   check(
       describe(resumed, ladder)
-          == "resumed at rung 2 (thresh 1e-06, k 8), iteration 4 of that rung",
+          == "resumed at protocol level 2 (thresh 1e-06, k 8), iteration 4 of that protocol level",
       "describe: " + describe(resumed, ladder));
 
   std::cout << "plan ladder failures: " << failures << '\n';

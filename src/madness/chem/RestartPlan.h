@@ -228,7 +228,7 @@ struct RestartPlan {
     std::string print_to_string() const {
         return "restart " + madness::to_string(mode) + ": from " +
                madness::to_string(source) + ", " +
-               (iterate ? "starting at protocol rung " + std::to_string(protocol_start)
+               (iterate ? "starting at protocol level " + std::to_string(protocol_start)
                         : std::string("no iterations")) +
                " -- " + why;
     }

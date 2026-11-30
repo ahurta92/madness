@@ -129,6 +129,17 @@ int main() {
                && sp.main.stall_ratio == 0.2 && stall.policy.stall_window == 0,
            "a written stall.window switches on the bundle's detector, not the "
            "legs'");
+    // freq.maxsub sets the legs' KAIN history (settings.policy); the ES
+    // policies always take excited.maxsub (es_kain_maxsub) instead.
+    expect(ResponseParameters{}.freq_maxsub() == 5 && ExecutorSettings{}.policy.kain_maxsub == 5
+               && ResponseParameters{}.excited_maxsub() == 8 && d.main.kain_maxsub == 8,
+           "defaults: freq.maxsub 5 is the legs' history, excited.maxsub 8 the bundle's");
+    ExecutorSettings sub;
+    sub.policy.kain_maxsub = 3;
+    sub.es_kain_maxsub = 6;
+    const auto subp = es_iteration_policies(sub);
+    expect(subp.main.kain_maxsub == 6 && subp.warm.kain_maxsub == 6 && sub.policy.kain_maxsub == 3,
+           "the legs' and the bundle's KAIN histories are set independently");
   }
 
   std::printf("\n%s (%d failure(s))\n", failed ? "FAILED" : "PASSED", failed);

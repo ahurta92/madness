@@ -18,7 +18,7 @@ section "Numerical analysis").
 ## Gates
 
 `ConvergencePolicy` (`solvers/convergence_policy.hpp`) resolves, at each protocol
-rung with wavelet threshold `thresh`,
+protocol level with wavelet threshold `thresh`,
 
 ```
 dconv          = max(thresh, dconv_user)
@@ -39,14 +39,14 @@ has settled.
 
 `dconv_user` comes from the deck's `response { dconv }`. When the deck does not
 set it, `ParameterManager::set_derived_values` derives `100 * thresh` of the finest
-rung (gate `500 * thresh`), and `maxiter` follows the dft block.
+protocol level (gate `500 * thresh`), and `maxiter` follows the dft block.
 
 ## The residual floor
 
-Within a rung the BSH residual does not go to zero. Measured on the seeded
+Within a protocol level the BSH residual does not go to zero. Measured on the seeded
 closeout legs (H2O, LiH, C2H4; static and ω = 0.1 dipole perturbations):
 
-| rung        | BSH residual floor | density residual |
+| protocol level        | BSH residual floor | density residual |
 |-------------|--------------------|------------------|
 | 1e-6 / k8   | 2–6e-5             | keeps falling    |
 | 1e-8 / k10  | 4–8e-6             | to ~1e-7         |
@@ -54,7 +54,7 @@ closeout legs (H2O, LiH, C2H4; static and ω = 0.1 dipole perturbations):
 A `dconv` whose gate lies below the floor is never met (the first 1e-8 closeout
 attempt with `dconv = thresh`, gate 5e-8, ran every leg to the 60-iteration cap
 with a flat residual). Rule of thumb: keep `5 * dconv` at least 3x above the floor
-of the rung; the derived default satisfies this at both measured rungs.
+of the protocol level; the derived default satisfies this at both measured protocol levels.
 
 The floor is 20–60x thresh at 1e-6/k8 and 400–800x at 1e-8/k10; the two-point
 exponent is 0.42 (≈ "√thresh"), a fit through two points that also differ in k,
@@ -75,7 +75,7 @@ FD: g = max_c max(bsh_c / bsh_target, drho_c / density_target)
 ES: g = max_s max(drho_s / density_target, |dw_s| / omega_target)   (active roots)
 ```
 
-to a per-rung history (reset when thresh changes). When `g > 1` and
+to a per-protocol-level history (reset when thresh changes). When `g > 1` and
 `g_now > (1 - ratio) * g_{now - window}` the solve is **stalled**: `step()` sets
 `State::stalled`, `converged()` returns true so the loop exits, the log prints
 `[STALL] iter N: ...` and `Stopped at iter N (stalled ...)`, and the metadata entry

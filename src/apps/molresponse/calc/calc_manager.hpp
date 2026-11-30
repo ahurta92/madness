@@ -737,7 +737,7 @@ inline nlohmann::json audit_dropped_work(const std::vector<CalcNode> &dag,
     const std::string reason =
         declined != refused.end()
             ? "out of scope: " + declined->second
-            : has_entry ? "built at the top rung but not converged"
+            : has_entry ? "built at the top protocol level but not converged"
                         : "prerequisites never converged (gated out of every wave)";
     dropped.push_back({{"id", n.id}, {"top_protocol_key", top}, {"reason", reason}});
   }
@@ -755,7 +755,7 @@ inline nlohmann::json audit_dropped_work(const std::vector<CalcNode> &dag,
     if (entry && detail_calc::entry_converged(*entry)) continue;
     dropped.push_back({{"id", n.id}, {"top_protocol_key", top},
                        {"reason", "excited-state bundle " + es->id +
-                                      " never converged at its top rung "
+                                      " never converged at its top protocol level "
                                       "(two-photon legs never expanded)"}});
   }
   return dropped;

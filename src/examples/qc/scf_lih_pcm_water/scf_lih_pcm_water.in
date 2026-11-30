@@ -23,8 +23,8 @@ dft
     convergence.energy_change 0.0001
     xc        hf
     pcm_data  water      # switch PCM on, and pick the solvent
-    # one protocol rung rather than the default ladder: PCM rebuilds the cavity
-    # and solves for the surface charges at every rung, so the ladder costs more
+    # one protocol level rather than the default ladder: PCM rebuilds the cavity
+    # and solves for the surface charges at every protocol level, so the ladder costs more
     # here than it does in vacuum. 12 s vs 34 s, same energy to 1e-4.
     protocol  [1.e-4]
     maxiter   10

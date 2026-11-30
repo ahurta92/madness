@@ -18,7 +18,7 @@
 #
 # agreeing to 6e-09. The 70 uHa is moldft's remaining discretization error at
 # thresh 1e-6, which nemo has already shed: the regularized path reaches its
-# converged answer two protocol rungs earlier. Asserting on the nemo number at
+# converged answer two protocol levels earlier. Asserting on the nemo number at
 # this cheap setting therefore tests something real, and a regression in the
 # regularized gradient would show up as the value drifting toward the moldft one.
 #

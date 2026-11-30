@@ -63,7 +63,7 @@ The excited-state solve can be warm-started from a converged DALTON calculation
 Two benefits, both observed: fewer iterations (≈3×), and **correct root
 selection** — the seed steers the solver onto the states DALTON found, recovering
 a root the bare guess skipped. A near-converged seed also lets the solve **start
-directly at the production resolution** and skip the coarse warmup rung entirely,
+directly at the production resolution** and skip the coarse warmup protocol level entirely,
 which is the fastest route overall. This is the same warm-start the two-photon
 property relies on.
 

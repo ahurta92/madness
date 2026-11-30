@@ -1,5 +1,5 @@
 # Hartree-Fock on helium with regularized (nemo) orbitals and a protocol ladder
-# that CHANGES k between rungs -- deliberately leaving `k` at its -1 default so
+# that CHANGES k between protocol levels -- deliberately leaving `k` at its -1 default so
 # SCF::set_protocol derives it from each threshold (1e-4 -> k=6, 1e-6 -> k=8).
 #
 # This is the one deck that exercises a varying k in nemo; every other nemo case

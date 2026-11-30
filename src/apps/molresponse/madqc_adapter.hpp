@@ -598,6 +598,9 @@ struct molresponse_v3_lib {
     // the stall detector carry over, while kain / maxrotn reach ES through
     // apply_deck_es_knobs above.
     if (rp.is_user_defined("kain"))    in.settings.policy.kain    = rp.kain();
+    // freq.maxsub is the FD solves' KAIN history (default 5, the policy's
+    // own); es_iteration_policies replaces it with excited.maxsub for ES.
+    in.settings.policy.kain_maxsub = static_cast<int>(rp.freq_maxsub());
     if (rp.is_user_defined("maxrotn")) in.settings.policy.maxrotn = rp.maxrotn();
     if (rp.is_user_defined("kain.min_residual")) {
       in.settings.policy.kain_min_residual = rp.kain_min_residual();

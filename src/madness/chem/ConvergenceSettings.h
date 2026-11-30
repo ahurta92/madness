@@ -417,12 +417,12 @@ inline std::string words(std::string text) {
 inline std::string caps_text(const IterationCaps& caps) {
   std::string text;
   if (caps.per_rung.size() == 1) {
-    text = std::to_string(caps.per_rung.front()) + " at every rung";
+    text = std::to_string(caps.per_rung.front()) + " at every protocol level";
   } else {
     text = "[";
     for (std::size_t i = 0; i < caps.per_rung.size(); ++i)
       text += (i > 0 ? ", " : "") + std::to_string(caps.per_rung[i]);
-    text += "] per rung";
+    text += "] per protocol level";
   }
   return text;
 }
@@ -463,11 +463,11 @@ checkpoints_text(const CheckpointCadence& checkpoints) {
       = !checkpoints.fixed.empty() ? checkpoints.fixed
         : checkpoints.every_iterations > 0
             ? "every " + std::to_string(checkpoints.every_iterations)
-                  + " iterations within a rung ("
+                  + " iterations within a protocol level ("
                   + detail::words(
                       to_string(checkpoints.every_iterations_set_by))
-                  + "), plus every rung end and stop"
-            : "at every rung end and stop ("
+                  + "), plus every protocol level end and stop"
+            : "at every protocol level end and stop ("
                   + detail::words(
                       to_string(checkpoints.every_iterations_set_by))
                   + "; checkpoint.every_iterations K adds one every K "
@@ -515,9 +515,9 @@ to_json(const ConvergenceSettings& settings) {
           settings.decider_set_by_user ? "user" : "engine_default"},
          {"metrics", metrics},
          {"maxiter",
-          {{"per_rung", settings.iteration_caps.per_rung},
+          {{"per_protocol_level", settings.iteration_caps.per_rung},
            {"set_by", to_string(settings.iteration_caps.set_by)},
-           {"counts", "iterations at a rung in this run"}}},
+           {"counts", "iterations at a protocol level in this run"}}},
          {"checkpoints", checkpoints_to_json(settings.checkpoints)},
          {"warnings", settings.warnings}};
   if (!settings.seed.empty())

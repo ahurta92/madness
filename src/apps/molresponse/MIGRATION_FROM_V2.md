@@ -16,17 +16,12 @@ superset of what v2 wrote.
 
 ## The only change: drop the engine line
 
-`madqc --wf=response` no longer takes an engine choice — it always runs v3. A
-deck that still contains `engine v2` fails loudly:
+`madqc --wf=response` no longer takes an engine choice — it always runs v3. The
+`engine` key is retired: a deck that still contains an `engine` line (`v2` or
+`v3`) fails at input time with "`engine` has been retired: molresponse_v3 is the
+only response engine; delete the line".
 
-```text
-ERROR: response engine 'v2' (MolresponseLib) was removed.
-       Delete the `engine v2` line (v3 is the default) — the
-       input deck is otherwise unchanged; see
-       molresponse_v3/MIGRATION_FROM_V2.md.
-```
-
-So just remove it (an explicit `engine v3` is still accepted but redundant):
+So just remove it:
 
 ```text
 response

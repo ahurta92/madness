@@ -153,10 +153,21 @@ input line; their explanations continue on comment lines. Retired options are om
 listing and rejected when supplied.
 
 The response input no longer accepts named-stage accuracy/progress controls,
-`diagnostic.iterations_per_rung`, `stall.*`, `seed.start_rung`,
-`seed.es_warmup`, `excited.guess_max_iter`, or `excited.maxiter`. Choose the protocol explicitly and use
+`stall.*`, `seed.es_warmup`, `excited.guess_max_iter`, or `excited.maxiter`. Choose the protocol explicitly and use
 `response.maxiter` for the response iteration allowance. `dconv` is also retired;
-all response families use the explicit shared convergence names. The
+all response families use the explicit shared convergence names.
+
+Keys that nothing read, or whose value had no effect, are retired and give a
+message naming the replacement: in `dft`, `molecular_structure`, `smear`,
+`psp_calc` and `pure_ae` (set the last two in the molecule block) and
+`conv_only_dens` (in every workflow); in `response`, `prefix`,
+`fock_json_file`, `archive`, `nwchem`, `nwchem_dir`, `maxsub` (the KAIN
+subspace is `freq.maxsub`, default 5, for the frequency response and
+`excited.maxsub`, default 8, for excited states), `engine`,
+`step_restrict`, `beta.shg`, `beta.all_triplets`, `state_parallel*`,
+`force_retry_removed_frequencies`, `excited.owner_group`, and `xc`, `hfexalg`,
+`deriv`, `dft_deriv` and `localize` (the response always used the `dft` block's
+values). `madqc --print_parameters=<group>` lists exactly the keys that work. The
 [remaining input inventory](../../../docs/design/madqc-input-cleanup-inventory.md)
 records the active controls that still need a migration decision.
 

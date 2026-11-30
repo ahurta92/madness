@@ -11,8 +11,7 @@ shared_response_request(const ResponseParameters &parameters) {
     if (key == "dconv" || key == "excited.maxiter" ||
         key.starts_with("accuracy.") || key.starts_with("progress.") ||
         key == "convergence.use_default_criteria" ||
-        key == "diagnostic.iterations_per_rung" || key.starts_with("stall.") ||
-        key == "seed.start_rung")
+        key.starts_with("stall."))
       throw std::invalid_argument("unknown input for shared response: " + key);
     if (const auto retired = it::retired_convergence_input(key))
       throw std::invalid_argument(*retired);

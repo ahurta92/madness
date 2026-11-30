@@ -116,7 +116,7 @@ public:
                << wall_time() << "s";
             print(ss.str());
             print("precision steps ",current_prec," --> ",end_prec,
-                  " (rung",index,"of",protocol.size(),")");
+                  " (protocol level",index,"of",protocol.size(),")");
             print("protocol: thresh",thresh,"econv ",econv,"dconv",dconv);
         }
     }

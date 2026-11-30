@@ -103,11 +103,11 @@ DALTON's numbers with MADNESS's own. They were timed on the same Neoverse-N1 hos
 | `scf_he_tpss` | `scf` | He | the only meta-GGA — the non-multiplicative kinetic-energy-density term | 17 s | medium |
 | `oep_be_oaep` | `oep` | Be | optimized effective potential, OAEP model; virial diagnostics | 28 s | medium |
 | `cis_he_singlets` | `cis` | He | CIS excited states; the `tdhf` group | 9 s | medium |
-| `response_he_alpha` | `response` | He | linear response: static + dynamic α_zz at one rung; the task-record envelope | 10 s | medium |
-| `response_h2_es_tda` | `response` | H₂ | the lowest TDA excitation energy (`excited.*`), one rung | 21 s | medium |
+| `response_he_alpha` | `response` | He | linear response: static + dynamic α_zz at one protocol level; the task-record envelope | 10 s | medium |
+| `response_h2_es_tda` | `response` | H₂ | the lowest TDA excitation energy (`excited.*`), one protocol level | 21 s | medium |
 | `response_h2_es_rpa` | `response` | H₂ | the same at RPA (`excited.tda false`) | 24 s | medium |
 | `response_h2_es_rpa_nokain` | `response` | H₂ | the RPA deck with `kain false`: the deck's `kain` reaches the ES solve (review C3), and the looser FD stop without KAIN shows in α | 31 s† | medium |
-| `response_lih_beta` | `response` | LiH | static β_zzz (`quadratic true`) plus α_zz, one rung | 42 s | long |
+| `response_lih_beta` | `response` | LiH | static β_zzz (`quadratic true`) plus α_zz, one protocol level | 42 s | long |
 | `response_h2o_raman_tpa` | `response` | H₂O | at the HF/aug-cc-pVQZ optimized geometry: α(0) xyz, one Raman component, two RPA excited states and their 2PA — the nightly case | 1951 s | verylong |
 | `response_lih_raman_full` | `response` | LiH | **full vibrational Raman** (`raman.nuc_atom -1`): all six polarizability-gradient coordinates, the Hessian from the same nuclear response states, the stretch frequency, Raman activity and depolarization ratio | 257 s† | verylong |
 | `response_h2o_tpa` | `response` | H₂O | two RPA roots + their 2PA from the cold guess; the unseeded half of a pair | 3319 s† | verylong |
@@ -308,7 +308,7 @@ tolerances and added frequencies. It uses the unchanged helium alpha reference.
 
 The `response_*` cases are the regression suite for `madqc --wf=response`
 (molresponse): does each property still run, still converge, and still give the
-number it gave last time. Every case is one rung (`protocol [1e-4]`, `k 6`,
+number it gave last time. Every case is one protocol level (`protocol [1e-4]`, `k 6`,
 `xc hf`); nothing here is a converged number — the converged numbers live in
 the response benchmarks (DALTON comparisons at `1e-6`/`1e-8`), not in CI. The
 nightly water case runs at the same HF/aug-cc-pVQZ optimized geometry those
@@ -317,7 +317,7 @@ benchmarks use, so its numbers can be read against DALTON to about a percent.
 Three things every response `check.json` asserts:
 
 1. **Converged.** `tasks[1].convergence.status == "converged"` (the response
-   task's envelope: every state at the finest rung converged and
+   task's envelope: every state at the finest protocol level converged and
    `run_summary.stop_reason == "complete"`), `n_unconverged == 0`, and
    `convergence.iterations` under a `max` cap of 1.5× the reference count — a
    jump in iterations is a regression even when the number lands.

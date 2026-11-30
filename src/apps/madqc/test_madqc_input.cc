@@ -1,7 +1,10 @@
 // madqc input rules: the run-wide `verbosity` key and the keys madqc retires
-// in every block. Parse only; nothing is computed.
+// in every block, the keys retired because they do nothing. Parse only;
+// nothing is computed. `test_madqc_input --parse <wf> <deck> [<wf> <deck> ...]`
+// parses decks the way madqc does, without running them.
 #include <madness/chem/ParameterManager.hpp>
 #include <madness/chem/IterationOutput.h>
+#include "WorkflowInput.h"
 
 #include <filesystem>
 #include <fstream>
@@ -115,9 +118,77 @@ void retired_print_level_cases(World& world, const fs::path& dir) {
                    "`verbosity breakdown`"),
           "print_level in a JSON deck is retired");
 }
+void retired_key_cases(World& world, const fs::path& dir) {
+    const std::vector<std::pair<std::string, std::vector<std::string>>> retired{
+        {"dft", {"molecular_structure", "smear", "psp_calc", "pure_ae", "conv_only_dens"}},
+        {"response", {"prefix", "fock_json_file", "archive", "nwchem", "nwchem_dir", "maxsub", "xc", "hfexalg",
+                      "deriv", "dft_deriv", "localize", "engine", "step_restrict", "beta.shg", "beta.all_triplets",
+                      "state_parallel", "state_parallel_groups", "state_parallel_min_states",
+                      "state_parallel_property_group", "state_parallel_point_start_protocol",
+                      "force_retry_removed_frequencies", "excited.owner_group"}}};
+    for (const auto& [block, keys] : retired)
+        for (const auto& key : keys)
+            // The dft block is read by every workflow: retired in each of them.
+            for (const auto* workflow : {"scf", "response", "nemo", "cis"}) {
+                if (block == "response" && std::string(workflow) != "response") continue;
+                const auto error = read_error(world, dir, cat({block, "\n  ", key, " 1\nend\n", molecule_block}), workflow);
+                check(contains(error, cat({"`", key, "` has been retired"})),
+                      cat({key, " in ", block, " (", workflow, ") is retired; got: ", error}));
+            }
+    // The plain response maxsub names both KAIN subspace keys.
+    const auto maxsub = read_error(world, dir, cat({"response\n  maxsub 4\nend\n", molecule_block}), "response");
+    check(contains(maxsub, "`freq.maxsub`") && contains(maxsub, "`excited.maxsub`"),
+          cat({"maxsub names freq.maxsub and excited.maxsub; got: ", maxsub}));
+    for (const auto* key : {"freq.maxsub", "excited.maxsub"}) {
+        check(read_error(world, dir, cat({"response\n  ", key, " 3\nend\n", molecule_block}), "response").empty(),
+              cat({key, " 3 reads"}));
+        check(contains(read_error(world, dir, cat({"response\n  ", key, " 0\nend\n", molecule_block}), "response"),
+                       "must be at least 1"),
+              cat({key, " 0 is refused"}));
+    }
+}
+
+/// madqc --wf=<workflow> <deck>, parse only: the block structure and every
+/// group, as madqc reads them before any work. Prints one line per deck.
+int parse_decks(World& world, int argc, char** argv) {
+    int bad = 0;
+    for (int i = 2; i + 1 < argc; i += 2) {
+        const fs::path deck = fs::absolute(argv[i + 1]);
+        const std::string workflow = argv[i];
+        std::string error;
+        const auto here = fs::current_path();
+        try {
+            fs::current_path(deck.parent_path());
+            commandlineparser parser;
+            parser.set_keyval_keep_case("input", deck.string());
+            parser.set_keyval("wf", workflow);
+            madqc::validate_workflow_input(world, parser);
+            Params pm(world, parser);
+        } catch (const std::exception& e) {
+            error = e.what();
+        }
+        fs::current_path(here);
+        if (!error.empty()) ++bad;
+        if (world.rank() == 0)
+            std::cout << (error.empty() ? "PARSES  " : "ERROR   ") << workflow << "  " << deck.string()
+                      << (error.empty() ? "" : "\n        " + error) << std::endl;
+    }
+    return bad == 0 ? 0 : 1;
+}
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc > 1 && std::string(argv[1]) == "--parse") {
+        initialize(argc, argv);
+        int rc = 0;
+        {
+            World world(SafeMPI::COMM_WORLD);
+            startup(world, argc, argv, true);
+            rc = parse_decks(world, argc, argv);
+        }
+        finalize();
+        return rc;
+    }
     initialize(argc, argv);
     {
         World world(SafeMPI::COMM_WORLD);
@@ -131,6 +202,7 @@ int main(int argc, char** argv) {
         MADNESS_CHECK_THROW(!path.empty(), "test temporary directory creation failed");
         verbosity_cases(world, path);
         retired_print_level_cases(world, path);
+        retired_key_cases(world, path);
         world.gop.fence();
         if (world.rank() == 0) fs::remove_all(path);
         world.gop.sum(failures);

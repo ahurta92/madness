@@ -616,7 +616,7 @@ void XCfunctional::make_libxc_args(const std::vector< madness::Tensor<double> >&
 
         }
         else {
-            MADNESS_EXCEPTION("unknown functional rung in xcfunctional",1);
+            MADNESS_EXCEPTION("unknown functional type in xcfunctional",1);
         }
 
     } else if (spin_polarized) {
@@ -804,7 +804,7 @@ void XCfunctional::make_libxc_args(const std::vector< madness::Tensor<double> >&
             }
         }
         else {
-            MADNESS_EXCEPTION("unknown functional rung in xcfunctional",1);
+            MADNESS_EXCEPTION("unknown functional type in xcfunctional",1);
         }
     }
 }

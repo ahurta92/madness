@@ -1,6 +1,6 @@
 # HF linear response on helium -- the smallest complete `response` deck.
 #
-# One rung (protocol 1e-4, k 6), one direction, a static and a dynamic
+# One protocol level (protocol 1e-4, k 6), one direction, a static and a dynamic
 # frequency: alpha_zz(0) and alpha_zz(0.05 au). The point is the code path and
 # the convergence, not the digit; the digit is checked against reference/ to the
 # run-to-run spread x10 (check.json).

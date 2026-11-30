@@ -48,11 +48,11 @@ inline nlohmann::json fd_progress_decision(const nlohmann::json& history,
       throw std::invalid_argument("invalid configured FD progress protocol");
     if (*rung == threshold) current = rung;
   }
-  if (current == protocol.end()) throw std::invalid_argument("FD progress rung absent from supplied protocol");
+  if (current == protocol.end()) throw std::invalid_argument("FD progress protocol level absent from supplied protocol");
   const bool has_next = current + 1 != protocol.end();
   auto decision = madness::explicit_progress(history, configuration.at("window"),
       configuration.at("minimum_relative_improvement"), has_next, invalid);
-  decision["has_next_supplied_rung"] = has_next;
+  decision["has_next_protocol_level"] = has_next;
   decision["action_applied"] = decision.at("status") == "stalled" && diagnostic == 0 && !invalid;
   if (fixed_intermediate_work && has_next) {
     decision["fixed_intermediate_work"] = true;

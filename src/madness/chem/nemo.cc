@@ -302,7 +302,7 @@ double Nemo::value(const Tensor<double> &x) {
     p.set_start_index(plan.protocol_start);
     if (world.rank() == 0)
       print("the orbitals had to be reprojected on reading and are no longer "
-            "converged; iterating at the final protocol rung after all");
+            "converged; iterating at the final protocol level after all");
   }
 
   if (not plan.iterate) {

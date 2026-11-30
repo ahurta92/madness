@@ -3174,11 +3174,9 @@ std::optional<iteration::Decision> SCF::solve_impl(World& world, std::optional<i
     const auto rung = std::find(supplied_protocol.begin(), supplied_protocol.end(), FunctionDefaults<3>::get_thresh());
     const bool has_next_supplied_rung = rung != supplied_protocol.end() && std::next(rung) != supplied_protocol.end();
     json progress_history = json::array();
-    const int diagnostic_iterations = control ? 0 : param.get<int>("diagnostic.iterations_per_rung");
-    MADNESS_CHECK_THROW(diagnostic_iterations >= 0 && (!iteration_cap || *iteration_cap >= 0),
-                       "SCF iteration allowances must be nonnegative");
+    MADNESS_CHECK_THROW(!iteration_cap || *iteration_cap >= 0, "SCF iteration allowances must be nonnegative");
     const int iteration_limit = control ? static_cast<int>(control->settings.max_updates)
-        : diagnostic_iterations ? diagnostic_iterations : iteration_cap.value_or(param.maxiter());
+        : iteration_cap.value_or(param.maxiter());
     MADNESS_CHECK_THROW(iteration_limit >= 0, "SCF maxiter must be nonnegative");
     std::optional<OrbitalComparison> previous;
     iteration::IterationMetrics metrics;
@@ -3372,8 +3370,8 @@ std::optional<iteration::Decision> SCF::solve_impl(World& world, std::optional<i
                 ? explicit_progress(history, progress_window, progress_improvement, has_next_supplied_rung, false)
                 : json{{"status", "disabled"}, {"action", "continue"}};
             MADNESS_CHECK_THROW(progress.at("action") != "stop_invalid", "invalid configured SCF progress evidence");
-            const bool stalled = progress.at("status") == "stalled" && diagnostic_iterations == 0;
-            progress["has_next_supplied_rung"] = has_next_supplied_rung;
+            const bool stalled = progress.at("status") == "stalled";
+            progress["has_next_protocol_level"] = has_next_supplied_rung;
             progress["action_applied"] = stalled;
             if (checkpoint_observer && has_next_supplied_rung) {
                 progress["fixed_intermediate_work"] = true;
@@ -3385,7 +3383,7 @@ std::optional<iteration::Decision> SCF::solve_impl(World& world, std::optional<i
                                        (!limits.bsh_checked || raw.maximum < limits.bsh);
             const bool criteria_met = !explicit_targets.empty() && accuracy.at("status") == "satisfied";
             const auto stop = convergence::rung_exit({decider, engine_passed, criteria_met, stalled, iter,
-                iteration_limit, diagnostic_iterations, !checkpoint_observer || !has_next_supplied_rung});
+                iteration_limit, /*forced_iterations=*/0, !checkpoint_observer || !has_next_supplied_rung});
             return IterationCheckpoint{iter, FunctionDefaults<3>::get_thresh(), state.energy, da, db,
                 raw.maximum, comparable, false, state.kinetic, de, dt, arho_old, brho_old,
                 previous_energy, previous_kinetic, iter - 1, raw.components, density.charge, density.spin,
