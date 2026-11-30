@@ -9,7 +9,7 @@ dft
     xc "hf"
 end
 response
-    dipole true
+    properties  [polarizability]
     dipole.directions z
     dipole.frequencies [0.0]
     excited.num_states 32

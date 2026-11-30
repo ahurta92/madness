@@ -249,7 +249,12 @@ block are retired with a message naming both replacements. Also retired in step
 6.4: `excited.enable` (`excited.num_states` > 0 says it; the default is 0),
 `seed.freq_tol` and `seed.es_y` (now `dalton.freq_tol` and `dalton.es_y`), the
 response `dalton.dir` and `hdf5` aliases (use the io block), and `beta.or`
-(not implemented). The response no
+(not implemented). What to compute is one list, `properties` (default `[]`:
+polarizability, hyperpolarizability, raman, nuclear_states); the flags
+`dipole`, `quadratic`, `property` and `nuclear` and the old name
+`requested_properties` are retired. Raman coordinates are `raman.atoms` and
+`raman.directions`; both empty (the default) is the full set with the
+normal-mode analysis, and `raman.nuc_atom` / `raman.nuc_axis` are retired. The response no
 longer copies the dft block's `maxiter`.
 
 The convergence targets are shared: `convergence.bsh_residual`,

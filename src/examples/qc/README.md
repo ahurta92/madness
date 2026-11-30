@@ -108,9 +108,9 @@ DALTON's numbers with MADNESS's own. They were timed on the same Neoverse-N1 hos
 | `response_h2_es_tda` | `response` | H₂ | the lowest TDA excitation energy (`excited.*`), one protocol level | 21 s | medium |
 | `response_h2_es_rpa` | `response` | H₂ | the same at RPA (`excited.tda false`) | 24 s | medium |
 | `response_h2_es_rpa_nokain` | `response` | H₂ | the RPA deck with `freq.kain false` and `excited.kain false`: the excited states' own KAIN switch reaches the ES solve (review C3), and the looser FD stop without KAIN shows in α | 31 s† | medium |
-| `response_lih_beta` | `response` | LiH | static β_zzz (`quadratic true`) plus α_zz, one protocol level | 42 s | long |
+| `response_lih_beta` | `response` | LiH | static β_zzz (`properties [polarizability, hyperpolarizability]`) plus α_zz, one protocol level | 42 s | long |
 | `response_h2o_raman_tpa` | `response` | H₂O | at the HF/aug-cc-pVQZ optimized geometry: α(0) xyz, one Raman component, two RPA excited states and their 2PA — the nightly case | 1951 s | verylong |
-| `response_lih_raman_full` | `response` | LiH | **full vibrational Raman** (`raman.nuc_atom -1`): all six polarizability-gradient coordinates, the Hessian from the same nuclear response states, the stretch frequency, Raman activity and depolarization ratio | 257 s† | verylong |
+| `response_lih_raman_full` | `response` | LiH | **full vibrational Raman** (both raman lists empty): all six polarizability-gradient coordinates, the Hessian from the same nuclear response states, the stretch frequency, Raman activity and depolarization ratio | 257 s† | verylong |
 | `response_h2o_tpa` | `response` | H₂O | two RPA roots + their 2PA from the cold guess; the unseeded half of a pair | 3319 s† | verylong |
 | `response_h2o_tpa_seeded` | `response` | H₂O | the same seeded from DALTON (`seed dalton` with `io.dalton.dir`, a committed HF/aug-cc-pVDZ `.TWO-PHOTON` run): SCF, ES and the 2PA legs all start from the seed; iteration caps below the cold counts and seed-guard overlaps | 2621–3320 s† | verylong |
 | `response_f_doublet_beta` | `response` | F | **open shell**, doublet (`nopen 1`): static + dynamic β requested; pins that the legs converge and the quadratic source is refused | 287 s | verylong |
@@ -428,7 +428,7 @@ A run that succeeds, a crash that leaves no record, and a failure for some other
 | Case | Refused because |
 |---|---|
 | `response_he_beta_or_refused` | `beta.or`: no quadratic source for optical rectification yet; the key is retired, so the deck is refused at input |
-| `response_he_raman_bad_atom` | `raman.nuc_atom` beyond the molecule |
+| `response_he_raman_bad_atom` | a `raman.atoms` index beyond the molecule |
 | `response_he_lda_beta_refused` | β on a DFT ground state, which needs the unimplemented g''_xc |
 
 Each one replaces a run that used to exit 0 without the property, or fail later with an unnamed error.

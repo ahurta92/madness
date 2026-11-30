@@ -14,10 +14,11 @@ response
     convergence.density_change 0.0005
     convergence.energy_change 0.0005
     freq.maxiter 60
-    dipole true
+    properties  [polarizability, hyperpolarizability, raman]
+    raman.atoms  [0]
+    raman.directions  z
     dipole.directions xyz
     dipole.frequencies [0.0]
-    requested_properties [polarizability, hyperpolarizability, raman]
 end
 molecule
     eprec 1e-6

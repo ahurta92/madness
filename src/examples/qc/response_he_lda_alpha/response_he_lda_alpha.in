@@ -17,7 +17,7 @@ dft
 end
 
 response
-    dipole              true
+    properties  [polarizability]
     dipole.directions   z
     dipole.frequencies  [0.0, 0.05]
     convergence.bsh_residual 5e-05

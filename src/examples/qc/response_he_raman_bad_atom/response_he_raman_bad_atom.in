@@ -1,4 +1,4 @@
-# raman.nuc_atom beyond the molecule's atom count must be refused before any solve (review C13)
+# A Raman atom index beyond the molecule's atom count (raman.atoms [3] on helium) must be refused before any solve (review C13)
 #
 # Refusal case: check.json expect_error; no reference. Run: ./run.sh
 
@@ -13,12 +13,11 @@ dft
 end
 
 response
-    dipole                true
+    properties  [polarizability, raman]
+    raman.atoms  [3]
+    raman.directions  z
     dipole.directions     z
     dipole.frequencies    [0.0]
-    requested_properties  [polarizability, raman]
-    raman.nuc_atom        3
-    raman.nuc_axis        2
     convergence.bsh_residual 0.005
     convergence.density_change 0.005
     convergence.energy_change 0.005

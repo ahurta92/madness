@@ -16,11 +16,12 @@ and its current capability matrix see
 
 ## How property selection works
 
-The `response` block selects properties two ways (you can mix them):
-
-1. **High-level flags** — `dipole`, `quadratic`, etc. madqc derives the
-   `requested_properties` list from them.
-2. **Explicit list** — `requested_properties [polarizability, hyperpolarizability, raman]`.
+The `response` block's `properties` list says what to compute:
+`properties [polarizability, hyperpolarizability, raman]`, any subset, plus
+`nuclear_states` for the nuclear states alone. It is empty by default; excited
+states are asked for separately with `excited.num_states`. (Step 6.4 retired the
+flags `dipole`, `quadratic`, `property` and `nuclear`, and renamed
+`requested_properties` to `properties`.)
 
 A response run always needs the **perturbation directions and frequencies**
 (`dipole.directions`, `dipole.frequencies`) and a **protocol ladder** (the
@@ -31,10 +32,9 @@ solves the ground-state SCF first, then the response.
 dft
     xc        hf
     protocol  [1e-4, 1e-6]      # threshold ladder (k climbs 6 → 8)
-    dconv     1e-4
 end
 response
-    dipole              true
+    properties          [polarizability]
     dipole.directions   xyz
     dipole.frequencies  [0.0, 0.04]
 end
@@ -54,13 +54,13 @@ The linear dipole–dipole response α(ω). Static (ω=0) and frequency-dependen
 
 | Knob | Meaning |
 |------|---------|
-| `dipole true` | request linear dipole response (→ `polarizability`) |
+| `properties [polarizability]` | request the linear dipole response |
 | `dipole.directions xyz` | Cartesian components to solve (`x`, `y`, `z`, or any subset) |
 | `dipole.frequencies [0.0, 0.04]` | driving frequencies ω (a.u.); `[0.0]` = static only |
 
 ```text
 response
-    dipole              true
+    properties          [polarizability]
     dipole.directions   z          # α_zz only (fast); use xyz for the full tensor
     dipole.frequencies  [0.0]
 end
@@ -84,17 +84,16 @@ caveat:** for dynamic β, make sure all VBC contributions reach the top protocol
 
 | Knob | Meaning |
 |------|---------|
-| `quadratic true` | compute β from the defined perturbations (adds `hyperpolarizability`) |
+| `properties [hyperpolarizability]` | compute β from the dipole perturbations |
 | (default) | second-harmonic generation β(−2ω; ω, ω) |
 | `beta.or true` | optical rectification β(0; ω, −ω): not implemented; the key is retired and refused at input |
 | `dipole.frequencies` | the ω used to form the β process |
 
 ```text
 response
-    dipole              true
+    properties          [polarizability, hyperpolarizability]
     dipole.directions   z
     dipole.frequencies  [0.0]      # static β
-    quadratic           true
 end
 ```
 
@@ -112,19 +111,16 @@ per-mode Raman activities. Closed shell only.
 
 | Knob | Meaning |
 |------|---------|
-| `requested_properties [polarizability, raman]` | request the Raman (polarizability-gradient) property |
+| `properties [polarizability, raman]` | request the Raman (polarizability-gradient) property |
 | `dipole.directions` / `dipole.frequencies` | the optical perturbation (frequencies of the derivative) |
-| `raman.nuc_atom N`, `raman.nuc_axis 0/1/2` | one nuclear coordinate: nine ∂α_AB/∂Q rows |
-| `raman.nuc_atom -1` | all 3N coordinates + Hessian + normal-mode spectrum |
+| `raman.atoms [N, ...]`, `raman.directions xyz` | the written nuclear coordinates (atoms × axes; an empty list means all): nine ∂α_AB/∂Q rows each |
+| both empty (the default) | all 3N coordinates + Hessian + normal-mode spectrum |
 
 ```text
 response
-    dipole               true
+    properties           [polarizability, raman]
     dipole.directions    xyz
     dipole.frequencies   [0.0]
-    requested_properties [polarizability, raman]
-    raman.nuc_atom       -1
-    dconv                1e-3
 end
 ```
 

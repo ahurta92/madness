@@ -41,7 +41,7 @@ dft
     protocol  [1e-4, 1e-6]        # resolution ladder (k climbs 6 → 8)
 end
 response
-    dipole             true       # linear dipole response → polarizability
+    properties         [polarizability]   # linear dipole response
     dipole.directions  xyz
     dipole.frequencies [0.0, 0.04]  # a.u.; [0.0] = static only
 end

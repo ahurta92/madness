@@ -10,9 +10,8 @@ dft
     xc "hf"
 end
 response
-    dipole true
+    properties  [polarizability]
     dipole.directions z
-    quadratic false
     dipole.frequencies [0, 0.02]
     freq.maxiter       30
 end

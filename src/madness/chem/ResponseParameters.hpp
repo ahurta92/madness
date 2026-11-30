@@ -64,6 +64,16 @@ struct ResponseParameters : public QCCalculationParametersBase {
         if (key == "xc" || key == "hfexalg" || key == "deriv" || key == "dft_deriv" || key == "localize")
             return retired("the response uses the ground state's value; set `" + key + "` in the dft block");
         if (key == "engine") return retired("molresponse_v3 is the only response engine; delete the line");
+        if (key == "requested_properties") return retired("it is now `properties`, default [] (nothing)");
+        if (key == "property") return retired("`properties [...]` is the one list of what to compute");
+        if (key == "dipole") return retired("`properties [polarizability]` asks for the dipole response");
+        if (key == "quadratic") return retired("`properties [hyperpolarizability]` asks for beta");
+        if (key == "nuclear")
+            return retired("`properties [nuclear_states]` asks for the nuclear states alone; "
+                           "`properties [raman]` plans them for Raman");
+        if (key == "raman.nuc_atom" || key == "raman.nuc_axis")
+            return retired("give the coordinates as `raman.atoms [..]` and `raman.directions xyz`; "
+                           "both empty means every atom along x, y and z with the normal-mode analysis");
         if (key == "excited.enable")
             return retired("`excited.num_states N` with N > 0 computes N excited states; 0 (the default) none");
         if (key == "seed.freq_tol" || key == "seed.es_y")
@@ -119,8 +129,6 @@ struct ResponseParameters : public QCCalculationParametersBase {
     ResponseParameters(const ResponseParameters& other) = default;
     ResponseParameters(World& world, const commandlineparser& parser) : ResponseParameters() {
         read_input_and_commandline_options(world, parser, tag);
-        set_derived_properties();
-        validate_user_specified_properties();
     }
     ResponseParameters() {
         ignore_unknown_keys = false;
@@ -232,9 +240,12 @@ struct ResponseParameters : public QCCalculationParametersBase {
                                 "(default), multiworld_row, smallmem, largemem");
         initialize<double>("dconv", 1e-6, "density convergence");
         initialize<bool>("step_restrict", true, "Toggles step restriction");
-        initialize<std::vector<std::string>>("requested_properties", {"polarizability"},
-                                             "properties to calculate: polarizability, "
-                                             "hyperpolarizability, raman");
+        initialize<std::vector<std::string>>("requested_properties", {}, "retired: use `properties`");
+        initialize<std::vector<std::string>>("properties", {},
+                                             "what to compute: polarizability, hyperpolarizability, raman, "
+                                             "nuclear_states (the nuclear states alone, at nuclear.frequencies "
+                                             "along nuclear.directions). Empty (default): none of these; excited "
+                                             "states are excited.num_states");
         initialize<std::string>("engine", "v3",
                                 "response engine backend: v3 (molresponse_v3 — alpha, beta, "
                                 "single-component raman; ES experimental). 'v2' was removed "
@@ -303,34 +314,28 @@ struct ResponseParameters : public QCCalculationParametersBase {
                                 "excited-state guess (ignored by other guess modes). "
                                 "Radial rank per l-sector = #shells(l) - #occupied(l), "
                                 "so a larger basis reaches further up the radial ladder.");
-        //** if properites are requested, then one should specify directions,
-        // frequencies, and atom_indices(for nuclear response) */
-        initialize<bool>("property", false, "Compute properties");
-        initialize<bool>("dipole", false, "Compute linear dipole response");
-        initialize<std::vector<double>>("dipole.frequencies", {0.0}, "frequencies for dipole response");
-        initialize<std::string>("dipole.directions", "xyz", "directions for dipole response");
-        initialize<bool>("nuclear", false, "Compute nuclear response");
-        initialize<std::string>("nuclear.directions", "xyz", "directions for nuclear response");
-        initialize<std::vector<double>>("nuclear.frequencies", {0.0}, "frequencies for nuclear response");
-        initialize<int>(
-            "raman.nuc_atom", 0,
-            "vibrational Raman: index of the displaced atom (0-based) for a "
-            "single polarizability-gradient component, or -1 for the full set: "
-            "all 3N nuclear coordinates, the Hessian from the same nuclear "
-            "response states, and the normal-mode Raman spectrum "
-            "(properties.vibrational_analysis / raman_spectra). The unnamed "
-            "path's spelling of one coordinate; raman.atoms and "
-            "raman.directions (lists) are the other, and writing both is an "
-            "error.");
-        initialize<int>("raman.nuc_axis", 2,
-                        "vibrational Raman: Cartesian axis of the displacement, 0=x 1=y 2=z.");
+        // Retired in step 6.4 (removed_input): `properties` says what to compute.
+        initialize<bool>("property", false, "retired: use `properties`");
+        initialize<bool>("dipole", false, "retired: use `properties [polarizability]`");
+        initialize<std::vector<double>>("dipole.frequencies", {0.0},
+                                        "frequencies of the dipole response, a list, e.g. [0.0, 0.0773]");
+        initialize<std::string>("dipole.directions", "xyz",
+                                "directions of the dipole response, letters out of xyz, e.g. xz");
+        initialize<bool>("nuclear", false, "retired: use `properties [nuclear_states]`");
+        initialize<std::string>("nuclear.directions", "xyz",
+                                "with properties [nuclear_states]: displacement directions, letters out of xyz");
+        initialize<std::vector<double>>("nuclear.frequencies", {0.0},
+                                        "with properties [nuclear_states]: frequencies, a list");
+        initialize<int>("raman.nuc_atom", 0, "retired: use `raman.atoms`");
+        initialize<int>("raman.nuc_axis", 2, "retired: use `raman.directions`");
         initialize<std::vector<int>>(
             "raman.atoms", {},
             "vibrational Raman: the displaced atoms (0-based) of the "
             "polarizability gradient, as a list; empty = every atom. With "
             "raman.directions it spans the nuclear coordinates (atoms x "
             "directions): derivative rows for exactly those, no normal-mode "
-            "analysis. Both empty: raman.nuc_atom decides (D-020).");
+            "analysis. Both empty: every atom along x, y and z, with the "
+            "Hessian and the normal-mode Raman spectrum.");
         initialize<std::string>(
             "raman.directions", "",
             "vibrational Raman: the displacement axes of the polarizability "
@@ -340,7 +345,7 @@ struct ResponseParameters : public QCCalculationParametersBase {
             "optical frequencies of the polarizability gradient (the dipole "
             "legs at w, the nuclear legs at 0). Empty (default) = every "
             "dipole.frequencies entry, like beta.frequencies.");
-        initialize<bool>("quadratic", false, "Compute quadratic response properties from defined perturbations");
+        initialize<bool>("quadratic", false, "retired: use `properties [hyperpolarizability]`");
         initialize<std::string>("seed", "none",
                                 "seed functions for response states that have no saved state, named by "
                                 "their source. A seed in seeds/response/ is used only when this key names "
@@ -414,9 +419,6 @@ public:
     [[nodiscard]] double dconv() const {
         return get<double>("dconv");
     }
-    [[nodiscard]] bool quadratic() const {
-        return get<bool>("quadratic");
-    }
     /// the response block's `seed`: "none" or "dalton"
     [[nodiscard]] std::string seed() const {
         return get<std::string>("seed");
@@ -436,17 +438,12 @@ public:
     [[nodiscard]] double stall_ratio() const {
         return get<double>("stall.ratio");
     }
-    [[nodiscard]] bool property() const {
-        return get<bool>("property");
-    }
+    /// The deck's `properties` list (step 6.4; was requested_properties).
     [[nodiscard]] std::vector<std::string> requested_properties() const {
-        return get<std::vector<std::string>>("requested_properties");
+        return get<std::vector<std::string>>("properties");
     }
     [[nodiscard]] std::vector<double> beta_frequencies() const {
         return get<std::vector<double>>("beta.frequencies");
-    }
-    [[nodiscard]] bool dipole() const {
-        return get<bool>("dipole");
     }
     /// Excited states are computed when the deck asks for at least one root.
     [[nodiscard]] bool excited_enable() const {
@@ -488,17 +485,12 @@ public:
     [[nodiscard]] std::string dipole_directions() const {
         return get<std::string>("dipole.directions");
     }
-    [[nodiscard]] bool nuclear() const {
-        return get<bool>("nuclear");
-    }
     [[nodiscard]] std::vector<double> nuclear_frequencies() const {
         return get<std::vector<double>>("nuclear.frequencies");
     }
     [[nodiscard]] std::string nuclear_directions() const {
         return get<std::string>("nuclear.directions");
     }
-    [[nodiscard]] int raman_nuc_atom() const { return get<int>("raman.nuc_atom"); }
-    [[nodiscard]] int raman_nuc_axis() const { return get<int>("raman.nuc_axis"); }
     [[nodiscard]] std::vector<int> raman_atoms() const {
         return get<std::vector<int>>("raman.atoms");
     }
@@ -509,57 +501,14 @@ public:
         return get<std::vector<double>>("raman.frequencies");
     }
 
-private:
-    void validate_user_specified_properties() {
-        // only validate if the user explicitly set requested_properties
-        if (property()) {
-            auto props = requested_properties();
-            for (auto const& prop : props) {
-                if (prop == "polarizability" || prop == "hyperpolarizability") {
-                    if (!is_user_defined("dipole.frequencies") || !is_user_defined("dipole.directions"))
-                        throw std::runtime_error("When requesting '" + prop +
-                                                 "', you must also set dipole.frequencies "
-                                                 "and dipole.directions.");
-                }
-                if (prop == "raman") {
-                    if (!is_user_defined("dipole.frequencies") || !is_user_defined("dipole.directions") || !is_user_defined("nuclear.frequencies") || !is_user_defined("nuclear.directions"))
-                        throw std::runtime_error("When requesting 'raman', you must set both dipole.* and "
-                                                 "nuclear.* parameters.");
-                }
-            }
-        }
-    }
-
-    void set_derived_properties() {
-        // only override if user did NOT explicitly set requested_properties
-
-        std::vector<std::string> props;
-        if (!property()) {
-            bool dip = dipole();
-            bool nuc = nuclear();
-            bool quad = quadratic();
-
-            if (quad) {
-                // quadratic response
-                if (dip and nuc) {
-                    // both nuclear & dipole kicks → Raman
-                    props = {"polarizability", "hyperpolarizability", "raman"};
-                } else {
-                    // any pure quadratic dipole perturbations → α & β
-                    props = {"polarizability", "hyperpolarizability"};
-                }
-            } else {
-                // linear response only
-                if (dip) {
-                    props.push_back("polarizability");
-                }
-                // you could add a nuclear‐only property here if desired:
-                // if (nuc) props.push_back("nuclear_response");
-            }
-        }
-        if (!props.empty()) {
-            // set_derived_value will only apply if precedence < derived
-            set_derived_value("requested_properties", props);
-        }
+public:
+    /// An unknown name in `properties`, as an input error; empty when all are known.
+    [[nodiscard]] std::string properties_error() const {
+        for (const auto& name : requested_properties())
+            if (name != "polarizability" && name != "hyperpolarizability" && name != "raman" &&
+                name != "nuclear_states")
+                return "unknown property `" + name +
+                       "` in `properties`: use polarizability, hyperpolarizability, raman or nuclear_states";
+        return {};
     }
 };

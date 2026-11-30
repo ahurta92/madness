@@ -13,9 +13,8 @@ response
     convergence.bsh_residual 0.0005
     convergence.density_change 0.0005
     convergence.energy_change 0.0005
-    dipole true
+    properties  [polarizability, hyperpolarizability]
     dipole.directions z
-    quadratic true
     dipole.frequencies [0, 0.02]
     freq.maxiter       30
 end

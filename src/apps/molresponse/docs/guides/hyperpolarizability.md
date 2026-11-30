@@ -38,7 +38,7 @@ dft
     protocol  [1e-4, 1e-6]
 end
 response
-    quadratic          true                 # request hyperpolarizability
+    properties         [polarizability, hyperpolarizability]
     dipole.directions  xyz
     dipole.frequencies [0.0, 0.04]           # SHG uses ω and 2ω internally
 end

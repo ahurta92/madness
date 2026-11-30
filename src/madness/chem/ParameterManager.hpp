@@ -372,6 +372,8 @@ public:
       this->get<TDHFParameters>().set_user_defined_value("print_level", number);
     }
     auto &rp = this->get<ResponseParameters>();
+    if (const auto error = rp.properties_error(); !error.empty())
+        throw std::invalid_argument(error);
     if (rp.is_user_defined("protocol"))
       if (const auto error = response_protocol_error(cparam.protocol(), rp.protocol());
           !error.empty())

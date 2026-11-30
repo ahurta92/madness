@@ -30,11 +30,9 @@ dft
 end
 
 response
-    dipole               true
+    properties  [polarizability, hyperpolarizability]
     dipole.directions    z
     dipole.frequencies   [0.0, 0.05]
-    quadratic            true
-    requested_properties [polarizability, hyperpolarizability]
     convergence.bsh_residual 0.0005
     convergence.density_change 0.0005
     convergence.energy_change 0.0005

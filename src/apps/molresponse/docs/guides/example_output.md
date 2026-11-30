@@ -23,7 +23,7 @@ dft
     prefix    "mad"
 end
 response
-    dipole             true
+    properties         [polarizability]
     dipole.directions  xyz
     dipole.frequencies [0.0]
 end

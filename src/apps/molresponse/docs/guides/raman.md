@@ -17,8 +17,8 @@ operator** — the polarizability differentiated with respect to that displaceme
 
 | configuration | status |
 |---|---|
-| one polarizability-gradient component (`raman.nuc_atom`, `raman.nuc_axis`) | ✅ supported |
-| full 3N gradient tensor + Hessian + normal-mode spectrum (`raman.nuc_atom -1`) | 🟡 preliminary (closed shell) |
+| written polarizability-gradient components (`raman.atoms`, `raman.directions`) | ✅ supported |
+| full 3N gradient tensor + Hessian + normal-mode spectrum (both lists empty, the default) | 🟡 preliminary (closed shell) |
 | resonant Raman | 🚧 future (scoping done) |
 
 ## Validation
@@ -34,11 +34,10 @@ in this release guide.
 
 ```text
 response
-    dipole                true
     dipole.directions     xyz
     dipole.frequencies    [0.0]            # optical frequencies of the derivative
-    requested_properties  [polarizability, raman]
-    raman.nuc_atom        -1               # full set; or an atom index + raman.nuc_axis 0/1/2
+    properties            [polarizability, raman]
+                                           # both raman lists empty: the full set; or e.g. raman.atoms [0] + raman.directions z
     dconv                 1e-3             # nuclear legs are ~1e3 larger than dipole legs
 end
 ```
@@ -46,7 +45,7 @@ end
 `madqc --wf=response <deck>`. With a single coordinate the run solves that
 nuclear leg and the dipole legs and writes the nine components ∂α_AB/∂Q_C of
 that coordinate to `results.json` (`polarizability_gradient`, keyed by the
-coordinate `nuc_<atom>_<axis>` and then `AB`). With `raman.nuc_atom -1` it
+coordinate `nuc_<atom>_<axis>` and then `AB`). With both raman lists empty it
 solves all 3N nuclear legs, builds the dipole × nuclear source for every
 coordinate, writes all 9 × 3N components, and then the normal-mode analysis:
 

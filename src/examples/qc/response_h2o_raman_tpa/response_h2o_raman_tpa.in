@@ -29,12 +29,11 @@ dft
 end
 
 response
-    dipole                true
+    properties  [polarizability, raman]
+    raman.atoms  [0]
+    raman.directions  z
     dipole.directions     xyz
     dipole.frequencies    [0.0]
-    requested_properties  [polarizability, raman]
-    raman.nuc_atom        0
-    raman.nuc_axis        2
     excited.num_states    2
     excited.tda           false
     excited.tpa           true

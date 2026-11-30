@@ -296,6 +296,40 @@ void renamed_key_cases(World& world, const fs::path& dir) {
         check(rp.visible_input(key), cat({"the listing shows ", key}));
 }
 
+/// Step 6.4 commit 4: one `properties` list; Raman coordinates as lists.
+void properties_cases(World& world, const fs::path& dir) {
+    const auto response = [](const std::string& lines) { return cat({"response\n", lines, "end\n", molecule_block}); };
+    for (const auto& [line, replacement] : std::vector<std::pair<std::string, std::string>>{
+             {"requested_properties [polarizability]", "now `properties`"},
+             {"property true", "`properties [...]`"},
+             {"dipole true", "`properties [polarizability]`"},
+             {"quadratic true", "`properties [hyperpolarizability]`"},
+             {"nuclear true", "`properties [nuclear_states]`"},
+             {"raman.nuc_atom 0", "`raman.atoms [..]`"},
+             {"raman.nuc_axis 2", "`raman.atoms [..]`"}}) {
+        const auto key = line.substr(0, line.find(' '));
+        const auto error = read_error(world, dir, response(cat({"  ", line, "\n"})), "response");
+        check(contains(error, cat({"`", key, "` has been retired"})) && contains(error, replacement),
+              cat({"response ", key, " is retired naming ", replacement, "; got: ", error}));
+    }
+    {
+        const auto pm = read_deck(world, dir, response("  dipole.directions z\n"), "response");
+        check(pm.get<ResponseParameters>().requested_properties().empty(), "properties defaults to []");
+    }
+    {
+        const auto pm = read_deck(world, dir, response("  properties [polarizability, raman, nuclear_states]\n"), "response");
+        const auto props = pm.get<ResponseParameters>().requested_properties();
+        check(props == std::vector<std::string>{"polarizability", "raman", "nuclear_states"}, "properties reads its list");
+    }
+    const auto unknown = read_error(world, dir, response("  properties [polarisability]\n"), "response");
+    check(contains(unknown, "unknown property `polarisability`"), cat({"an unknown property is refused at input; got: ", unknown}));
+    const ResponseParameters rp;
+    for (const auto* key : {"requested_properties", "property", "dipole", "quadratic", "nuclear", "raman.nuc_atom",
+                            "raman.nuc_axis"})
+        check(!rp.visible_input(key), cat({"the listing leaves out response ", key}));
+    check(rp.visible_input("properties") && rp.visible_input("raman.atoms"), "the listing shows properties and raman.atoms");
+}
+
 void unknown_key_cases(World& world, const fs::path& dir) {
     // Every block: the error names the key and the block.
     for (const auto* block : {"dft", "response", "nemo", "oep", "cc2", "tdhf", "pcm", "optimization", "io"})
@@ -530,6 +564,7 @@ int main(int argc, char** argv) {
         solver_settings_cases(world, path);
         convergence_override_cases(world, path);
         renamed_key_cases(world, path);
+        properties_cases(world, path);
         unknown_key_cases(world, path);
         response_protocol_cases(world, path);
         pseudopotential_cases(world, path);

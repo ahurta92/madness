@@ -267,6 +267,11 @@ struct molresponse_v3_lib {
     response_timing.begin("response",{{"calculation_id","response"}});
     response_timing.begin("reference_and_input_setup");
     const auto shared_request = shared_response_request(rp);
+    // `properties [nuclear_states]` (step 6.4; was `nuclear true`): the
+    // nuclear states alone, with no property built from them.
+    const auto listed_properties = rp.requested_properties();
+    const bool wants_nuclear_states = std::find(listed_properties.begin(), listed_properties.end(),
+                                                std::string("nuclear_states")) != listed_properties.end();
     // The response climbs its own `protocol` list when the response block
     // writes one (checked at input against the dft list: a subset in order,
     // with the same last level), else the dft block's. Every response ladder
@@ -299,7 +304,8 @@ struct molresponse_v3_lib {
       const auto frequencies=rp.dipole_frequencies();
       const auto properties=rp.requested_properties();
       MADNESS_CHECK_THROW(std::all_of(properties.begin(),properties.end(),[](const auto& property){
-            return property=="polarizability" || property=="hyperpolarizability" || property=="raman";}) &&
+            return property=="polarizability" || property=="hyperpolarizability" || property=="raman" ||
+                property=="nuclear_states";}) &&
           !directions.empty() && directions.find_first_not_of("xyzXYZ")==std::string::npos &&
           !frequencies.empty() &&
           shared_source && !shared_root.empty() &&
@@ -314,7 +320,7 @@ struct molresponse_v3_lib {
         MADNESS_CHECK_THROW(std::isfinite(frequency) &&
             frequency_keys.insert(freq_key(frequency)).second,
             "shared response frequencies must be finite and have distinct checkpoint identities");
-      if (rp.nuclear()) {
+      if (wants_nuclear_states) {
         const auto nuclear_directions=rp.nuclear_directions();
         const auto nuclear_frequencies=rp.nuclear_frequencies();
         MADNESS_CHECK_THROW(verified_reference->spin_restricted(),
@@ -401,11 +407,7 @@ struct molresponse_v3_lib {
       r.frequencies = freqs;
       add(r);
     }
-    // `quadratic true` is the legacy (v2-era) spelling of "compute beta" —
-    // honor it alongside requested_properties so old decks keep their
-    // hyperpolarizability instead of silently dropping it (M3 golden regen
-    // caught this: the alpha+beta deck produced alpha-only output).
-    if (wants("hyperpolarizability") || rp.quadratic()) {
+    if (wants("hyperpolarizability")) {
       // Optical rectification needs signed-frequency legs in the quadratic
       // source, which the planner does not build yet (beta_vbc_pairs returns
       // no pair for OR): the legs would solve and beta would silently be
@@ -420,18 +422,15 @@ struct molresponse_v3_lib {
       add(r);
     }
     if (wants("raman")) {
-      // Two spellings of the nuclear coordinates (D-020). raman.atoms and
-      // raman.directions (lists; the named path's) span atoms x axes, every
-      // atom or x, y, z when one list is empty: concrete nuclear legs and the
-      // dipole x nuclear sources for each coordinate, derivative rows only,
-      // no normal-mode analysis. With both empty, raman.nuc_atom and
-      // raman.nuc_axis (the unnamed path's, until it is ported) select ONE
-      // coordinate, or raman.nuc_atom -1 the FULL set: 3N nuclear legs, the
-      // sources for every coordinate, and the normal-mode Raman analysis
-      // (Hessian from the same nuclear response states, frequencies,
-      // activities, depolarization ratios) under
-      // properties.vibrational_analysis / properties.raman_spectra. Writing
-      // both spellings is an error.
+      // The nuclear coordinates (D-020; step 6.4 retired raman.nuc_atom and
+      // raman.nuc_axis). raman.atoms and raman.directions (lists) span atoms
+      // x axes, every atom or x, y, z when one list is empty: concrete nuclear
+      // legs and the dipole x nuclear sources for each coordinate, derivative
+      // rows only, no normal-mode analysis. With both empty, the FULL set: 3N
+      // nuclear legs, the sources for every coordinate, and the normal-mode
+      // Raman analysis (Hessian from the same nuclear response states,
+      // frequencies, activities, depolarization ratios) under
+      // properties.vibrational_analysis / properties.raman_spectra.
       ResponsePropertyRequest r;
       r.kind = ResponsePropertyKind::PolarizabilityGradient;
       r.gradient_mode = GradientMode::Nuclear;
@@ -454,13 +453,6 @@ struct molresponse_v3_lib {
         axes_written.push_back(static_cast<int>(axis));
       }
       const bool list_form = !atoms_written.empty() || !axes_written.empty();
-      if (list_form
-          && (rp.is_user_defined("raman.nuc_atom")
-              || rp.is_user_defined("raman.nuc_axis")))
-        throw std::runtime_error(
-            "response: give the nuclear coordinates once, as raman.atoms and "
-            "raman.directions (lists) or as raman.nuc_atom and raman.nuc_axis "
-            "(one coordinate), not both");
       if (list_form) {
         std::vector<int> atoms;
         for (int atom : atoms_written) {
@@ -486,20 +478,6 @@ struct molresponse_v3_lib {
                 r.raman_coordinates.size(),
                 "written nuclear coordinate(s); derivative rows only, no "
                 "normal-mode analysis");
-      } else if (rp.raman_nuc_atom() >= 0) {
-        r.raman_nuc_atom = rp.raman_nuc_atom();
-        r.raman_nuc_axis = rp.raman_nuc_axis();
-        // Upper bound (review finding C13): an out-of-range atom otherwise
-        // fails later, inside the nuclear-derivative functor, as an unnamed
-        // exception.
-        if (r.raman_nuc_atom >= natom)
-          throw std::runtime_error(
-              "response: raman.nuc_atom " + std::to_string(r.raman_nuc_atom)
-              + " is out of range for a molecule of " + std::to_string(natom)
-              + " atom(s) (atoms are numbered from 0)");
-        if (r.raman_nuc_axis < 0 || r.raman_nuc_axis > 2)
-          throw std::runtime_error(
-              "response: raman.nuc_axis must be 0 (x), 1 (y) or 2 (z)");
       } else {
         r.raman_nuc_atom = -1;   // full set; the axis is ignored
         r.raman_nuc_axis = -1;
@@ -535,7 +513,7 @@ struct molresponse_v3_lib {
     in.archive_file = archive;
     in.protocols = protocol;
     in.plan = merge_plans(plans);
-    if (rp.nuclear()) {
+    if (wants_nuclear_states) {
       ResponsePlan nuclear_plan;
       for (char direction:rp.nuclear_directions()) {
         const char axis=static_cast<char>(std::tolower(static_cast<unsigned char>(direction)));

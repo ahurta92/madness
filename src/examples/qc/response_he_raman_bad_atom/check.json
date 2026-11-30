@@ -1,5 +1,5 @@
 {
-  "description": "raman.nuc_atom beyond the molecule's atom count must be refused before any solve (review C13)",
-  "expect_error": "raman.nuc_atom",
+  "description": "A Raman atom index beyond the molecule's atom count must be refused before any solve (review C13). Since step 6.4 the atom is written as raman.atoms [3] (raman.nuc_atom is retired).",
+  "expect_error": "raman.atoms must be distinct atom indices",
   "file": "results"
 }

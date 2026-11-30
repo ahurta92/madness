@@ -27,11 +27,9 @@ dft
 end
 
 response
-    dipole                true
+    properties  [polarizability, raman]
     dipole.directions     xyz
     dipole.frequencies    [0.0]
-    requested_properties  [polarizability, raman]
-    raman.nuc_atom        -1
     convergence.bsh_residual 0.0005
     convergence.density_change 0.0005
     convergence.energy_change 0.0005

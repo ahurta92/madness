@@ -54,10 +54,9 @@ the response workflow (v3 is the default — no engine line needed):
 
 ```text
 response
-    dipole              true
+    properties          [polarizability, hyperpolarizability]
     dipole.directions   z
     dipole.frequencies  [0.0, 0.04]
-    quadratic           true        # also compute β
 end
 ```
 ```bash
