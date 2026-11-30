@@ -185,7 +185,7 @@ inline GeometryMatch compare_geometry(const Molecule& archive, const Molecule& r
     return GeometryMatch::same;
 }
 
-/// the decision: one source, one starting rung, one reason
+/// the decision: one source, one starting protocol level, one reason
 struct RestartPlan {
 
     RestartMode mode = RestartMode::automatic;   ///< what was asked for
@@ -194,7 +194,7 @@ struct RestartPlan {
     /// false means "return what is on disk without solving anything"
     bool iterate = true;
 
-    /// rung of `protocol()` to start at; rungs below it are already covered
+    /// protocol level of `protocol()` to start at; protocol levels below it are already covered
     std::size_t protocol_start = 0;
 
     /// energy from the archive, meaningful only when iterate==false
@@ -215,7 +215,7 @@ struct RestartPlan {
     std::size_t archive_nmo_alpha = 0;
 
     /// when source is restartdata: the header records a convergence at some
-    /// rung, and its eprec, xc and nuclear correlation factor agree with this run's
+    /// protocol level, and its eprec, xc and nuclear correlation factor agree with this run's
     bool archive_converged = false;
     bool archive_same_hamiltonian = false;
     /// Source occupied-orbital precision retained through virtual-only work.
@@ -252,14 +252,14 @@ inline std::string format_thresh(const double t) {
     return ss.str();
 }
 
-/// index of the first protocol rung that is tighter than an achieved precision
+/// index of the first protocol level that is tighter than an achieved precision
 ///
 /// nullopt means the ladder holds nothing tighter, i.e. the archive already
-/// covers every rung. The 0.999 slack absorbs the round trip of a threshold
+/// covers every protocol level. The 0.999 slack absorbs the round trip of a threshold
 /// through an archive; without it a run converged to 1e-6 can fail to recognize
-/// the 1e-6 rung as covered.
+/// the 1e-6 protocol level as covered.
 inline std::optional<std::size_t>
-first_rung_tighter_than(const std::vector<double>& protocol, const double achieved) {
+first_protocol_level_tighter_than(const std::vector<double>& protocol, const double achieved) {
     for (std::size_t i = 0; i < protocol.size(); ++i)
         if (protocol[i] < achieved * 0.999) return i;
     return std::nullopt;
@@ -300,7 +300,7 @@ inline RestartPlan plan_restart(const RestartMode mode, const RestartSources& di
     const bool nwchem_available = disk.nwfile_named and can.nwchem;
 
     // the precision this run has to reach. dconv cannot be demanded tighter
-    // than the final rung represents, which is what SCFProtocol also does.
+    // than the final protocol level represents, which is what SCFProtocol also does.
     const double target_thresh = protocol.back();
     const double target_dconv = std::max(target_thresh, user_dconv);
 
@@ -358,9 +358,9 @@ inline RestartPlan plan_restart(const RestartMode mode, const RestartSources& di
         plan.source = RestartSource::restartdata;
         plan.stale_energy = meta.current_energy;
         describe_archive(meta);
-        const auto rung = first_rung_tighter_than(protocol, meta.converged_for_thresh);
+        const auto protocol_level = first_protocol_level_tighter_than(protocol, meta.converged_for_thresh);
         plan.iterate = true;
-        plan.protocol_start = rung.value_or(last);
+        plan.protocol_start = protocol_level.value_or(last);
         plan.why = why;
         return plan;
     };
@@ -459,7 +459,7 @@ inline RestartPlan plan_restart(const RestartMode mode, const RestartSources& di
             return plan;
         }
         // iterate: honour the request even if the archive already looks converged,
-        // and in that case re-verify at the final rung rather than doing nothing.
+        // and in that case re-verify at the final protocol level rather than doing nothing.
         return continue_from_archive(meta, "restart iterate: as requested");
     }
 

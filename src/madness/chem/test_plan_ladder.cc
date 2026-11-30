@@ -27,10 +27,10 @@ void check(bool ok, const std::string& what) {
   }
 }
 
-const Rung coarse{1e-4, 6};
-const Rung middle{1e-5, 7};
-const Rung fine{1e-6, 8};
-const std::vector<Rung> ladder = {coarse, fine};
+const ProtocolLevel coarse{1e-4, 6};
+const ProtocolLevel middle{1e-5, 7};
+const ProtocolLevel fine{1e-6, 8};
+const std::vector<ProtocolLevel> ladder = {coarse, fine};
 
 json measured(double value, const char* units,
               std::optional<double> norm = std::nullopt) {
@@ -52,7 +52,7 @@ json saved_values(double energy_change) {
   return {{"energy_change", measured(energy_change, "hartree")}};
 }
 
-/// SCF's engine check at the final rung, H2 with dconv 1e-5: limits
+/// SCF's engine check at the final protocol level, H2 with dconv 1e-5: limits
 /// 5e-6 (density) and 5e-6 (BSH), compared with <.
 std::vector<EngineLimit> scf_limits(double dconv = 1e-5) {
   const double effective = std::max(dconv, fine.thresh);
@@ -74,26 +74,26 @@ ConvergenceSettings settings(Decider decider,
   return s;
 }
 
-LadderRequest request(std::vector<Rung> rungs = ladder,
+LadderRequest request(std::vector<ProtocolLevel> protocol_levels = ladder,
                       Decider decider = Decider::engine_check,
                       std::optional<double> energy_target = std::nullopt,
                       double dconv = 1e-5) {
   LadderRequest r;
   r.identity = "H2";
-  r.ladder = std::move(rungs);
+  r.ladder = std::move(protocol_levels);
   r.settings = settings(decider, energy_target);
   r.engine_limits = scf_limits(dconv);
   return r;
 }
 
-/// A saved state of H2 at `rung` after `iterations`, stopped by `stop`, whose
+/// A saved state of H2 at `protocol level` after `iterations`, stopped by `stop`, whose
 /// deciding sample passes (true) or fails today's default engine check.
-SavedState state(Rung rung, int iterations, StopReason stop, bool passes,
+SavedState state(ProtocolLevel protocol_level, int iterations, StopReason stop, bool passes,
                  double energy_change = 1e-8) {
   SavedState s;
   s.identity = "H2";
-  s.rung = rung;
-  s.iterations_at_rung = iterations;
+  s.protocol_level = protocol_level;
+  s.iterations_at_protocol_level = iterations;
   s.stop = stop;
   s.engine_measurements
       = passes ? scf_sample(1e-6, 1e-6) : scf_sample(1e-3, 1e-3);
@@ -107,7 +107,7 @@ struct Case {
   std::optional<SavedState> seed;
   LadderRequest request;
   Action action;
-  std::size_t start_rung;
+  std::size_t start_protocol_level;
   int iterations_done;
   std::size_t unmet = 0;
   std::size_t unmet_not_enforceable = 0;
@@ -118,7 +118,7 @@ int main() {
   using S = StopReason;
   auto forced = request();
   forced.forced_iterations = true;
-  auto other_k = state(Rung{1e-6, 9}, 4, S::converged, true);
+  auto other_k = state(ProtocolLevel{1e-6, 9}, 4, S::converged, true);
   auto other_reference = state(fine, 5, S::converged, true);
   other_reference.reference_generation = "g-old";
   auto other_problem = state(fine, 5, S::converged, true);
@@ -128,99 +128,99 @@ int main() {
   auto coarse_done = state(coarse, 5, S::converged, true);
 
   const std::vector<Case> cases = {
-      {"1 final rung converged, meets: load",
+      {"1 final protocol level converged, meets: load",
        state(fine, 5, S::converged, true),
        {},
        request(),
        Action::load,
        1,
        0},
-      {"2 inside rung 2: resume it, 3 recorded",
+      {"2 inside protocol level 2: resume it, 3 recorded",
        state(fine, 3, S::in_progress, false),
        {},
        request(),
        Action::resume,
        1,
        3},
-      {"3 inside rung 1: resume it",
+      {"3 inside protocol level 1: resume it",
        state(coarse, 4, S::in_progress, false),
        {},
        request(),
        Action::resume,
        0,
        4},
-      {"4 rung 1 converged: never redone, resume rung 2",
+      {"4 protocol level 1 converged: never redone, resume protocol level 2",
        coarse_done,
        {},
        request(),
        Action::resume,
        1,
        0},
-      {"5 rung 1 ended at its cap: resume rung 2",
+      {"5 protocol level 1 ended at its cap: resume protocol level 2",
        state(coarse, 30, S::iteration_limit, false),
        {},
        request(),
        Action::resume,
        1,
        0},
-      {"6 rung 1 stalled: resume rung 2",
+      {"6 protocol level 1 stalled: resume protocol level 2",
        state(coarse, 9, S::stalled, false),
        {},
        request(),
        Action::resume,
        1,
        0},
-      {"7 final rung ended at its cap, unmet: resume, fresh maxiter (D-007)",
+      {"7 final protocol level ended at its cap, unmet: resume, fresh maxiter (D-007)",
        state(fine, 30, S::iteration_limit, false),
        {},
        request(),
        Action::resume,
        1,
        30},
-      {"8 final rung ended at its cap, meets today: load",
+      {"8 final protocol level ended at its cap, meets today: load",
        state(fine, 30, S::iteration_limit, true),
        {},
        request(),
        Action::load,
        1,
        0},
-      {"9 killed inside the final rung: resume it",
+      {"9 killed inside the final protocol level: resume it",
        state(fine, 30, S::in_progress, true),
        {},
        request(),
        Action::resume,
        1,
        30},
-      {"10 final rung converged, tighter written target: resume (criteria)",
+      {"10 final protocol level converged, tighter written target: resume (criteria)",
        state(fine, 5, S::converged, true, 1e-6),
        {},
        request(ladder, Decider::requested_criteria, 1e-9),
        Action::resume,
        1,
        5},
-      {"11 a new middle rung after a finished coarse rung",
+      {"11 a new middle protocol level after a finished coarse protocol level",
        coarse_done,
        {},
        request({coarse, middle, fine}),
        Action::resume,
        1,
        0},
-      {"12 coarser requested rungs are skipped",
+      {"12 coarser requested protocol levels are skipped",
        state(middle, 2, S::in_progress, false),
        {},
        request({coarse, middle, fine}),
        Action::resume,
        1,
        2},
-      {"13 saved rung absent from the request: first tighter one",
+      {"13 saved protocol level absent from the request: first tighter one",
        state(middle, 2, S::in_progress, false),
        {},
        request(),
        Action::resume,
        1,
        0},
-      {"14 tighter than every requested rung, meets: load (R3)",
-       state(Rung{1e-7, 9}, 4, S::converged, true),
+      {"14 tighter than every requested protocol level, meets: load (R3)",
+       state(ProtocolLevel{1e-7, 9}, 4, S::converged, true),
        {},
        request(),
        Action::load,
@@ -264,10 +264,10 @@ int main() {
        Action::fresh,
        0,
        0},
-      {"20 diverged at rung 2, rung 1 converged: seed from it, restart rung 2 "
+      {"20 diverged at protocol level 2, protocol level 1 converged: seed from it, restart protocol level 2 "
        "(R6)",
        diverged, coarse_done, request(), Action::seed, 1, 0},
-      {"21 diverged, no coarser rung: fresh (R6)",
+      {"21 diverged, no coarser protocol level: fresh (R6)",
        diverged,
        {},
        request(),
@@ -288,42 +288,42 @@ int main() {
        Action::resume,
        1,
        5},
-      {"24 same thresh, different k: not the same rung",
+      {"24 same thresh, different k: not the same protocol level",
        other_k,
        {},
        request(),
        Action::resume,
        1,
        0},
-      {"25 one-rung ladder, converged, meets: load",
+      {"25 one-level ladder, converged, meets: load",
        state(fine, 5, S::converged, true),
        {},
        request({fine}),
        Action::load,
        0,
        0},
-      {"26 tighter than every requested rung, does not meet: resume final (R3)",
-       state(Rung{1e-7, 9}, 4, S::converged, false),
+      {"26 tighter than every requested protocol level, does not meet: resume final (R3)",
+       state(ProtocolLevel{1e-7, 9}, 4, S::converged, false),
        {},
        request(),
        Action::resume,
        1,
        0},
-      {"27 final rung stalled, unmet: resume with a fresh allowance",
+      {"27 final protocol level stalled, unmet: resume with a fresh allowance",
        state(fine, 9, S::stalled, false),
        {},
        request(),
        Action::resume,
        1,
        9},
-      {"28 stalled final rung, a finer rung added: resume there (R2)",
+      {"28 stalled final protocol level, a finer protocol level added: resume there (R2)",
        state(fine, 9, S::stalled, false),
        {},
-       request({coarse, fine, Rung{1e-7, 9}}),
+       request({coarse, fine, ProtocolLevel{1e-7, 9}}),
        Action::resume,
        2,
        0},
-      {"29 stalled final rung, loosened target now met: load (R2, re-judged)",
+      {"29 stalled final protocol level, loosened target now met: load (R2, re-judged)",
        state(fine, 9, S::stalled, true, 1e-8),
        {},
        request(ladder, Decider::requested_criteria, 1e-6),
@@ -344,19 +344,19 @@ int main() {
        Action::fresh,
        0,
        0},
-      {"32 a different problem, the deck says seed: seed, rung 1 (R1)",
+      {"32 a different problem, the deck says seed: seed, protocol level 1 (R1)",
        other_problem, other_problem, request(), Action::seed, 0, 0},
   };
   for (const auto& c : cases) {
     const auto plan = plan_ladder(c.own, c.seed, c.request);
     const bool ok
-        = plan.action == c.action && plan.start_rung == c.start_rung
+        = plan.action == c.action && plan.start_protocol_level == c.start_protocol_level
           && plan.iterations_done == c.iterations_done
           && plan.unmet.size() == c.unmet
           && plan.unmet_not_enforceable.size() == c.unmet_not_enforceable
           && !plan.why.empty();
-    check(ok, c.name + " -> " + to_string(plan.action) + " rung "
-                  + std::to_string(plan.start_rung) + " done "
+    check(ok, c.name + " -> " + to_string(plan.action) + " protocol level "
+                  + std::to_string(plan.start_protocol_level) + " done "
                   + std::to_string(plan.iterations_done) + " why: " + plan.why);
   }
 
@@ -427,24 +427,24 @@ int main() {
           "a diverged state never seeds");
   }
 
-  // R6: the finest converged rung coarser than the diverged one.
+  // R6: the finest converged protocol level coarser than the diverged one.
   {
     const std::vector<SavedState> history
         = {state(coarse, 5, S::converged, true),
            state(middle, 4, S::converged, true),
            state(fine, 3, S::in_progress, false)};
     const auto seed = coarser_seed(history, fine);
-    check(seed && seed->rung.thresh == middle.thresh,
-          "R6: the finest converged coarser rung");
-    check(!coarser_seed(history, coarse), "R6: nothing coarser than rung 1");
+    check(seed && seed->protocol_level.thresh == middle.thresh,
+          "R6: the finest converged coarser protocol level");
+    check(!coarser_seed(history, coarse), "R6: nothing coarser than protocol level 1");
   }
 
   // maxiter in one place (B5).
-  check(maxiter_at_rung({}, 30, 0, 1) == 30, "maxiter: one number");
-  check(maxiter_at_rung({30, 10}, 25, 0, 1) == 10, "maxiter: one per rung");
-  check(maxiter_at_rung({12}, 25, 0, 1) == 12,
-        "maxiter: one entry for every rung");
-  check(maxiter_at_rung({30, 10}, 25, 5, 1) == 5,
+  check(maxiter_at_protocol_level({}, 30, 0, 1) == 30, "maxiter: one number");
+  check(maxiter_at_protocol_level({30, 10}, 25, 0, 1) == 10, "maxiter: one per protocol level");
+  check(maxiter_at_protocol_level({12}, 25, 0, 1) == 12,
+        "maxiter: one entry for every protocol level");
+  check(maxiter_at_protocol_level({30, 10}, 25, 5, 1) == 5,
         "maxiter: forced iterations win");
 
   // The record line.

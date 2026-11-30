@@ -6,7 +6,7 @@ Iterative FD/ES solvers, convergence evidence, state archives, imported seeds an
 
 ## Interface
 
-- FDSolver iterates driven states; ESSolver iterates coupled root bundles; iterate and iterate_protocol supply the rung loop and threshold ladder [fd_solver.hpp:FDSolver](./fd_solver.hpp) [es_solver.hpp:ESSolver](./es_solver.hpp) [iterate.hpp:iterate](./iterate.hpp) [iterate_protocol.hpp:iterate_protocol](./iterate_protocol.hpp).
+- FDSolver iterates driven states; ESSolver iterates coupled root bundles; iterate and iterate_protocol supply the protocol level loop and threshold ladder [fd_solver.hpp:FDSolver](./fd_solver.hpp) [es_solver.hpp:ESSolver](./es_solver.hpp) [iterate.hpp:iterate](./iterate.hpp) [iterate_protocol.hpp:iterate_protocol](./iterate_protocol.hpp).
 - ResponseStateX/XY hold alpha and optional beta function blocks; handles are shallow while copy operations make independent trees [response_state.hpp:ResponseStateX](./response_state.hpp) [response_state.hpp:ResponseStateXY](./response_state.hpp).
 - States are saved as nodes (states/response/<name>/) and starting guesses from elsewhere as seeds (seeds/response/<name>/, same archive form, kind "seed"); every value goes to results.json through the session, and an imported seed records its provenance in the seed node (details.source) [shared_response_checkpoint.hpp:DrivenState](./shared_response_checkpoint.hpp) [shared_es_checkpoint.hpp:ExcitedSet](./shared_es_checkpoint.hpp) [response_seed.hpp:save_seed](./response_seed.hpp) [shared_response_session.hpp:Session::report](./shared_response_session.hpp).
 - Analysis computes closed-shell transition properties and optional AO descriptions; full Raman assembles a nuclear Hessian and projects complete derivative rows onto normal modes [es_analysis.hpp:analyze_es_bundle](./es_analysis.hpp) [raman_analysis.hpp:assemble_raman_spectrum](./raman_analysis.hpp).
@@ -14,11 +14,11 @@ Iterative FD/ES solvers, convergence evidence, state archives, imported seeds an
 
 ## Invariants
 
-- Final criteria remain split: FD supplies requested accuracy plus independent saved-output reevaluation to shared rung_exit; ES bundle_rung_sample always selects engine checks and leaves named stage criteria to its caller [fd_solver.hpp:stop_reason](./fd_solver.hpp) [fd_solver.hpp:evaluate_saved_state](./fd_solver.hpp) [convergence_policy.hpp:bundle_rung_sample](./convergence_policy.hpp).
+- Final criteria remain split: FD supplies requested accuracy plus independent saved-output reevaluation to shared protocol_level_exit; ES bundle_protocol_level_sample always selects engine checks and leaves named stage criteria to its caller [fd_solver.hpp:stop_reason](./fd_solver.hpp) [fd_solver.hpp:evaluate_saved_state](./fd_solver.hpp) [convergence_policy.hpp:bundle_protocol_level_sample](./convergence_policy.hpp).
 - FD engine checks require at least two iterations and all-channel BSH/density limits. Named BSH accuracy uses maximum raw per-function residual, not aggregate quadrature; genuine input and saved-output phases are separate [fd_solver.hpp:engine_check_passed](./fd_solver.hpp) [fd_explicit_accuracy.hpp:valid_fd_explicit_accuracy](./fd_explicit_accuracy.hpp) [function_residuals.hpp:measure_function_residuals](./function_residuals.hpp).
 - ES engine convergence requires density and absolute omega-change limits after at least two iterations; BSH is explosion sanity only. Optional lock_converged retains freezing: consecutive-pass roots leave active subspace, BSH and KAIN work until protocol reset; locked and converged metadata are distinct [es_solver.hpp:es_root_converged](./es_solver.hpp) [es_solver.hpp:step](./es_solver.hpp).
 - Root indices preserve bookkeeping identity through discrete sorting. Continuous mixing is not validated physical correspondence, so temporal kinetic deltas can be unavailable [es_root_identity.hpp:ExcitedRootDescriptor](./es_root_identity.hpp) [es_kinetic_evidence.hpp:es_kinetic_evidence](./es_kinetic_evidence.hpp) [es_solver.hpp:step](./es_solver.hpp).
-- Rung tolerances scale from max(threshold,user dconv); intermediate requested-criterion rungs are nonfinal [convergence_policy.hpp:effective_for_thresh](./convergence_policy.hpp) [iterate_protocol.hpp:iterate_protocol](./iterate_protocol.hpp).
+- Protocol level tolerances scale from max(threshold,user dconv); intermediate requested-criterion protocol levels are nonfinal [convergence_policy.hpp:effective_for_thresh](./convergence_policy.hpp) [iterate_protocol.hpp:iterate_protocol](./iterate_protocol.hpp).
 - A state starts from its own node, else a saved node at the nearest frequency, else its seed when the seed's settings (ground-state geometry and model, the state's physical settings) match, else the default guess. A seed with other settings is ignored with one line [response_seed.hpp:find_seed](./response_seed.hpp).
 - Structured Function HDF5 requires HDF5, double functions and one rank; load restores cell and validates coefficient/tree shape. Opaque archive HDF5 supports serialized multirank state payloads [function_hdf5_io.hpp:load_function_hdf5](./function_hdf5_io.hpp).
 - Dalton seeds are written only for states with no save of their own; a seed with matching settings is left, one with other settings replaced. Missing requested records warn and skip; nearest-frequency guesses require tolerance and are computed when the leg starts, not written. ES defaults zero y unless requested [dalton_import.hpp:seed_fd_from_dalton](./dalton_import.hpp) [dalton_import.hpp:dalton_fd_guess](./dalton_import.hpp) [dalton_import.hpp:seed_es_from_dalton](./dalton_import.hpp).
@@ -40,8 +40,8 @@ Iterative FD/ES solvers, convergence evidence, state archives, imported seeds an
 | File | Role |
 | --- | --- |
 | [convergence_policy.hpp](./convergence_policy.hpp) | Threshold scaling and distinct FD/ES stopping policies |
-| [iterate.hpp](./iterate.hpp) | One-rung solver loop and checkpoint cadence |
-| [iterate_protocol.hpp](./iterate_protocol.hpp) | Threshold ladder and rung finality |
+| [iterate.hpp](./iterate.hpp) | One-protocol level solver loop and checkpoint cadence |
+| [iterate_protocol.hpp](./iterate_protocol.hpp) | Threshold ladder and protocol level finality |
 | [fd_problem.hpp](./fd_problem.hpp) | Driven source/frequency descriptor |
 | [fd_solver.hpp](./fd_solver.hpp) | FD fixed-point, KAIN, diagnostics and output reevaluation |
 | [es_solver.hpp](./es_solver.hpp) | Bundle ES iteration, root tracking, locking and kinetic evidence |

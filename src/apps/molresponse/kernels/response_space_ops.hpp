@@ -269,7 +269,7 @@ diagonalize(const madness::Tensor<double> &A_in,
   // voids the step-4 phase fix (a swapped pair can end with U(i,i) < 0
   // un-refixed), and rotates step 5's polar-unmix blocks off their slots.
   // Near-degenerate roots — whose cluster windows scale with thresh and
-  // are widest at the coarse rung — then swap slots and flip signs every
+  // are widest at the coarse protocol level — then swap slots and flip signs every
   // iteration, poisoning the per-slot KAIN history. Slot order here is
   // DOMINANCE order (continuity with the caller's input slots); callers
   // wanting ascending-omega output canonicalize once at the end via

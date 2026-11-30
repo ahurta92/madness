@@ -28,7 +28,7 @@ inline nlohmann::json density_history_record(double value, bool available,
 
 // The containing response entry supplies channel/equation/reference identity.
 // The caller must keep comparisons inside that entry's unchanged solve segment;
-// preparation clears histories on restart, reference change and each new rung.
+// preparation clears histories on restart, reference change and each new protocol level.
 inline nlohmann::json kinetic_change_record(const nlohmann::json& current,
                                             const nlohmann::json& previous = nullptr) {
     using json = nlohmann::json;

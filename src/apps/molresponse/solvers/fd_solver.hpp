@@ -78,7 +78,7 @@ public:
 
   struct State {
     std::vector<Storage>                    responses;
-    // Scalars only. History belongs to this solve/rung/reference and is reset
+    // Scalars only. History belongs to this solve/protocol level/reference and is reset
     // on continuation; the function archives remain the source of state.
     std::vector<FunctionKineticSample> kinetic_history;
     std::vector<FunctionResidualSample> bsh_history;
@@ -115,10 +115,10 @@ public:
     /// (ConvergencePolicy::stall_*). converged() returns true on it so the
     /// loop exits; the executor records it and applies best-effort acceptance.
     bool                                    stalled = false;
-    /// How the last solve's rung ended (B5, rung_exit), set by iterate<>.
+    /// How the last solve's protocol level ended (B5, protocol_level_exit), set by iterate<>.
     madness::convergence::StopReason stop
         = madness::convergence::StopReason::in_progress;
-    bool                                    rung_exhausted = false;
+    bool                                    protocol_level_exhausted = false;
     nlohmann::json explicit_accuracy = nlohmann::json::array();
     nlohmann::json saved_explicit_accuracy = nlohmann::json::array();
     nlohmann::json progress_criteria_history = nlohmann::json::array();
@@ -427,7 +427,7 @@ private:
 
 public:
   // D-096: the solve's end is said once, by the executor's identified line
-  // (the state, the rung, the exit, the iterations); this block is detail,
+  // (the state, the protocol level, the exit, the iterations); this block is detail,
   // at Verbose.
   void print_final(const State &s, bool converged) const {
     if (print_level_ < PrintLevel::Verbose || world_.rank() != 0)
@@ -763,7 +763,7 @@ public:
 
   /// The engine check alone (B8): every leg converged by fd_leg_converged.
   /// Divergence and stalls are not verdicts on convergence; they are the
-  /// caller's validity check and rung_exit's stall exit.
+  /// caller's validity check and protocol_level_exit's stall exit.
   [[nodiscard]] bool engine_check_passed(const State& s) const {
     if (s.iter < policy_.min_iters_before_conv) return false;
     if (s.last_bsh_residual.empty()) return false;
@@ -783,13 +783,13 @@ public:
                                            requested_criteria_met(state));
   }
 
-  /// B5: how this solve's rung ends after `iterations` iterations of this
-  /// attempt, by the shared rung_exit; this solver only supplies its
+  /// B5: how this solve's protocol level ends after `iterations` iterations of this
+  /// attempt, by the shared protocol_level_exit; this solver only supplies its
   /// verdicts. iterate<> checks divergence before asking.
   [[nodiscard]] madness::convergence::StopReason
   stop_reason(const State& state, int iterations, int cap,
               int forced_iterations, bool final_protocol = true) const {
-    return madness::convergence::rung_exit(
+    return madness::convergence::protocol_level_exit(
         {policy_.decider, engine_check_passed(state),
          requested_criteria_met(state), state.stalled, iterations, cap,
          forced_iterations, final_protocol});

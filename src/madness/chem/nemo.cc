@@ -245,7 +245,7 @@ double Nemo::value(const Tensor<double> &x) {
   SCFProtocol p(world, get_calc_param());
 
   // One decision, made from the archive's header before anything is read: which
-  // source the orbitals come from and which rung of the ladder to start on.
+  // source the orbitals come from and which protocol level of the ladder to start on.
   // nemo can read neither the AO projections nor NWChem movecs (see
   // RestartCapabilities), so for nemo the fallback from an unusable archive is
   // the atomic guess.
@@ -254,7 +254,7 @@ double Nemo::value(const Tensor<double> &x) {
       calc->molecule, calc->restart_representation,
       RestartCapabilities::restartdata_only(), calc->restart_ncf);
 
-  // Set the basis of the rung we are about to work at BEFORE reading, so
+  // Set the basis of the protocol level we are about to work at BEFORE reading, so
   // load_mos reprojects straight into it.
   p.set_start_index(plan.protocol_start);
   set_protocol(p.thresh);
@@ -279,7 +279,7 @@ double Nemo::value(const Tensor<double> &x) {
   } else {
     // A later geometry along an optimization: the previous geometry's nemos are
     // a much better guess than the atomic one, and set_protocol above has
-    // already brought them to this rung's k with the R metric. Keep them -- but
+    // already brought them to this protocol level's k with the R metric. Keep them -- but
     // note that we still iterate: they solve the previous geometry, not this
     // one. (Reading them back through the AO expansion, which is what moldft
     // does here, needs the representation-neutral restartaodata of phase 4.)
@@ -435,8 +435,8 @@ std::shared_ptr<Fock<double, 3>> Nemo::make_fock_operator() const {
   if (calc->xc.is_dft()) {
     XCOperator<double, 3> xcoperator(world, this, ispin);
     // A meta-gga's xc contribution is not a multiplicative potential, so it
-    // cannot be registered as a LocalPotentialOperator the way the rungs below
-    // it are. The ground-state SCF does not come through here -- it uses
+    // cannot be registered as a LocalPotentialOperator the way the LDA and GGA
+    // terms are. The ground-state SCF does not come through here -- it uses
     // compute_nemo_potentials, which does handle the term -- so refuse rather
     // than hand back a Fock operator that silently drops it.
     MADNESS_CHECK_THROW(not xcoperator.has_tau_term(),
@@ -746,8 +746,8 @@ double Nemo::solve(const SCFProtocol &proto) {
     // save_mos writes current_energy into the archive header, so it has to hold
     // the energy of the orbitals being written. Without this the header carried
     // whatever the PREVIOUS call to Nemo::value had left there -- i.e. the
-    // previous protocol rung's energy -- and a read_only restart handed back an
-    // energy one rung too coarse (1.8e-5 out on He, against a 1e-6 request).
+    // previous protocol level's energy -- and a read_only restart handed back an
+    // energy one protocol level too coarse (1.8e-5 out on He, against a 1e-6 request).
     calc->current_energy = energy;
     if (get_calc_param().save())
       calc->save_mos(world);
@@ -766,9 +766,9 @@ double Nemo::solve(const SCFProtocol &proto) {
     calc->last_calculation_outcome = CalculationOutcome{true, "converged"};
     if (world.rank() == 0)
       print("\nIterations converged\n");
-    // Record the rung actually converged to, not the user's econv/dconv -- the
+    // Record the protocol level actually converged to, not the user's econv/dconv -- the
     // same rule moldft follows in SCF::solve. With econv this claimed a single
-    // precision for every rung of the ladder, which made the restart logic and
+    // precision for every protocol level of the ladder, which made the restart logic and
     // madqc's validity test compare against a number the run never reached.
     calc->converged_for_thresh = proto.thresh;
     calc->converged_for_dconv = proto.dconv;
@@ -1805,7 +1805,7 @@ std::vector<vecfuncT> Nemo::compute_all_cphf() {
   }
 
   SCFProtocol preiterations(world, get_calc_param());
-  preiterations.drop_last_rung();   // stop one rung short: this is only a guess
+  preiterations.drop_last_protocol_level();   // stop one protocol level short: this is only a guess
   preiterations.initialize();
   for (; not preiterations.finished(); ++preiterations) {
     set_protocol(preiterations.current_prec);

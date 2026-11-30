@@ -411,7 +411,7 @@ public:
 
     void validate_progress_controls() const;
 
-    /// The SCF engine check at one protocol rung. The gate in solve() and the
+    /// The SCF engine check at one protocol level. The gate in solve() and the
     /// settings table (DESIGN B9) read these same numbers.
     struct EngineCheckLimits {
         double dconv_effective; ///< max(dconv, thresh)
@@ -447,7 +447,7 @@ public:
         int iteration;
         double threshold, input_energy, density_alpha, density_beta, bsh_residual;
         bool has_previous, final_rotation;
-        // Consecutive evaluation samples within this solve/protocol rung only.
+        // Consecutive evaluation samples within this solve/protocol level only.
         // Diagnostic evidence; these do not add energy or kinetic stopping gates.
         double input_kinetic, energy_change, kinetic_change;
         // The preceding comparable evaluated state, retained through endpoint
@@ -462,8 +462,8 @@ public:
         double density_charge = 0.0, density_spin = 0.0;
         FunctionResidualBlocks input_kinetic_diagonal, comparison_kinetic_diagonal;
         nlohmann::json explicit_accuracy, configured_progress;
-        // How this rung ended, on the final-rotation sample only (B5).
-        scf_continuation::RungStop rung_stop = scf_continuation::RungStop::in_progress;
+        // How this protocol level ended, on the final-rotation sample only (B5).
+        scf_continuation::ProtocolLevelStop protocol_level_stop = scf_continuation::ProtocolLevelStop::in_progress;
         // The engine check's verdict on this sample, applied or not (B8).
         bool engine_check_passed = false;
     };
@@ -659,7 +659,7 @@ public:
 
     /// Runs the schemes of the `population` key (population.h) on the current orbitals:
     /// projects the population basis sets at the current FunctionDefaults, forms the
-    /// overlaps, and prints a table per scheme on rank 0. Call it after the final rung.
+    /// overlaps, and prints a table per scheme on rank 0. Call it after the final protocol level.
     /// The orbitals of each spin are those with a nonzero occupation in aocc/bocc, so
     /// explicit holes count, and the total charge is the nuclear charge minus their sum.
     /// A failing scheme only warns: its entry in the result holds the error.
@@ -780,12 +780,12 @@ public:
     void orthonormalize(World& world, vecfuncT& amo_new, int nocc) const;
 
     // For given protocol, solve the DFT/HF/response equations
-    /// Solve at the current protocol rung. `iteration_cap`, when given, is this
-    /// rung's maxiter from a per-rung list (named stages, DESIGN B5);
+    /// Solve at the current protocol level. `iteration_cap`, when given, is this
+    /// protocol level's maxiter from a per-level list (named stages, DESIGN B5);
     /// otherwise maxiter applies. Either way it counts this run only.
     void solve(World& world, std::optional<int> iteration_cap = std::nullopt);
     /// Additive shared-controller entry point. The caller validates scientific
-    /// context, prepares orbitals/operators and resolves settings for this rung.
+    /// context, prepares orbitals/operators and resolves settings for this protocol level.
     /// No legacy stopping gate or checkpoint observer runs on this path.
     iteration::Decision solve(World& world, const IterationControl& control);
 
@@ -850,17 +850,17 @@ public:
         calc.molecule.set_all_coords(x.reshape(calc.molecule.natom(), 3));
         coords_sum = xsq;
 
-        // Decide once, here, where the orbitals come from and which rung of the
+        // Decide once, here, where the orbitals come from and which protocol level of the
         // ladder to start on. This replaces both the old `no_compute` early
         // return and the "thresh drifted away from protocol[0], reset it" patch:
-        // the protocol is now set explicitly to the rung the plan names, so there
+        // the protocol is now set explicitly to the protocol level the plan names, so there
         // is no drift to detect.
         RestartPlan plan = make_restart_plan(world, restart_mode_from_string(calc.param.restart()),
                 calc.param, calc.molecule, calc.restart_representation,
                 RestartCapabilities::all(), calc.restart_ncf);
 
         // set the target basis BEFORE reading, so load_mos reprojects straight
-        // into the rung we are about to iterate at rather than into whatever k
+        // into the protocol level we are about to iterate at rather than into whatever k
         // FunctionDefaults happened to be left at
         calc.set_protocol<3>(world, calc.param.protocol()[plan.protocol_start]);
 
@@ -887,7 +887,7 @@ public:
         }
 
         calc.get_initial_orbitals(world, plan);
-        // an archive converged at a looser rung is reprojected and accepted
+        // an archive converged at a looser protocol level is reprojected and accepted
         MADNESS_CHECK_THROW(not calc.param.freeze_occupied() or
                             (plan.source == RestartSource::restartdata and plan.archive_converged and
                              plan.archive_same_hamiltonian),
@@ -939,7 +939,7 @@ public:
         // Make the nuclear potential, initial orbitals, etc.
         for (unsigned int proto = plan.protocol_start; proto < calc.param.protocol().size(); proto++) {
 
-            // Drop the extra virtuals stepwise down to nvalpha on the first rung we
+            // Drop the extra virtuals stepwise down to nvalpha on the first protocol level we
             // run. Intermediate stages are capped at nv_its iterations; the last
             // stage runs with the input maxiter.
             const int extra = (proto == plan.protocol_start) ? nv_extra : 0;
@@ -982,7 +982,7 @@ public:
                     }
                 }
 
-                // project orbitals into higher k. Not needed on the first rung we
+                // project orbitals into higher k. Not needed on the first protocol level we
                 // run: the orbitals were either just made at that k, or read at it
                 // because set_protocol ran before load_mos.
                 if (proto > plan.protocol_start) calc.project(world);
@@ -1001,7 +1001,7 @@ public:
                 if (calc.param.freeze_occupied()) {
                     // The frozen solver reports the archive's energy. load_mos clears
                     // current_energy when it reprojects (a plan starting below the
-                    // archive's rung), so take the header value the plan kept.
+                    // archive's protocol level), so take the header value the plan kept.
                     calc.current_energy = plan.stale_energy;
                     // The occupied source stays fixed even when load/project
                     // invalidates the combined occupied+virtual completion.

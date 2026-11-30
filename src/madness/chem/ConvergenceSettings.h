@@ -54,7 +54,7 @@ struct MetricSetting {
   std::optional<double> target; ///< the number the user (or engine) set
   SetBy set_by = SetBy::not_set;
   Relation relation = Relation::less_than_or_equal;
-  /// What is actually compared at the stage's final protocol rung. Absent when
+  /// What is actually compared at the stage's final protocol level. Absent when
   /// the limit is not one number (e.g. a relative response gate) or when
   /// there is no target.
   std::optional<double> effective_limit;
@@ -98,20 +98,20 @@ requested_metric(const RequestedMetric& row, const nlohmann::json& targets) {
           row.engine_instead};
 }
 
-/// The iteration cap per protocol rung (B5): maxiter, one number or one per
-/// rung, per run: a restart starts the count again (D-007).
+/// The iteration cap per protocol level (B5): maxiter, one number or one per
+/// protocol level, per run: a restart starts the count again (D-007).
 struct IterationCaps {
-  std::vector<int> per_rung; ///< one entry: the same cap at every rung
+  std::vector<int> per_protocol_level; ///< one entry: the same cap at every protocol level
   SetBy set_by = SetBy::engine_default;
 };
 
 /// When a stage publishes checkpoints and what it keeps (A3). By default only
-/// at decision points (every rung end and every stop), with every older
+/// at decision points (every protocol level end and every stop), with every older
 /// generation deleted after each publish except those another stage
 /// references (D-070).
 struct CheckpointCadence {
   int every_iterations
-      = 0; ///< K within a rung (opt-in); 0: decision points only
+      = 0; ///< K within a protocol level (opt-in); 0: decision points only
   SetBy every_iterations_set_by = SetBy::engine_default;
   bool keep_all = false; ///< true: retention off (debugging)
   SetBy keep_all_set_by = SetBy::engine_default;
@@ -182,7 +182,7 @@ comparison_limit(const MetricSetting& metric) {
                                           : requested_criteria_met;
 }
 
-/// How a protocol rung ended (B5): one of the three exits, or not yet
+/// How a protocol level ended (B5): one of the three exits, or not yet
 /// (`in_progress`, DESIGN's "none"). The strings are those saved in manifests.
 enum class StopReason : std::uint8_t {
   in_progress,
@@ -218,14 +218,14 @@ stop_reason_from_string(const std::string& text) {
 
 /// One sample at an engine's save boundary, as verdicts and counts (B5:
 /// engines compare live state; everything outside takes verdicts).
-struct RungSample {
+struct ProtocolLevelSample {
   Decider decider = Decider::engine_check;
   bool engine_check_passed = false;
   bool criteria_met = false;
   bool stall_detected = false;
-  int iterations_at_rung = 0; ///< in this run, this sample included
-  int cap = 0;                ///< maxiter at this rung, per run
-  int forced_iterations = 0;  ///< diagnostic.iterations_per_rung; 0: off
+  int iterations_at_protocol_level = 0; ///< in this run, this sample included
+  int cap = 0;                ///< maxiter at this protocol level, per run
+  int forced_iterations = 0;  ///< fixed iteration count; 0: off (no input sets it)
   bool final_protocol = true; ///< false: consume the full intermediate allowance
 };
 
@@ -235,22 +235,22 @@ struct RungSample {
 /// Forced iterations (the trajectory-study control) run exactly that many:
 /// no exit before, and at the last one converged or iteration limit; the
 /// stall is ignored. Divergence is the engine's validity check, made before.
-[[nodiscard]] inline StopReason rung_exit(const RungSample& sample) {
+[[nodiscard]] inline StopReason protocol_level_exit(const ProtocolLevelSample& sample) {
   const bool decided = converged(sample.decider, sample.engine_check_passed,
                                  sample.criteria_met);
   if (sample.forced_iterations > 0) {
-    if (sample.iterations_at_rung < sample.forced_iterations)
+    if (sample.iterations_at_protocol_level < sample.forced_iterations)
       return StopReason::in_progress;
     return decided ? StopReason::converged : StopReason::iteration_limit;
   }
   if (!sample.final_protocol) {
-    if (sample.iterations_at_rung < sample.cap)
+    if (sample.iterations_at_protocol_level < sample.cap)
       return StopReason::in_progress;
     return decided ? StopReason::converged : StopReason::iteration_limit;
   }
   if (decided)
     return StopReason::converged;
-  if (sample.iterations_at_rung >= sample.cap)
+  if (sample.iterations_at_protocol_level >= sample.cap)
     return StopReason::iteration_limit;
   if (sample.stall_detected)
     return StopReason::stalled;
@@ -347,7 +347,7 @@ struct ReuseDecision {
 ///     current request; requested targets it doesn't meet are reported as
 ///     "unmet, not enforceable in engine mode", because resuming would stop on
 ///     the engine check again at once.
-/// Where a resumed run starts (which rung) is the D7 planner's job.
+/// Where a resumed run starts (which protocol level) is the D7 planner's job.
 [[nodiscard]] inline ReuseDecision
 decide_reuse(const ConvergenceSettings& settings,
              bool saved_engine_check_passed,
@@ -416,12 +416,12 @@ inline std::string words(std::string text) {
 }
 inline std::string caps_text(const IterationCaps& caps) {
   std::string text;
-  if (caps.per_rung.size() == 1) {
-    text = std::to_string(caps.per_rung.front()) + " at every protocol level";
+  if (caps.per_protocol_level.size() == 1) {
+    text = std::to_string(caps.per_protocol_level.front()) + " at every protocol level";
   } else {
     text = "[";
-    for (std::size_t i = 0; i < caps.per_rung.size(); ++i)
-      text += (i > 0 ? ", " : "") + std::to_string(caps.per_rung[i]);
+    for (std::size_t i = 0; i < caps.per_protocol_level.size(); ++i)
+      text += (i > 0 ? ", " : "") + std::to_string(caps.per_protocol_level[i]);
     text += "] per protocol level";
   }
   return text;
@@ -515,7 +515,7 @@ to_json(const ConvergenceSettings& settings) {
           settings.decider_set_by_user ? "user" : "engine_default"},
          {"metrics", metrics},
          {"maxiter",
-          {{"per_protocol_level", settings.iteration_caps.per_rung},
+          {{"per_protocol_level", settings.iteration_caps.per_protocol_level},
            {"set_by", to_string(settings.iteration_caps.set_by)},
            {"counts", "iterations at a protocol level in this run"}}},
          {"checkpoints", checkpoints_to_json(settings.checkpoints)},
@@ -585,7 +585,7 @@ render_settings_table(const ConvergenceSettings& settings) {
                + limit_text(settings, metric) + "\n";
     }
   }
-  if (!settings.iteration_caps.per_rung.empty())
+  if (!settings.iteration_caps.per_protocol_level.empty())
     table += "  Iteration cap (maxiter): "
              + detail::caps_text(settings.iteration_caps) + " ("
              + detail::words(to_string(settings.iteration_caps.set_by))

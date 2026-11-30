@@ -594,15 +594,15 @@ void SCF::get_initial_orbitals(World& world, RestartPlan& plan) {
                   " should be readable, that is a bug or a damaged file.");
         }
         // The plan was built on the assumption that those orbitals would load. They
-        // did not, so the rungs it wanted to skip are not covered by anything: an
-        // atomic guess dropped straight onto the finest rung is both wasteful and a
-        // poor starting point. Start over at rung 0.
+        // did not, so the protocol levels it wanted to skip are not covered by anything: an
+        // atomic guess dropped straight onto the finest protocol level is both wasteful and a
+        // poor starting point. Start over at protocol level 0.
         plan.source=RestartSource::initial_guess;
         plan.iterate=true;
         plan.protocol_start=0;
-        // and put FunctionDefaults back on rung 0 before building the guess, so the
-        // orbitals and k agree: the caller set the protocol to the rung the plan
-        // wanted to resume at, and nothing reprojects the first rung it runs.
+        // and put FunctionDefaults back on protocol level 0 before building the guess, so the
+        // orbitals and k agree: the caller set the protocol to the protocol level the plan
+        // wanted to resume at, and nothing reprojects the first protocol level it runs.
         set_protocol<3>(world,param.protocol()[0]);
         from_initial_guess(world);
     }
@@ -3171,8 +3171,8 @@ std::optional<iteration::Decision> SCF::solve_impl(World& world, std::optional<i
     const int progress_window = param.get<int>("progress.window");
     const double progress_improvement = param.get<double>("progress.minimum_relative_improvement");
     const auto supplied_protocol = param.protocol();
-    const auto rung = std::find(supplied_protocol.begin(), supplied_protocol.end(), FunctionDefaults<3>::get_thresh());
-    const bool has_next_supplied_rung = rung != supplied_protocol.end() && std::next(rung) != supplied_protocol.end();
+    const auto protocol_level = std::find(supplied_protocol.begin(), supplied_protocol.end(), FunctionDefaults<3>::get_thresh());
+    const bool has_next_supplied_protocol_level = protocol_level != supplied_protocol.end() && std::next(protocol_level) != supplied_protocol.end();
     json progress_history = json::array();
     MADNESS_CHECK_THROW(!iteration_cap || *iteration_cap >= 0, "SCF iteration allowances must be nonnegative");
     const int iteration_limit = control ? static_cast<int>(control->settings.max_updates)
@@ -3367,13 +3367,13 @@ std::optional<iteration::Decision> SCF::solve_impl(World& world, std::optional<i
             auto history = progress_history;
             history.push_back(accuracy.at("criteria"));
             auto progress = progress_window > 0
-                ? explicit_progress(history, progress_window, progress_improvement, has_next_supplied_rung, false)
+                ? explicit_progress(history, progress_window, progress_improvement, has_next_supplied_protocol_level, false)
                 : json{{"status", "disabled"}, {"action", "continue"}};
             MADNESS_CHECK_THROW(progress.at("action") != "stop_invalid", "invalid configured SCF progress evidence");
             const bool stalled = progress.at("status") == "stalled";
-            progress["has_next_protocol_level"] = has_next_supplied_rung;
+            progress["has_next_protocol_level"] = has_next_supplied_protocol_level;
             progress["action_applied"] = stalled;
-            if (checkpoint_observer && has_next_supplied_rung) {
+            if (checkpoint_observer && has_next_supplied_protocol_level) {
                 progress["fixed_intermediate_work"] = true;
                 progress["action_applied"] = false;
             }
@@ -3382,8 +3382,8 @@ std::optional<iteration::Decision> SCF::solve_impl(World& world, std::optional<i
             const bool engine_passed = comparable && da < limits.density && db < limits.density &&
                                        (!limits.bsh_checked || raw.maximum < limits.bsh);
             const bool criteria_met = !explicit_targets.empty() && accuracy.at("status") == "satisfied";
-            const auto stop = convergence::rung_exit({decider, engine_passed, criteria_met, stalled, iter,
-                iteration_limit, /*forced_iterations=*/0, !checkpoint_observer || !has_next_supplied_rung});
+            const auto stop = convergence::protocol_level_exit({decider, engine_passed, criteria_met, stalled, iter,
+                iteration_limit, /*forced_iterations=*/0, !checkpoint_observer || !has_next_supplied_protocol_level});
             return IterationCheckpoint{iter, FunctionDefaults<3>::get_thresh(), state.energy, da, db,
                 raw.maximum, comparable, false, state.kinetic, de, dt, arho_old, brho_old,
                 previous_energy, previous_kinetic, iter - 1, raw.components, density.charge, density.spin,
@@ -3391,7 +3391,7 @@ std::optional<iteration::Decision> SCF::solve_impl(World& world, std::optional<i
         };
         auto is_endpoint = [&](const IterationCheckpoint& step) {
             return control ? decision->action != iteration::Action::update
-                           : step.rung_stop != convergence::StopReason::in_progress;
+                           : step.protocol_level_stop != convergence::StopReason::in_progress;
         };
         auto step = scf_continuation::assess_prepared_endpoint(
             [&] { return assess(evaluation, residual); }, [&] {
@@ -3428,9 +3428,9 @@ std::optional<iteration::Decision> SCF::solve_impl(World& world, std::optional<i
         }
         if (stopped) {
             const bool converged = control ? decision->action == iteration::Action::complete
-                                          : step.rung_stop == convergence::StopReason::converged;
+                                          : step.protocol_level_stop == convergence::StopReason::converged;
             last_calculation_outcome = CalculationOutcome{converged,
-                control ? decision->reason : convergence::to_string(step.rung_stop)};
+                control ? decision->reason : convergence::to_string(step.protocol_level_stop)};
             if (!control && converged && step.engine_check_passed) {
                 converged_for_thresh = FunctionDefaults<3>::get_thresh();
                 converged_for_dconv = dconv;

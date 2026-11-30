@@ -440,7 +440,7 @@ int main() {
   // ====== audit_dropped_work: planned work the run never delivered ==========
   // The VBC audit moved out of CalcManager::run so it can be tested; it now
   // also reports two-photon legs whose ES bundle never converged at its top
-  // rung (with C12's honest climb such a bundle ends the run unconverged, and
+  // protocol level (with C12's honest climb such a bundle ends the run unconverged, and
   // the "*" legs are then never expanded — previously without any trace).
   std::printf("=== audit_dropped_work ===\n");
   {
@@ -509,7 +509,7 @@ int main() {
   }
 
   // ====== StatePlan (named --continue, D-016): the planner's decision ======
-  // planned_action forces each planned rung once; after that, Skip.
+  // planned_action forces each planned protocol level once; after that, Skip.
   std::printf("=== planned_action / schedule with plans ===\n");
   {
     ResponsePropertyRequest r;
@@ -520,7 +520,7 @@ int main() {
     auto dag = build_dag(plan_one(r), /*n_atoms=*/1);
     const CalcNode *fd = find_id(dag, "fd:dipole_z@f0.10000");
     const std::string k4 = protocol_key_at(1e-4), k6 = protocol_key_at(1e-6);
-    // Both rungs saved: rung 1 converged, rung 2 at its iteration limit.
+    // Both protocol levels saved: protocol level 1 converged, protocol level 2 at its iteration limit.
     json m = empty_meta();
     put_fd(m, "dipole_z", 1e-4, 0.1, /*converged=*/true, false, 5);
     put_fd(m, "dipole_z", 1e-6, 0.1, /*converged=*/false, false, 8);
@@ -528,27 +528,27 @@ int main() {
     StatePlan load{StatePlan::Kind::load, 1e-6, k6, /*met=*/true};
     EXPECT(fd && planned_action(*fd, m, 1e-4, load, {}) == NodeAction::Skip &&
                planned_action(*fd, m, 1e-6, load, {}) == NodeAction::Skip,
-           "load: Skip at every rung");
+           "load: Skip at every protocol level");
 
     StatePlan resume{StatePlan::Kind::resume, 1e-6, ""};
     EXPECT(fd && planned_action(*fd, m, 1e-4, resume, {}) == NodeAction::Skip,
-           "resume: a rung looser than the start is never redone");
+           "resume: a protocol level looser than the start is never redone");
     EXPECT(fd && planned_action(*fd, m, 1e-6, resume, {}) == NodeAction::Resume,
-           "resume: the start rung's own entry resumes");
+           "resume: the start protocol level's own entry resumes");
     EXPECT(fd && planned_action(*fd, m, 1e-6, resume, {fd->id + "|" + k6}) == NodeAction::Skip,
-           "resume: once this run scheduled the rung, Skip");
+           "resume: once this run scheduled the protocol level, Skip");
 
     json coarse = empty_meta();
     put_fd(coarse, "dipole_z", 1e-4, 0.1, /*converged=*/true, false, 5);
     EXPECT(fd && planned_action(*fd, coarse, 1e-6, resume, {}) == NodeAction::Restart,
-           "resume with no entry at the start rung: Restart from the coarser one");
+           "resume with no entry at the start protocol level: Restart from the coarser one");
 
     StatePlan fresh{StatePlan::Kind::fresh, 1e-4, ""};
     EXPECT(fd && planned_action(*fd, m, 1e-4, fresh, {}) == NodeAction::Fresh,
-           "fresh: the start rung ignores its saved entry");
+           "fresh: the start protocol level ignores its saved entry");
     EXPECT(fd && planned_action(*fd, m, 1e-6, fresh, {fd->id + "|" + k4}) ==
                      NodeAction::Resume,
-           "fresh: a finer rung is solved once in this run even if an entry exists");
+           "fresh: a finer protocol level is solved once in this run even if an entry exists");
 
     // An excited-state bundle (D-025): the source the bundle loader picks,
     // the same type and root count only.
@@ -560,12 +560,12 @@ int main() {
     bundles["excited_states"][k4]["shell"] = "closed_shell";
     EXPECT(planned_action(es, bundles, 1e-4, resume, {}) == NodeAction::Skip &&
                planned_action(es, bundles, 1e-6, resume, {}) == NodeAction::Restart,
-           "ES resume: the finer rung restarts from the bundle's coarser rung");
+           "ES resume: the finer protocol level restarts from the bundle's coarser protocol level");
     StatePlan es_resume{StatePlan::Kind::resume, 1e-4, ""};
     EXPECT(planned_action(es, bundles, 1e-4, es_resume, {}) == NodeAction::Resume,
-           "ES resume: the bundle at the start rung resumes");
+           "ES resume: the bundle at the start protocol level resumes");
     EXPECT(planned_action(es, bundles, 1e-4, fresh, {}) == NodeAction::Fresh,
-           "ES fresh: the start rung ignores the saved bundle");
+           "ES fresh: the start protocol level ignores the saved bundle");
     bundles["excited_states"][k4]["n_roots"] = 3;
     EXPECT(planned_action(es, bundles, 1e-6, resume, {}) == NodeAction::Fresh,
            "ES: a bundle with another root count is not a source");
@@ -575,9 +575,9 @@ int main() {
     auto waves = schedule(dag, P, m, plans);
     EXPECT(waves.size() == 1 && waves[0].size() == 1 &&
                waves[0][0].thresh == 1e-6 && waves[0][0].action == NodeAction::Resume,
-           "schedule: one wave, the planned Resume at rung 2");
+           "schedule: one wave, the planned Resume at protocol level 2");
     EXPECT(schedule(dag, P, m, plans, {fd ? fd->id + "|" + k6 : ""}).empty(),
-           "schedule: after the planned rung ran, it is Skipped");
+           "schedule: after the planned protocol level ran, it is Skipped");
     EXPECT(schedule(dag, P, m, {{fd ? fd->id : "", load}}).empty(),
            "schedule: a loaded state schedules nothing");
   }
@@ -614,7 +614,7 @@ int main() {
     auto c = fd_leg_accuracy(m, Perturbation::dipole(0), 0.1, 1e-4, 6, k4, tighter);
     EXPECT(!c.contains("met"),
            "a loaded state read through another source key is not marked met");
-    // R2: a stalled final rung loaded with the request unmet.
+    // R2: a stalled final protocol level loaded with the request unmet.
     const StatePlans unmet{{dag[0].id, {StatePlan::Kind::load, 1e-4, k4, false}}};
     EXPECT(!fd_leg_accuracy(m, Perturbation::dipole(0), 0.1, 1e-4, 6, k4, unmet)
                 .contains("met") &&

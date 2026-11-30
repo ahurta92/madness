@@ -48,7 +48,7 @@ namespace madness {
 /// The ladder is `CalculationParameters::protocol()` and nothing else -- the
 /// same list moldft walks, so both engines refine through identical steps and
 /// `k` follows from `SCF::set_protocol`'s thresh->k table. `econv` and `dconv`
-/// are convergence criteria applied at each rung, relaxed to the rung's own
+/// are convergence criteria applied at each protocol level, relaxed to the protocol level's own
 /// threshold the way `SCF::solve` already relaxes dconv: you cannot converge a
 /// quantity tighter than the basis represents it.
 class SCFProtocol {
@@ -75,15 +75,15 @@ public:
     double econv;           ///< energy convergence of SCF calculations
     double dconv;           ///< density convergence of SCF calculations
 
-    /// number of rungs in the ladder
+    /// number of protocol levels in the ladder
     std::size_t size() const {return protocol.size();}
 
-    /// index of the rung this protocol will start at
+    /// index of the protocol level this protocol will start at
     std::size_t start_index() const {return index;}
 
-    /// start at a given rung rather than at the first
+    /// start at a given protocol level rather than at the first
 
-    /// used to skip rungs a restart has already converged through
+    /// used to skip protocol levels a restart has already converged through
     void set_start_index(const std::size_t i) {
         MADNESS_CHECK_THROW(i<protocol.size(), "start index beyond the protocol");
         index=i;
@@ -92,10 +92,10 @@ public:
         infer_thresholds(current_prec);
     }
 
-    /// drop the last rung, i.e. stop one step short of the full precision
+    /// drop the last protocol level, i.e. stop one step short of the full precision
 
     /// used for cheap pre-iterations; never empties the ladder
-    void drop_last_rung() {
+    void drop_last_protocol_level() {
         if (protocol.size()<2) return;
         protocol.pop_back();
         end_prec=protocol.back();
@@ -123,7 +123,7 @@ public:
 
     bool finished() const {return converged;}
 
-    /// go to the next rung of the ladder
+    /// go to the next protocol level of the ladder
     SCFProtocol& operator++() {
         if (index+1<protocol.size()) {
             ++index;
@@ -136,27 +136,27 @@ public:
         return *this;
     }
 
-    /// true if the current rung is the last one
-    bool on_last_rung() const {return index+1==protocol.size();}
+    /// true if the current protocol level is the last one
+    bool on_last_protocol_level() const {return index+1==protocol.size();}
 
-    /// infer thresholds for a given rung of the ladder
+    /// infer thresholds for a given protocol level of the ladder
 
-    /// The rung sets the representation threshold. econv and dconv are the
-    /// user's, but never tighter than the rung can support.
+    /// The protocol level sets the representation threshold. econv and dconv are the
+    /// user's, but never tighter than the protocol level can support.
     ///
     /// dconv needs care. The BSH residual cannot fall much below the threshold
     /// the orbitals are represented at, and nemo tests `bsh_norm < dconv`
-    /// strictly, so a dconv equal to the rung's threshold is unreachable and the
-    /// rung burns maxiter without converging. Intermediate rungs therefore use
+    /// strictly, so a dconv equal to the protocol level's threshold is unreachable and the
+    /// protocol level burns maxiter without converging. Intermediate protocol levels therefore use
     /// the long-standing 0.1*sqrt(thresh) relaxation -- 1e-3 at thresh 1e-4,
-    /// 1e-4 at thresh 1e-6 -- which is comfortably looser than the rung; they
+    /// 1e-4 at thresh 1e-6 -- which is comfortably looser than the protocol level; they
     /// are only a stepping stone, so there is nothing to gain from converging
-    /// them tightly. The last rung is the answer, so it honours the user's dconv
+    /// them tightly. The last protocol level is the answer, so it honours the user's dconv
     /// (never demanding tighter than the representation supports).
     void infer_thresholds(const double prec) {
         thresh=prec;
         econv=std::max(prec,user_econv);
-        if (on_last_rung()) dconv=std::max(prec,user_dconv);
+        if (on_last_protocol_level()) dconv=std::max(prec,user_dconv);
         else dconv=std::max(user_dconv,std::min(1.e-3,sqrt(prec)*0.1));
     }
 
@@ -167,7 +167,7 @@ public:
 
 private:
     std::vector<double> protocol;   ///< the ladder, from CalculationParameters
-    std::size_t index;              ///< current rung
+    std::size_t index;              ///< current protocol level
     double user_econv;              ///< energy convergence provided by user
     double user_dconv;              ///< density convergence provided by user
 };

@@ -21,7 +21,7 @@ void check(bool ok, const char* message) {
 struct Solver {
   struct State {
     int iter = 0; // historical count, never the fresh allowance
-    int rung_iter = 0;
+    int protocol_level_iter = 0;
     bool diverged = false;
     bool stalled = false;
     cv::StopReason stop = cv::StopReason::in_progress;
@@ -34,19 +34,19 @@ struct Solver {
 
   [[nodiscard]] State step(State state) const {
     ++state.iter;
-    ++state.rung_iter;
-    state.diverged = state.rung_iter == diverge_at;
+    ++state.protocol_level_iter;
+    state.diverged = state.protocol_level_iter == diverge_at;
     state.stalled = plateau;
     return state;
   }
   [[nodiscard]] cv::StopReason stop_reason(const State& state, int iterations, int cap,
                             int forced, bool final_protocol = true) const {
-    const bool met = checks_pass && state.rung_iter >= 2
-                     && (!transient_convergence || state.rung_iter == 2);
-    cv::RungSample sample{cv::Decider::engine_check, met, met, state.stalled,
+    const bool met = checks_pass && state.protocol_level_iter >= 2
+                     && (!transient_convergence || state.protocol_level_iter == 2);
+    cv::ProtocolLevelSample sample{cv::Decider::engine_check, met, met, state.stalled,
                           iterations, cap, forced};
     sample.final_protocol = final_protocol;
-    return cv::rung_exit(sample);
+    return cv::protocol_level_exit(sample);
   }
   void refresh_convergence_targets() const {}
   void print_final(const State&, bool converged) { reported_converged = converged; }
@@ -56,13 +56,13 @@ struct Trace {
   std::vector<std::pair<double, int>> completed;
   [[nodiscard]] static auto prepare() {
     return [](double, Solver&, Solver::State& state) {
-      state.rung_iter = 0;
+      state.protocol_level_iter = 0;
       state.stop = cv::StopReason::in_progress;
     };
   }
   auto save() {
     return [this](double threshold, Solver&, const Solver::State& state) {
-      completed.emplace_back(threshold, state.rung_iter);
+      completed.emplace_back(threshold, state.protocol_level_iter);
     };
   }
 };
@@ -105,7 +105,7 @@ int main() {
     solvers::IteratePolicy policy{5, 0};
     policy.final_protocol = false;
     Solver::State saved;
-    saved.iter = saved.rung_iter = 37;
+    saved.iter = saved.protocol_level_iter = 37;
     const auto state = solvers::iterate(solver, saved, policy);
     check(state.iter == 42, "restart gets five new iterations despite historical work");
   }

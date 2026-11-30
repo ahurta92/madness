@@ -81,7 +81,7 @@ add_mad_executable(test_step_restriction
                    "MADchem")
 # Slot-identity contract of rs::diagonalize (dominance order, phase fix,
 # rank-deficient dim padding) — guards against re-introducing the
-# ascending-omega re-sort that caused the coarse-rung slot churn.
+# ascending-omega re-sort that caused the coarse-level slot churn.
 add_mad_executable(test_diagonalize_slots
                    "tests/test_diagonalize_slots.cpp"
                    "MADchem")

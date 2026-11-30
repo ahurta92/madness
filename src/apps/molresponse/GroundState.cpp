@@ -310,7 +310,7 @@ void GroundState::prepare(World& world, double vtol,
     // OR a TIGHTER thresh than the orbitals currently carry — re-truncating
     // an already-truncated function cannot restore the discarded precision,
     // so a thresh-only climb without the reload silently drags the coarse
-    // rung's error into the fine rung (review io finding, verified).
+    // protocol level's error into the fine protocol level (review io finding, verified).
     const bool need_pristine =
         (current_k_ != target_k) ||
         (current_thresh_ >= 0.0 && thresh < current_thresh_);

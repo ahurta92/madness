@@ -77,7 +77,7 @@ inline bool effective_hdf5(const Params &params) {
 //     import) and fingerprints its geometry against the deck's Molecule (a
 //     hard error);
 //   * n_occ = (sum Z - charge)/2 (closed shell), L = deck `l`, thresh = first
-//     protocol rung; writes the node seeds/ground_state/ (kind "seed", archive
+//     protocol level; writes the node seeds/ground_state/ (kind "seed", archive
 //     scf.restartdata) through write_gs_seed_from_molden. Nothing is written
 //     beside the deck or in the work directory.
 // The projection happens at the deck's box; SCF re-sets its own
@@ -739,7 +739,7 @@ struct molresponse_v3_lib {
     }
 
     // Pass the RESOLVED fock path through (the ground-state node's
-    // scf.fock.json): every per-rung re-prepare and subworld GS reload reads
+    // scf.fock.json): every per-level re-prepare and subworld GS reload reads
     // it at the node's level and rebuilds the matrix at any other.
     ResponseWorkflowOutput out =
         run_response_with_ground(world, gs, L, fock_json, in);

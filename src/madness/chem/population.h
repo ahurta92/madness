@@ -144,7 +144,7 @@ AtomicPopulations atomic_populations(const std::string& scheme, const std::strin
 /// orbitals; after an SCF they are so only to its screening and truncation, so they are
 /// orthonormalized first (Loewdin, orthonormalize_symmetric). A failing scheme only warns:
 /// its entry in the result holds the error. moldft (SCF::population_analysis) and nemo
-/// (Nemo::population_analysis) call it after the final rung.
+/// (Nemo::population_analysis) call it after the final protocol level.
 class PopulationAnalysis {
 public:
     /// the schemes and basis sets of the population keys; nothing is projected yet

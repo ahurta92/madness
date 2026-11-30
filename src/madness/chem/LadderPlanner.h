@@ -12,13 +12,13 @@
 // takes verdicts or judges saved records).
 //
 // Rules (B6, with the simplified-policy final-resume amendment): a finished
-// rung is never redone; rungs are matched
+// protocol level is never redone; protocol levels are matched
 // by value; R1 a changed reference or problem starts fresh (or seeded when the
-// deck says seed); R2 an unmet final rung resumes with a fresh allowance;
-// R3 a saved rung tighter than every requested rung is judged
+// deck says seed); R2 an unmet final protocol level resumes with a fresh allowance;
+// R3 a saved protocol level tighter than every requested protocol level is judged
 // at the final one; R4 a new response state is seeded from the nearest saved
 // frequency, R7 the lower on a tie; R5 removed states are not planned; R6 a
-// diverged state is never resumed (seeded from its converged coarser rung,
+// diverged state is never resumed (seeded from its converged coarser protocol level,
 // else fresh). maxiter is per run (B5, D-007): iterations already spent are
 // recorded, never compared.
 //
@@ -41,7 +41,7 @@
 
 namespace madness::planning {
 
-using Rung = scf_continuation::Rung;
+using ProtocolLevel = scf_continuation::ProtocolLevel;
 using StopReason = convergence::StopReason;
 
 /// One row of the engine check, judged today on a saved value (B6). The limit
@@ -61,8 +61,8 @@ struct SavedState {
   std::string reference_generation; ///< empty for moldft
   std::string perturbation;         ///< response only (R4)
   double frequency = 0.0;           ///< response only (R4, R7)
-  Rung rung;                        ///< the rung it was produced at
-  int iterations_at_rung = 0; ///< all runs; recorded, never compared (D-007)
+  ProtocolLevel protocol_level;                        ///< the protocol level it was produced at
+  int iterations_at_protocol_level = 0; ///< all runs; recorded, never compared (D-007)
   StopReason stop = StopReason::in_progress;
   bool diverged = false; ///< an invalid state (B5); R6
   /// The measurements of the sample the engine check decided on, raw.
@@ -76,24 +76,24 @@ struct SavedState {
 struct LadderRequest {
   std::string identity;
   std::string reference_generation;
-  std::vector<Rung> ladder;
+  std::vector<ProtocolLevel> ladder;
   convergence::ConvergenceSettings
       settings; ///< mode and written targets (B8, B9)
   std::vector<EngineLimit>
-      engine_limits;              ///< today's engine check at the final rung
-  bool forced_iterations = false; ///< diagnostic.iterations_per_rung > 0
+      engine_limits;              ///< today's engine check at the final protocol level
+  bool forced_iterations = false; ///< a fixed iteration count was set (no input sets it)
 };
 
 enum class Action : std::uint8_t { fresh, seed, load, resume };
 
 struct LadderPlan {
   Action action = Action::fresh;
-  std::size_t start_rung = 0; ///< index into the requested ladder
-  /// Spent at start_rung in earlier runs: recorded only (D-007).
+  std::size_t start_protocol_level = 0; ///< index into the requested ladder
+  /// Spent at start_protocol_level in earlier runs: recorded only (D-007).
   int iterations_done = 0;
   std::string seed_from;          ///< the seed, for Action::seed
   std::string why;                ///< one line, recorded (B6)
-  std::vector<std::string> unmet; ///< e.g. a stalled final rung (R2)
+  std::vector<std::string> unmet; ///< e.g. a stalled final protocol level (R2)
   std::vector<std::string> unmet_not_enforceable; ///< engine mode (B8)
 };
 
@@ -111,17 +111,17 @@ struct LadderPlan {
   return "fresh";
 }
 
-/// B5: a rung's maxiter in this run, in one place: the forced count when
-/// diagnostic.iterations_per_rung is set, else one entry of a per-rung list
-/// (one entry: every rung), else maxiter.
-[[nodiscard]] inline int maxiter_at_rung(const std::vector<int>& per_rung,
+/// B5: a protocol level's maxiter in this run, in one place: the forced count when
+/// a fixed count is set, else one entry of a per-level list
+/// (one entry: every protocol level), else maxiter.
+[[nodiscard]] inline int maxiter_at_protocol_level(const std::vector<int>& per_protocol_level,
                                          int maxiter, int forced_iterations,
                                          std::size_t index) {
   if (forced_iterations > 0)
     return forced_iterations;
-  if (per_rung.empty())
+  if (per_protocol_level.empty())
     return maxiter;
-  return per_rung.size() == 1 ? per_rung.front() : per_rung.at(index);
+  return per_protocol_level.size() == 1 ? per_protocol_level.front() : per_protocol_level.at(index);
 }
 
 /// The engine check, judged today on the saved deciding sample (B6). None
@@ -153,25 +153,25 @@ engine_check_today(const SavedState& saved,
 }
 
 namespace detail {
-inline std::string rung_text(std::size_t index, const Rung& rung) {
-  return scf_continuation::detail::describe(index, rung);
+inline std::string protocol_level_text(std::size_t index, const ProtocolLevel& protocol_level) {
+  return scf_continuation::detail::describe(index, protocol_level);
 }
-// "thresh 1e-04, k 6": a rung by value, without a position.
-inline std::string rung_values(const Rung& rung) {
+// "thresh 1e-04, k 6": a protocol level by value, without a position.
+inline std::string protocol_level_values(const ProtocolLevel& protocol_level) {
   std::ostringstream text;
-  text << "thresh " << std::setprecision(0) << std::scientific << rung.thresh
-       << ", k " << rung.k;
+  text << "thresh " << std::setprecision(0) << std::scientific << protocol_level.thresh
+       << ", k " << protocol_level.k;
   return text.str();
 }
-// The first requested rung at least as tight as `rung` (a finished rung: the
-// first strictly tighter); the last rung when there is none.
-inline std::size_t start_on_ladder(const std::vector<Rung>& ladder,
-                                   const Rung& rung, bool finished) {
+// The first requested protocol level at least as tight as `protocol level` (a finished protocol level: the
+// first strictly tighter); the last protocol level when there is none.
+inline std::size_t start_on_ladder(const std::vector<ProtocolLevel>& ladder,
+                                   const ProtocolLevel& protocol_level, bool finished) {
   for (std::size_t i = 0; i < ladder.size(); ++i) {
     const bool usable = finished
-                            ? scf_continuation::tighter(ladder[i], rung)
-                            : (scf_continuation::same_rung(ladder[i], rung)
-                               || scf_continuation::tighter(ladder[i], rung));
+                            ? scf_continuation::tighter(ladder[i], protocol_level)
+                            : (scf_continuation::same_protocol_level(ladder[i], protocol_level)
+                               || scf_continuation::tighter(ladder[i], protocol_level));
     if (usable)
       return i;
   }
@@ -181,7 +181,7 @@ inline std::size_t start_on_ladder(const std::vector<Rung>& ladder,
 
 /// Plan one state. `own`: its saved record, if any. `seed`: a saved state
 /// allowed as a starting guess (the deck's seed for R1, the nearest frequency
-/// for R4/R7, the converged coarser rung for R6), if any.
+/// for R4/R7, the converged coarser protocol level for R6), if any.
 [[nodiscard]] inline LadderPlan
 plan_ladder(const std::optional<SavedState>& own,
             const std::optional<SavedState>& seed,
@@ -192,11 +192,11 @@ plan_ladder(const std::optional<SavedState>& own,
     return plan;
   }
   const auto seeded = [&](std::size_t start, std::string why) {
-    plan.start_rung = start;
+    plan.start_protocol_level = start;
     if (seed) {
       plan.action = Action::seed;
       plan.seed_from
-          = seed->identity + " at " + detail::rung_values(seed->rung);
+          = seed->identity + " at " + detail::protocol_level_values(seed->protocol_level);
       plan.why = std::move(why) + "; seeded from " + plan.seed_from;
     } else {
       plan.action = Action::fresh;
@@ -214,13 +214,13 @@ plan_ladder(const std::optional<SavedState>& own,
     return seeded(0, "the reference changed, so the state starts fresh");
 
   const std::size_t last = request.ladder.size() - 1;
-  const auto& final_rung = request.ladder[last];
+  const auto& final_protocol_level = request.ladder[last];
 
-  // R6: a diverged state is never resumed; its rung restarts from the seed.
+  // R6: a diverged state is never resumed; its protocol level restarts from the seed.
   if (own->diverged)
-    return seeded(detail::start_on_ladder(request.ladder, own->rung, false),
+    return seeded(detail::start_on_ladder(request.ladder, own->protocol_level, false),
                   "the saved state diverged at "
-                      + detail::rung_values(own->rung)
+                      + detail::protocol_level_values(own->protocol_level)
                       + "; that protocol level starts again from its seed");
 
   // B6, B8: the deciding check, judged today on the saved values.
@@ -237,15 +237,15 @@ plan_ladder(const std::optional<SavedState>& own,
                      && !request.forced_iterations;
 
   const bool finished = own->stop != StopReason::in_progress;
-  const bool same_final = scf_continuation::same_rung(own->rung, final_rung);
+  const bool same_final = scf_continuation::same_protocol_level(own->protocol_level, final_protocol_level);
   const bool at_or_beyond_final
-      = same_final || own->rung.thresh < final_rung.thresh;
+      = same_final || own->protocol_level.thresh < final_protocol_level.thresh;
 
   if (finished && at_or_beyond_final) {
-    plan.start_rung = last;
+    plan.start_protocol_level = last;
     if (meets) {
       plan.action = Action::load;
-      plan.why = "saved state finished " + detail::rung_text(last, final_rung)
+      plan.why = "saved state finished " + detail::protocol_level_text(last, final_protocol_level)
                  + " and meets the request (" + reuse.why + ")";
       plan.unmet_not_enforceable = reuse.unmet_not_enforceable;
       return plan;
@@ -253,7 +253,7 @@ plan_ladder(const std::optional<SavedState>& own,
     // An earlier stall is evidence about that attempt, not a prohibition
     // on a fresh allowance in this run.
     plan.action = Action::resume;
-    plan.iterations_done = same_final ? own->iterations_at_rung : 0;
+    plan.iterations_done = same_final ? own->iterations_at_protocol_level : 0;
     plan.why = engine_unjudgeable
                    ? "the saved values cannot be re-judged (a value or a "
                      "norm is missing); resuming the final protocol level"
@@ -261,14 +261,14 @@ plan_ladder(const std::optional<SavedState>& own,
     return plan;
   }
 
-  // Otherwise continue on the ladder, matched by value; a finished rung is
+  // Otherwise continue on the ladder, matched by value; a finished protocol level is
   // never redone.
   plan.action = Action::resume;
-  plan.start_rung
-      = detail::start_on_ladder(request.ladder, own->rung, finished);
+  plan.start_protocol_level
+      = detail::start_on_ladder(request.ladder, own->protocol_level, finished);
   plan.iterations_done
-      = scf_continuation::same_rung(request.ladder[plan.start_rung], own->rung)
-            ? own->iterations_at_rung
+      = scf_continuation::same_protocol_level(request.ladder[plan.start_protocol_level], own->protocol_level)
+            ? own->iterations_at_protocol_level
             : 0;
   plan.why = finished ? std::string("saved state finished its protocol level (")
                             + convergence::to_string(own->stop)
@@ -298,38 +298,38 @@ nearest_seed(const std::vector<SavedState>& saved,
   return best;
 }
 
-/// R6: the finest converged rung of the same state coarser than `rung`.
+/// R6: the finest converged protocol level of the same state coarser than `protocol level`.
 [[nodiscard]] inline std::optional<SavedState>
-coarser_seed(const std::vector<SavedState>& same_state, const Rung& rung) {
+coarser_seed(const std::vector<SavedState>& same_state, const ProtocolLevel& protocol_level) {
   std::optional<SavedState> best;
   for (const auto& state : same_state)
     if (state.stop == StopReason::converged && !state.diverged
-        && scf_continuation::tighter(rung, state.rung)
-        && (!best || state.rung.thresh < best->rung.thresh))
+        && scf_continuation::tighter(protocol_level, state.protocol_level)
+        && (!best || state.protocol_level.thresh < best->protocol_level.thresh))
       best = state;
   return best;
 }
 
-/// One-line record of what happened, e.g. "resumed at rung 2 (thresh 1e-06,
-/// k 8), iteration 3 of that rung".
+/// One-line record of what happened, e.g. "resumed at protocol level 2 (thresh 1e-06,
+/// k 8), iteration 3 of that protocol level".
 [[nodiscard]] inline std::string describe(const LadderPlan& plan,
-                                          const std::vector<Rung>& ladder) {
+                                          const std::vector<ProtocolLevel>& ladder) {
   if (ladder.empty())
     return plan.why;
-  const auto rung = detail::rung_text(plan.start_rung, ladder[plan.start_rung]);
+  const auto protocol_level = detail::protocol_level_text(plan.start_protocol_level, ladder[plan.start_protocol_level]);
   switch (plan.action) {
   case Action::load:
-    return "loaded at " + rung
+    return "loaded at " + protocol_level
            + (plan.unmet.empty() ? "" : "; unmet: " + plan.unmet.front());
   case Action::resume:
-    return "resumed at " + rung + ", iteration "
+    return "resumed at " + protocol_level + ", iteration "
            + std::to_string(plan.iterations_done + 1) + " of that protocol level";
   case Action::seed:
-    return "seeded from " + plan.seed_from + ", starting at " + rung;
+    return "seeded from " + plan.seed_from + ", starting at " + protocol_level;
   case Action::fresh:
     break;
   }
-  return "started fresh at " + rung;
+  return "started fresh at " + protocol_level;
 }
 
 } // namespace madness::planning

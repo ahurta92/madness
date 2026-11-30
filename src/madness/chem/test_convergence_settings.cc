@@ -227,7 +227,7 @@ int main() {
           "outcome table (D-095): groups, phase, legs, scope, limiting leg");
   }
 
-  // B5: rung_exit orders the exits once. Each row: decider, engine check,
+  // B5: protocol_level_exit orders the exits once. Each row: decider, engine check,
   // criteria met, stall, iterations this run, cap, forced, expected exit.
   constexpr auto E = Decider::engine_check;
   constexpr auto C = Decider::requested_criteria;
@@ -237,7 +237,7 @@ int main() {
   constexpr auto cap = StopReason::iteration_limit;
   struct ExitCase {
     const char* name;
-    RungSample sample;
+    ProtocolLevelSample sample;
     StopReason expected;
   };
   const std::vector<ExitCase> exits = {
@@ -288,25 +288,25 @@ int main() {
     for (const bool met : {false, true}) {
       for (const bool stalled : {false, true}) {
         for (int iteration = 1; iteration <= 5; ++iteration) {
-          RungSample sample{decider, met, met, stalled, iteration, 5, 0};
+          ProtocolLevelSample sample{decider, met, met, stalled, iteration, 5, 0};
           sample.final_protocol = false;
-          check(rung_exit(sample) == (iteration < 5 ? none : met ? conv : cap),
+          check(protocol_level_exit(sample) == (iteration < 5 ? none : met ? conv : cap),
                 "intermediate protocol consumes exactly its allowance");
         }
       }
     }
   }
-  RungSample single{E, false, false, true, 1, 1, 0};
+  ProtocolLevelSample single{E, false, false, true, 1, 1, 0};
   single.final_protocol = false;
-  check(rung_exit(single) == cap,
+  check(protocol_level_exit(single) == cap,
         "one-iteration intermediate allowance ends without false convergence");
-  RungSample diagnostic{E, true, true, true, 3, 5, 3};
+  ProtocolLevelSample diagnostic{E, true, true, true, 3, 5, 3};
   diagnostic.final_protocol = false;
-  check(rung_exit(diagnostic) == conv,
+  check(protocol_level_exit(diagnostic) == conv,
         "explicit diagnostic count overrides intermediate allowance");
   for (const auto& row : exits)
-    check(rung_exit(row.sample) == row.expected,
-          std::string("rung_exit: ") + row.name);
+    check(protocol_level_exit(row.sample) == row.expected,
+          std::string("protocol_level_exit: ") + row.name);
   // Over every verdict combination: never converged unless the decider's
   // verdict holds, and a stall never wins over the cap or convergence.
   for (const auto decider : {E, C})
@@ -315,14 +315,14 @@ int main() {
       const bool criteria = (bits & 2) != 0;
       const bool stalled = (bits & 4) != 0;
       const bool at_cap = (bits & 8) != 0;
-      const RungSample sample{decider,         engine, criteria, stalled,
+      const ProtocolLevelSample sample{decider,         engine, criteria, stalled,
                               at_cap ? 30 : 3, 30,     0};
-      const auto exit = rung_exit(sample);
+      const auto exit = protocol_level_exit(sample);
       const bool decided = converged(decider, engine, criteria);
       check((exit == conv) == decided,
-            "rung_exit: converged exactly when the decider's verdict holds");
+            "protocol_level_exit: converged exactly when the decider's verdict holds");
       check(exit != stall || (!decided && !at_cap && stalled),
-            "rung_exit: stalled only below the cap and unconverged");
+            "protocol_level_exit: stalled only below the cap and unconverged");
     }
   check(std::string(to_string(stall)) == "stalled"
             && stop_reason_from_string("iteration_limit") == cap

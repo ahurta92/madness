@@ -89,9 +89,9 @@ struct ConvergencePolicy {
   // settled, so ES convergence is gated on density + |Δω| (NOT ||Δx||; see
   // ESSolver::es_root_converged). omega target = omega_residual_factor * dconv.
   // Rides at the same ~5× headroom as bsh/density (see the note above): at a
-  // rung where thresh == dconv the |Δω| floor is the truncation noise ~thresh,
+  // protocol level where thresh == dconv the |Δω| floor is the truncation noise ~thresh,
   // so a factor of 1.0 makes the gate EQUAL the noise floor — it can never
-  // pass at the coarse rung (the 1e-4/k6 0-of-4 stall).
+  // pass at the coarse protocol level (the 1e-4/k6 0-of-4 stall).
   double omega_residual_factor   = 5.0;
 
   // Relative part of the FD gate (review C1): rtol = relative_residual_factor
@@ -373,14 +373,14 @@ inline bool es_root_within(double density_residual, double omega_residual,
          && omega_residual < t.omega_residual;
 }
 
-/// D-092: the sample rung_exit judges an excited-state bundle on. The
+/// D-092: the sample protocol_level_exit judges an excited-state bundle on. The
 /// bundle's solve stops on the engine check in both modes (the decider is
 /// engine_check whatever the stage wrote, criteria_met false): a written
 /// econv is the stage verdict's target, judged outside the loop, never the
-/// loop's, so no bundle rung runs to its cap for a target the loop does not
+/// loop's, so no bundle protocol level runs to its cap for a target the loop does not
 /// watch. The sample says what decided.
-[[nodiscard]] inline madness::convergence::RungSample
-bundle_rung_sample(bool engine_check_passed, bool stalled, int iterations,
+[[nodiscard]] inline madness::convergence::ProtocolLevelSample
+bundle_protocol_level_sample(bool engine_check_passed, bool stalled, int iterations,
                    int cap, int forced_iterations) {
   return {madness::convergence::Decider::engine_check,
           engine_check_passed,

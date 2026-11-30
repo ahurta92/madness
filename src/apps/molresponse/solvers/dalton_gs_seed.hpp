@@ -20,7 +20,7 @@
 //   * spin_restricted, alpha block only (closed-shell).
 //   * L MUST equal the deck's box (load_mos throws otherwise); k/thresh
 //     mismatches are re-projected by load_mos, so seeding at the first
-//     protocol rung is fine.
+//     protocol level is fine.
 // ===========================================================================
 
 #include "../tools/dalton_gto.hpp"

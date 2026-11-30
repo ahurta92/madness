@@ -117,11 +117,11 @@ inline void validate_progress_configuration(int window, double improvement,
 
 // History contains evaluate_explicit_criteria(...)["criteria"] snapshots
 // from one comparable solve segment. The caller resets it at every change of
-// representation/reference and supplies whether an immediate next rung exists.
-// This helper never declares engine convergence or creates a protocol rung.
+// representation/reference and supplies whether an immediate next protocol level exists.
+// This helper never declares engine convergence or creates a protocol level.
 inline nlohmann::json explicit_progress(const nlohmann::json& history,
                                        int window, double minimum_relative_improvement,
-                                       bool has_next_supplied_rung, bool invalid_state) {
+                                       bool has_next_supplied_protocol_level, bool invalid_state) {
     using json = nlohmann::json;
     json result = {{"status", "progressing"}, {"action", "continue"},
                    {"accuracy_satisfied", false}, {"window", window},
@@ -182,7 +182,7 @@ inline nlohmann::json explicit_progress(const nlohmann::json& history,
             if (now.at("status") == "unmet" && value <= (1.0 - minimum_relative_improvement) * prior)
                 return result;
         }
-        return finish("stalled", has_next_supplied_rung ? "advance_protocol_level" : "retain_unmet");
+        return finish("stalled", has_next_supplied_protocol_level ? "advance_protocol_level" : "retain_unmet");
     } catch (const std::exception&) {
         return finish("invalid_history", "stop_invalid");
     }

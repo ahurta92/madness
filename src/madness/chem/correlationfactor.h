@@ -105,8 +105,8 @@ public:
 	/// projection depth of the factor's functions at the nuclei
 
 	/// The functors' default (6) can miss the exp(-a Z r) features, of width 1/(aZ), at a loose threshold for
-	/// Z above ~30: on NBr3 and PBr3 the k6 rung then starts hundreds of hartree off and never converges. 15 is
-	/// what the nuclear-potential functors use (potentialmanager.h); it costs seconds per rung.
+	/// Z above ~30: on NBr3 and PBr3 the k6 protocol level then starts hundreds of hartree off and never converges. 15 is
+	/// what the nuclear-potential functors use (potentialmanager.h); it costs seconds per protocol level.
 	static constexpr int ncf_special_level=15;
 
 	/// initialize the regularized potentials U1 and U2

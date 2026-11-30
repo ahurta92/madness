@@ -109,13 +109,13 @@ struct ExecutorSettings {
   // d-aug-cc-pVQZ to 0.03% (ladder job 2084168), vs a 2.4% missing-state error
   // at 2.0 (job 2083837, which reported the 5th state 0.420 in its place).
   // KNOWN LIMITATION (follow-up): the underlying cause is the TDA warmup
-  // MISORDERING the near-degenerate 0.40/0.41 cluster at the coarse rung — a
+  // MISORDERING the near-degenerate 0.40/0.41 cluster at the coarse protocol level — a
   // 1e-4/k6-only run still misorders it (the true 4th sits just above the
   // 4-root cut) and does not fully tighten that root in 25 iters. Oversampling
   // only buys margin, it can't fix an ordering inversion at the cut; the real
   // fix is an energy-ordered guess (ESGuessMode::VirtualAO, the NWChem
   // CIS-diagonal path) or more warmup iters. Cost of 3.0 is warmup-only
-  // (coarse rung, es_tda_warmup_iters iters).
+  // (coarse protocol level, es_tda_warmup_iters iters).
   double            es_warmup_oversample  = 3.0;
   int               es_kain_maxsub        = 8;
   double            es_maxrotn            = 0.5;
@@ -1032,11 +1032,11 @@ public:
   /// pass: each pass reads the snapshot of the node folders, expands any
   /// converged ES bundle into concrete DerivedFD nodes, re-schedules (so
   /// actions reflect current disk) and runs the first non-empty wave.
-  /// Terminates when the schedule is empty: every rung is scheduled at most
+  /// Terminates when the schedule is empty: every protocol level is scheduled at most
   /// once per launch (`solved_`), and the node's own solver decides within
   /// that one run whether it converges, so no wave can repeat and no state
   /// can be scheduled again and again. On exit the plan is audited against
-  /// the snapshot: planned VBC nodes that never converged at their top rung
+  /// the snapshot: planned VBC nodes that never converged at their top protocol level
   /// (out of scope for this ground state, or gated out by unconverged
   /// prerequisites) are reported via stop_reason 'complete_with_dropped_beta'
   /// + diag.dropped_beta, which results.json records as run.dropped_work — a
@@ -1089,7 +1089,7 @@ public:
         // dependent VBC node is then gated out of every wave (gated nodes are
         // invisible to schedule()), and the beta/raman it feeds is dropped
         // without a trace. Audit the plan against the snapshot: any VBC node
-        // without a converged entry at its top rung never delivered.
+        // without a converged entry at its top protocol level never delivered.
         // (audit_dropped_work, calc_manager.hpp: undelivered VBC sources and
         // two-photon legs whose ES bundle never converged.)
         // Work this executor declines for this ground state, by node id,
@@ -1143,7 +1143,7 @@ public:
         madness::print("[CALC] schedule: pass", pass, " protocol_index", pidx,
                        " thresh", wthresh, " k", wk, " items:", items);
       }
-      // A planned rung is scheduled once; the session's node owns completion.
+      // A planned protocol level is scheduled once; the session's node owns completion.
       for (const auto &it : wave)
         solved_.insert(it.node->id + "|" + protocol_key_at(it.thresh));
 
@@ -1348,7 +1348,7 @@ private:
   }
 
   /// Stable, rank-deterministic name of a wave for the log (sorted
-  /// id@protocol list; protocol_key, not freq_key, so two rungs of one node
+  /// id@protocol list; protocol_key, not freq_key, so two protocol levels of one node
   /// read differently).
   static std::string wave_signature(const std::vector<WorkItem> &wave) {
     std::vector<std::string> parts;
@@ -1440,7 +1440,7 @@ private:
   std::string           calc_dir_;
   Policy                policy_;
   std::vector<CalcNode> dag_;
-  SolvedRungs           solved_;   // rungs this run solved (planned states)
+  SolvedProtocolLevels           solved_;   // protocol levels this run solved (planned states)
 };
 
 // ---------------------------------------------------------------------------

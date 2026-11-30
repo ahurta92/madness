@@ -588,7 +588,7 @@ inline bool dalton_seed_needed(madness::World &world, const std::map<std::string
 /// Seed the planned dipole FD states from the DALTON RSPVEC. Collective.
 ///
 /// PRECONDITIONS: set_response_protocol(...) + gs.prepare(...) have run at the
-/// ramp's FIRST rung (the driver does this before planning) — the seed is
+/// ramp's FIRST protocol level (the driver does this before planning) — the seed is
 /// projected at the active (k, thresh, cell) and Q-projected against gs.
 ///
 /// Frequencies are matched EXACTLY (|dw| <= 1e-9 au). Any planned dipole
@@ -1076,7 +1076,7 @@ nearest_dalton_record(const std::vector<RspVecEntry> &entries,
 // (|d omega| <= tol) projected exactly as seed_fd_from_dalton does (gauge
 // rotation, Q-projection, x = -Z, y = +Y). It is an INITIAL GUESS only: nothing
 // is written under a protocol key, so the restart machinery never mistakes it
-// for a solved rung. Collective; returns nullopt (with a note) when no record
+// for a solved protocol level. Collective; returns nullopt (with a note) when no record
 // is within tol or the directory has no dipole records.
 // ---------------------------------------------------------------------------
 inline std::optional<ResponseStateXY<ClosedShell>>

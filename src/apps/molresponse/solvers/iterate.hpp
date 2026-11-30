@@ -16,12 +16,12 @@
 //   State Solver::step(State in);
 //   StopReason Solver::stop_reason(const State&, int iterations, int cap,
 //                                  int forced_iterations, bool final_protocol) const;
-//   (a solver not yet on rung_exit supplies bool converged(const State&) const
+//   (a solver not yet on protocol_level_exit supplies bool converged(const State&) const
 //    instead; none is left in the tree)
 //
 // Solvers that need optional acceleration (KAIN) or step restriction
 // fold those into ::step. The driver itself stays minimal — one loop,
-// one exit decision (the shared rung_exit), no policy.
+// one exit decision (the shared protocol_level_exit), no policy.
 //
 // See solvers/convergence_policy.hpp.
 // =========================================================================
@@ -95,7 +95,7 @@ auto iterate(Solver &solver, typename Solver::State state,
   for (int k = 0; k < count; ++k) {
     state = solver.step(state);
     // DESIGN B5: a solver with stop_reason() (the FD and ES solvers) leaves
-    // the order of the exits to the shared rung_exit; divergence, its
+    // the order of the exits to the shared protocol_level_exit; divergence, its
     // validity check, comes first. The branch below serves a solver without
     // stop_reason(); none is left in the tree.
     if constexpr (requires { solver.stop_reason(state, 0, 0, 0, true); }) {

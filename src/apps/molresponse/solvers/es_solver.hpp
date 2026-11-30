@@ -128,10 +128,10 @@ public:
     bool                                    diverged = false;
     /// Set by step() when the gated residuals (density, |dw|) of the active
     /// roots have plateaued above the targets (ConvergencePolicy::stall_*).
-    /// rung_exit turns it into the stall exit (DESIGN B5); the executor
+    /// protocol_level_exit turns it into the stall exit (DESIGN B5); the executor
     /// reports the bundle as NOT converged and records `stalled`.
     bool                                    stalled = false;
-    /// How this rung ended (DESIGN B5, rung_exit), set by iterate<>.
+    /// How this protocol level ended (DESIGN B5, protocol_level_exit), set by iterate<>.
     madness::convergence::StopReason stop
         = madness::convergence::StopReason::in_progress;
     /// Per-slot engine-check verdict at the last iteration
@@ -1383,7 +1383,7 @@ public:
   /// The engine check alone (DESIGN B8): every root passes es_root_converged
   /// (energy + density). With locking on this is equivalent to "all roots
   /// locked". Divergence and stalls are not verdicts on convergence; they
-  /// are the caller's validity check and rung_exit's stall exit.
+  /// are the caller's validity check and protocol_level_exit's stall exit.
   [[nodiscard]] bool engine_check_passed(const State& s) const {
     if (s.iter < policy_.min_iters_before_conv) return false;
     const long M = s.omega.dim(0);
@@ -1393,19 +1393,19 @@ public:
     return true;
   }
 
-  /// DESIGN B5: how this rung ends after `iterations` iterations of this
-  /// attempt, by the shared rung_exit; this solver only supplies its
-  /// verdicts. The bundle's rung exits on the engine check whatever the
-  /// stage's decider (D-092 (a), bundle_rung_sample): a written econv is the
+  /// DESIGN B5: how this protocol level ends after `iterations` iterations of this
+  /// attempt, by the shared protocol_level_exit; this solver only supplies its
+  /// verdicts. The bundle's protocol level exits on the engine check whatever the
+  /// stage's decider (D-092 (a), bundle_protocol_level_sample): a written econv is the
   /// shared verdict's to judge, outside the loop. iterate<> checks
   /// divergence before asking.
   [[nodiscard]] madness::convergence::StopReason
   stop_reason(const State& state, int iterations, int cap,
               int forced_iterations, bool final_protocol = true) const {
-    auto sample = bundle_rung_sample(engine_check_passed(state), state.stalled,
+    auto sample = bundle_protocol_level_sample(engine_check_passed(state), state.stalled,
                                      iterations, cap, forced_iterations);
     sample.final_protocol = final_protocol;
-    return madness::convergence::rung_exit(sample);
+    return madness::convergence::protocol_level_exit(sample);
   }
 
   void save(const State &s, const std::string &path_prefix) const {

@@ -24,7 +24,7 @@ template <class Assess, class PrepareAndEvaluate>
 auto assess_prepared_endpoint(Assess&& assess, PrepareAndEvaluate&& prepare_and_evaluate) {
     return assess_prepared_endpoint(std::forward<Assess>(assess),
         std::forward<PrepareAndEvaluate>(prepare_and_evaluate), [](const auto& decision) {
-            return decision.rung_stop != convergence::StopReason::in_progress;
+            return decision.protocol_level_stop != convergence::StopReason::in_progress;
         });
 }
 

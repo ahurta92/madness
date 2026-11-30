@@ -148,13 +148,13 @@ struct WorkItem {
 
 /// DESIGN B6, D-016: what the response session decided for one state. The
 /// session gives every state a plan; schedule() refuses a state without one.
-///   load    the saved state is used as it is: Skip at every rung. When it
+///   load    the saved state is used as it is: Skip at every protocol level. When it
 ///           meets today's request (`met`), a dependent state counts it as
 ///           converged.
-///   resume  Skip every rung looser than start_thresh (a finished rung is never
-///           redone). Each rung from start_thresh on is scheduled once in this
+///   resume  Skip every protocol level looser than start_thresh (a finished protocol level is never
+///           redone). Each protocol level from start_thresh on is scheduled once in this
 ///           run; the session's node decides how far the state goes.
-///   fresh   as resume, but the start rung is marked Fresh.
+///   fresh   as resume, but the start protocol level is marked Fresh.
 struct StatePlan {
   enum class Kind : std::uint8_t { load, resume, fresh };
   Kind        kind = Kind::fresh;
@@ -164,8 +164,8 @@ struct StatePlan {
 };
 /// The plans of one run, by fd_node_id.
 using StatePlans = std::map<std::string, StatePlan>;
-/// Rungs this run has solved, as "<node id>|<protocol key>".
-using SolvedRungs = std::set<std::string>;
+/// Protocol levels this run has solved, as "<node id>|<protocol key>".
+using SolvedProtocolLevels = std::set<std::string>;
 
 // ---------------------------------------------------------------------------
 // Identity helpers (free functions — also used by the executor later).
@@ -392,7 +392,7 @@ std::vector<CalcNode> build_dag(const ResponsePlan &plan, int n_atoms) {
 /// saved_k <= target_k), and NOT `diverged`. An entry under the target's own
 /// key whose registered threshold is not the target's (keys round the
 /// threshold: 1e-6 and 1.01e-6 share one) was saved under another definition
-/// of that rung, so it is not usable either. Convergence is NOT required:
+/// of that protocol level, so it is not usable either. Convergence is NOT required:
 /// a coarse partial is a perfectly good seed for the finer step. Preference:
 /// exact target_key first, else closest-to-target (max k, then min thresh).
 /// Returns "" if no usable source exists.
@@ -479,16 +479,16 @@ best_usable_es_source_key(const nlohmann::json &meta, const std::string &want_ty
 }
 
 // ---------------------------------------------------------------------------
-// planned_action — what a planner decision (StatePlan) forces at one rung. Pure.
+// planned_action — what a planner decision (StatePlan) forces at one protocol level. Pure.
 // ---------------------------------------------------------------------------
 
-/// The action `plan` gives `node` at `thresh`. A rung this run has already
+/// The action `plan` gives `node` at `thresh`. A protocol level this run has already
 /// scheduled is Skip: the session's node owns completion. Otherwise the
 /// action names the source the snapshot holds (best_usable_fd_source_key,
 /// best_usable_es_source_key), for the scheduler trace.
 inline NodeAction
 planned_action(const CalcNode &node, const nlohmann::json &meta, double thresh,
-               const StatePlan &plan, const SolvedRungs &solved) {
+               const StatePlan &plan, const SolvedProtocolLevels &solved) {
   if (plan.kind == StatePlan::Kind::load) return NodeAction::Skip;
   const double start = plan.start_thresh;
   const bool   at_start =
@@ -590,12 +590,12 @@ bool prerequisites_converged(const CalcNode &node, const std::vector<CalcNode> &
 ///
 /// `plans` (D-016): the session's plan for every schedulable node, which
 /// takes planned_action's verdict; a node without a plan is an error.
-/// `solved` lists the rungs this run has scheduled.
+/// `solved` lists the protocol levels this run has scheduled.
 std::vector<std::vector<WorkItem>>
 schedule(const std::vector<CalcNode> &dag,
          const std::vector<double> &global_ramp,
          const nlohmann::json &meta, const StatePlans &plans,
-         const SolvedRungs &solved = {}) {
+         const SolvedProtocolLevels &solved = {}) {
   using detail_calc::ramp_contains;
   std::vector<std::vector<WorkItem>> waves;
 
@@ -695,7 +695,7 @@ inline nlohmann::json fd_leg_accuracy(const nlohmann::json &meta, const Perturba
     a["converged"]    = e.value("converged", false) && !acc;
     a["accepted"]     = acc;
     a["bsh_residual"] = e.value("bsh_residual", 0.0);
-    // Only the state the planner judged: a loaded tighter rung read through
+    // Only the state the planner judged: a loaded tighter protocol level read through
     // a coarser source here is not it.
     const auto plan = plans.find(fd_node_id(p, freq));
     if (plan != plans.end() && plan->second.kind == StatePlan::Kind::load &&
@@ -742,7 +742,7 @@ inline nlohmann::json audit_dropped_work(const std::vector<CalcNode> &dag,
     dropped.push_back({{"id", n.id}, {"top_protocol_key", top}, {"reason", reason}});
   }
   // Two-photon legs ("*" DerivedFD) expand only once their ES bundle converges
-  // at its top rung. If it never did (budget exhausted, or not converged),
+  // at its top protocol level. If it never did (budget exhausted, or not converged),
   // the legs and the 2PA rows they feed were never produced: report it.
   for (const auto &n : dag) {
     if (!n.is_symbolic() || n.prerequisites.empty()) continue;

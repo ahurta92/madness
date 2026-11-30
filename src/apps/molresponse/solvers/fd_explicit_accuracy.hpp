@@ -43,10 +43,10 @@ inline nlohmann::json fd_progress_decision(const nlohmann::json& history,
     throw std::invalid_argument("configured FD progress window must be an integer");
   const auto protocol = configuration.at("protocol").get<std::vector<double>>();
   auto current = protocol.end();
-  for (auto rung = protocol.begin(); rung != protocol.end(); ++rung) {
-    if (!std::isfinite(*rung) || *rung <= 0.0 || (rung != protocol.begin() && *rung >= *(rung - 1)))
+  for (auto protocol_level = protocol.begin(); protocol_level != protocol.end(); ++protocol_level) {
+    if (!std::isfinite(*protocol_level) || *protocol_level <= 0.0 || (protocol_level != protocol.begin() && *protocol_level >= *(protocol_level - 1)))
       throw std::invalid_argument("invalid configured FD progress protocol");
-    if (*rung == threshold) current = rung;
+    if (*protocol_level == threshold) current = protocol_level;
   }
   if (current == protocol.end()) throw std::invalid_argument("FD progress protocol level absent from supplied protocol");
   const bool has_next = current + 1 != protocol.end();

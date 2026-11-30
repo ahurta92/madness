@@ -78,15 +78,15 @@ int main() {
     const auto coarse = molresponse_v3::fd_progress_decision(progress_history, configuration, 1e-4, false, 0);
     require(coarse.at("action") == "advance_protocol_level" && coarse.at("action_applied") == true, "coarse stall action");
     const auto fine = molresponse_v3::fd_progress_decision(progress_history, configuration, 1e-6, false, 0);
-    require(fine.at("action") == "retain_unmet", "final stall invented a rung");
+    require(fine.at("action") == "retain_unmet", "final stall invented a protocol level");
     require(molresponse_v3::fd_progress_decision(progress_history, configuration, 1e-4, false, 5).at("action_applied") == false,
             "forced count acted on stall");
     require(molresponse_v3::fd_progress_decision(progress_history, configuration, 1e-4, true, 0).at("action") == "stop_invalid",
             "invalid state promoted");
-    bool missing_rung = false;
+    bool missing_protocol_level = false;
     try { molresponse_v3::fd_progress_decision(progress_history, configuration, 1e-8, false, 0); }
-    catch (const std::invalid_argument&) { missing_rung = true; }
-    require(missing_rung, "unlisted rung accepted");
+    catch (const std::invalid_argument&) { missing_protocol_level = true; }
+    require(missing_protocol_level, "unlisted protocol level accepted");
     std::cout << "FD explicit accuracy scalar tests passed\n";
     return 0;
   } catch (const std::exception& error) {

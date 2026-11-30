@@ -109,7 +109,7 @@ void expect(const std::string& name, const RestartMode mode, const RestartSource
         check(plan.iterate == iterate, name + ": iterate is " +
                 std::to_string(plan.iterate) + ", expected " + std::to_string(iterate));
         if (iterate)
-            check(plan.protocol_start == start, name + ": starts at rung " +
+            check(plan.protocol_start == start, name + ": starts at protocol level " +
                     std::to_string(plan.protocol_start) + ", expected " + std::to_string(start));
     } catch (const std::exception& e) {
         check(false, name + ": threw unexpectedly");
@@ -129,14 +129,14 @@ void expect_throw(const std::string& name, const RestartMode mode,
 }
 
 void test_helpers() {
-    // first_rung_tighter_than: nullopt means the ladder is fully covered
-    check(first_rung_tighter_than(ladder, 1.e10).value() == 0, "first rung: nothing achieved");
-    check(first_rung_tighter_than(ladder, 1.e-4).value() == 1, "first rung: 1e-4 achieved");
-    check(not first_rung_tighter_than(ladder, 1.e-6).has_value(), "first rung: 1e-6 achieved");
+    // first_protocol_level_tighter_than: nullopt means the ladder is fully covered
+    check(first_protocol_level_tighter_than(ladder, 1.e10).value() == 0, "first protocol level: nothing achieved");
+    check(first_protocol_level_tighter_than(ladder, 1.e-4).value() == 1, "first protocol level: 1e-4 achieved");
+    check(not first_protocol_level_tighter_than(ladder, 1.e-6).has_value(), "first protocol level: 1e-6 achieved");
     // the 0.999 slack: a threshold that made a round trip through an archive and
-    // came back a hair large must still count as covering its own rung
-    check(not first_rung_tighter_than(ladder, 1.e-6 * 1.0005).has_value(),
-          "first rung: 1e-6 achieved, within slack");
+    // came back a hair large must still count as covering its own protocol level
+    check(not first_protocol_level_tighter_than(ladder, 1.e-6 * 1.0005).has_value(),
+          "first protocol level: 1e-6 achieved, within slack");
 
     check(compare_geometry(lih(), lih()) == GeometryMatch::same, "geometry: same");
     check(compare_geometry(lih(), lih_displaced()) == GeometryMatch::displaced,
@@ -215,8 +215,8 @@ void test_automatic() {
     expect("auto, converged archive", A, with_archive(converged_archive(1.e-6, 1.e-4)), moldft,
            RestartSource::restartdata, false, 1);
 
-    // converged only through the first rung: resume at the second, which is the
-    // whole point -- rung 0 is not repeated
+    // converged only through the first protocol level: resume at the second, which is the
+    // whole point -- protocol level 0 is not repeated
     expect("auto, archive at 1e-4", A, with_archive(converged_archive(1.e-4, 1.e-3)), moldft,
            RestartSource::restartdata, true, 1);
 
@@ -224,12 +224,12 @@ void test_automatic() {
     expect("auto, thresh met but dconv unknown", A, with_archive(v4_archive(1.e-6)), moldft,
            RestartSource::restartdata, true, 1);
 
-    // dconv is relaxed to the final rung: a user asking for dconv 1e-12 on a
+    // dconv is relaxed to the final protocol level: a user asking for dconv 1e-12 on a
     // 1e-6 ladder cannot demand tighter than the representation supports
     {
         const RestartPlan plan = plan_restart(A, with_archive(converged_archive(1.e-6, 1.e-6)),
                 moldft, ladder, 1.e-12, lih(), Representation::mo);
-        check(not plan.iterate, "auto: dconv is relaxed to the final rung");
+        check(not plan.iterate, "auto: dconv is relaxed to the final protocol level");
     }
 
     // a file that cannot be parsed is a damaged archive, not an empty directory
@@ -324,7 +324,7 @@ void test_automatic() {
               "auto: a different functional still uses the orbitals as a guess");
         // the convergence CLAIM is dropped, but not the precision the orbitals are
         // represented at: they are accurate functions of the wrong operator, so
-        // there is nothing to gain from reprojecting them back down to rung 0
+        // there is nothing to gain from reprojecting them back down to protocol level 0
         check(diff.protocol_start == 1,
               "auto: a different functional resumes at the archive's precision");
 
@@ -381,7 +381,7 @@ void test_automatic() {
         const RestartPlan fewer = plan_for(A, 5);
         check(fewer.source == RestartSource::restartdata, "auto, short archive: reads the archive");
         check(fewer.iterate, "auto, short archive: iterates");
-        check(fewer.protocol_start == 1, "auto, short archive: at the archive's rung");
+        check(fewer.protocol_start == 1, "auto, short archive: at the archive's protocol level");
         check(fewer.archive_nmo_alpha == 5, "auto, short archive: records the archive's count");
         check(fewer.why.find("missing virtuals") != std::string::npos,
               "auto, short archive: says why");
@@ -460,7 +460,7 @@ void test_explicit_modes() {
     }
 
     // iterate is honoured even on an archive that already looks done -- the
-    // final rung is re-verified rather than skipped
+    // final protocol level is re-verified rather than skipped
     expect("iterate, converged archive", RestartMode::iterate,
            with_archive(converged_archive(1.e-6, 1.e-4)), moldft,
            RestartSource::restartdata, true, 1);
@@ -502,22 +502,22 @@ void test_explicit_modes() {
     }
 }
 
-void test_single_rung_ladder() {
-    // A one-rung protocol is common (every deck that writes `protocol [1e-4]`).
+void test_single_protocol_level_ladder() {
+    // A one-level protocol is common (every deck that writes `protocol [1e-4]`).
     // protocol_start must stay in range for it.
     const std::vector<double> one = {1.e-4};
     const auto moldft = RestartCapabilities::all();
     const RestartPlan a = plan_restart(RestartMode::automatic,
             with_archive(converged_archive(1.e-4, 1.e-4)), moldft, one, 1.e-4, lih(),
             Representation::mo);
-    check(a.protocol_start == 0, "single rung, converged: rung 0");
-    check(not a.iterate, "single rung, converged: no iterations");
+    check(a.protocol_start == 0, "single protocol level, converged: protocol level 0");
+    check(not a.iterate, "single protocol level, converged: no iterations");
 
     const RestartPlan b = plan_restart(RestartMode::automatic,
             with_archive(converged_archive(1.e-2, 1.e-2)), moldft, one, 1.e-4, lih(),
             Representation::mo);
-    check(b.protocol_start == 0, "single rung, unconverged: rung 0");
-    check(b.iterate, "single rung, unconverged: iterate");
+    check(b.protocol_start == 0, "single protocol level, unconverged: protocol level 0");
+    check(b.iterate, "single protocol level, unconverged: iterate");
 }
 
 void test_serialization() {
@@ -569,7 +569,7 @@ int main(int argc, char** argv) {
     test_keyval_agrees_with_enum();
     test_automatic();
     test_explicit_modes();
-    test_single_rung_ladder();
+    test_single_protocol_level_ladder();
     test_serialization();
 
     if (world.rank() == 0) {
