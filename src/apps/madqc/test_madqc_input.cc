@@ -1,6 +1,7 @@
 // madqc input rules: the run-wide `verbosity` key and the keys madqc retires
 // in every block, the keys retired because they do nothing, unknown keys
-// as errors, and the response block's own `protocol` list. Parse only;
+// as errors, the response block's own `protocol` list, and pseudopotentials
+// refused. Parse only;
 // nothing is computed. `test_madqc_input --parse <wf> <deck> [<wf> <deck> ...]`
 // parses decks the way madqc does, without running them.
 #include <madness/chem/ParameterManager.hpp>
@@ -229,6 +230,20 @@ void response_protocol_cases(World& world, const fs::path& dir) {
     check(response_protocol_error({1e-4, 1e-6, 1e-8}, {1e-4, 1e-8}).empty(), "a level may be skipped in the middle");
 }
 
+/// Pseudopotentials are refused at input time through madqc (step 6.3, check
+/// C1), before any potential file is looked for: none is present here.
+void pseudopotential_cases(World& world, const fs::path& dir) {
+    const std::string message = "pseudopotentials are not supported through madqc in this version";
+    const auto psp = read_error(world, dir, "dft\n  xc hf\nend\nmolecule\n  psp_calc true\n  units atomic\n  Ne 0 0 0\nend\n");
+    check(contains(psp, message) && contains(psp, "`psp_calc true`") && !contains(psp, "faulty molecule input"),
+          "psp_calc true is refused with the message: got `" + psp + "`");
+    const auto atom = read_error(world, dir, "dft\n  xc hf\nend\nmolecule\n  units atomic\n  psNe 0 0 0\n  H 0 0 2\nend\n");
+    check(contains(atom, message) && contains(atom, "pseudo-atom(s) psNe"),
+          "a pseudo-atom is refused with the message: got `" + atom + "`");
+    check(read_error(world, dir, "dft\n  xc hf\nend\nmolecule\n  psp_calc false\n  units atomic\n  Ne 0 0 0\nend\n").empty(),
+          "psp_calc false reads");
+}
+
 /// madqc --wf=<workflow> <deck>, parse only: the block structure and every
 /// group, as madqc reads them before any work. Prints one line per deck.
 int parse_decks(World& world, int argc, char** argv) {
@@ -286,6 +301,7 @@ int main(int argc, char** argv) {
         retired_key_cases(world, path);
         unknown_key_cases(world, path);
         response_protocol_cases(world, path);
+        pseudopotential_cases(world, path);
         world.gop.fence();
         if (world.rank() == 0) fs::remove_all(path);
         world.gop.sum(failures);

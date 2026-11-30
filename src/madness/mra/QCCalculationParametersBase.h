@@ -248,6 +248,10 @@ namespace madness {
         /// block that skips unknown lines silently (the geometry block, whose
         /// atom lines are not keys) keeps doing so.
         bool unknown_keys_are_errors = false;
+        /// Nonempty when the program does not support pseudopotentials: the
+        /// geometry reader then marks pseudo-atoms without reading their
+        /// potential file, and the program refuses the input with this message.
+        std::string pseudopotentials_refused;
     };
 
     /// Installs `rules` for its lifetime, on every rank (reading happens on rank

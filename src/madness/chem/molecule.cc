@@ -211,8 +211,12 @@ void Molecule::get_structure() {
         }
     }
 
-    //modify atomic charge for complete PSP calc or individual PS atoms
-    for (size_t iatom = 0; iatom < natom(); iatom++) {
+    //modify atomic charge for complete PSP calc or individual PS atoms.
+    //A program that refuses pseudopotentials (madqc) reads no potential file:
+    //it refuses the input itself, with its own message, once the geometry is read.
+    const auto* program_rules = ScopedProgramInputRules::active();
+    const bool read_potentials = !program_rules || program_rules->pseudopotentials_refused.empty();
+    for (size_t iatom = 0; read_potentials && iatom < natom(); iatom++) {
         if (get_pseudo_atom(iatom)) {
             unsigned int an = get_atomic_number(iatom);
             double zeff = madness::get_charge_from_file("gth.xml", an);

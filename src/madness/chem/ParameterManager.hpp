@@ -224,11 +224,26 @@ response_protocol_error(const std::vector<double> &ground,
   return {};
 }
 
+/// How a molecule asks for pseudopotentials: `psp_calc true`, or the
+/// pseudo-atoms it holds (written `ps<symbol>`); empty when it does not.
+[[nodiscard]] inline std::string pseudopotentials_asked(const Molecule &molecule) {
+  if (molecule.parameters.psp_calc())
+    return "`psp_calc true`";
+  std::string atoms;
+  for (std::size_t i = 0; i < molecule.natom(); ++i)
+    if (molecule.get_pseudo_atom(i))
+      atoms += (atoms.empty() ? "" : ", ") + std::string("ps") +
+               get_atomic_data(molecule.get_atomic_number(i)).symbol;
+  return atoms.empty() ? std::string() : "pseudo-atom(s) " + atoms;
+}
+
 /// The rules madqc adds to every block of its input.
 inline ProgramInputRules madqc_input_rules() {
   ProgramInputRules rules;
   rules.retired = madqc_retired_key;
   rules.unknown_keys_are_errors = true;
+  rules.pseudopotentials_refused =
+      "pseudopotentials are not supported through madqc in this version";
   return rules;
 }
 
@@ -308,6 +323,13 @@ public:
   /// here comes some logic for the calculation, e.g. the number of electrons
   /// derived from the molecule
   void set_derived_values() {
+    // A program that refuses pseudopotentials (madqc) says so before any work,
+    // instead of failing later on a potential file or in the guess.
+    if (const auto *rules = ScopedProgramInputRules::active();
+        rules && !rules->pseudopotentials_refused.empty())
+      if (const auto asked = pseudopotentials_asked(this->get<Molecule>()); !asked.empty())
+        throw std::invalid_argument(rules->pseudopotentials_refused + ": the molecule block asks for them (" +
+                                    asked + "). See KNOWN_ISSUES.md beside the madqc README.");
     auto &cparam = this->get<CalculationParameters>();
     cparam.set_derived_values(this->get<Molecule>());
     // Derived blocks inherit the numerical knobs of the dft block unless the

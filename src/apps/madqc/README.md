@@ -27,7 +27,10 @@ order. Supported workflows are `scf`, `nemo`, `response`, `cis`, `oep`, `mp2` an
 **Geometry optimization of the ground state through madqc (`--optimize
 --wf=scf`) does not work in this version:** it stops at the second geometry with
 `SCF model differs from the saved state`. The fix is planned after the release.
-`--optimize --wf=nemo` works.
+`--optimize --wf=nemo` works. **Pseudopotentials are not supported through madqc
+in this version:** a molecule block with `psp_calc true` or a pseudo-atom
+(`ps<symbol>`) is refused at input time. Both, and a shutdown hang at
+`MAD_NUM_THREADS=0`, are described in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 Input supports plain parameter blocks and JSON. Command-line group overrides,
 for example `--dft="maxiter=30;convergence.energy_change=1e-6"`, take precedence
