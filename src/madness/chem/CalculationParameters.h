@@ -515,7 +515,9 @@ struct CalculationParameters : public QCCalculationParametersBase {
                 none = none or s == "none";
             }
             MADNESS_CHECK_THROW(not (any and none), "population: none cannot be combined with a scheme");
-            MADNESS_CHECK_THROW(not any or (get<bool>("pure_ae") and not get<bool>("psp_calc") and n_core == 0),
+            // pure_ae is derived false above when the molecule has a pseudo-atom
+            // (the molecule block's psp_calc makes every atom one).
+            MADNESS_CHECK_THROW(not any or (get<bool>("pure_ae") and n_core == 0),
                                 "population: needs an all-electron calculation (no pseudopotentials or core potentials)");
             set_derived_value("population_basis", aobasis());
         }
