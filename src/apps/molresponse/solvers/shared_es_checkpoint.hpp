@@ -54,11 +54,53 @@ inline std::filesystem::path excited_folder(const std::string& model) {
   return std::filesystem::path("states")/"response"/("excited-"+model);
 }
 
+// Fewer roots requested than a set holds (step 6.3): the run uses the lowest
+// `count` saved roots by excitation energy; of two equal energies, the one
+// saved first. Returns their slots in the saved order. Pure.
+inline std::vector<std::size_t> lowest_roots(const json& roots,std::size_t count) {
+  std::vector<std::size_t> order(roots.size());
+  for(std::size_t slot=0;slot<order.size();++slot) order[slot]=slot;
+  std::stable_sort(order.begin(),order.end(),[&](std::size_t a,std::size_t b) {
+    return roots[a].at("omega").get<double>()<roots[b].at("omega").get<double>();
+  });
+  order.resize(std::min(count,order.size()));
+  std::sort(order.begin(),order.end());
+  return order;
+}
+
+// A saved excited-state set as a request for `count` roots sees it: with more
+// roots saved, only the lowest `count` (details.roots, n_roots and the
+// metrics of those roots); otherwise the set as saved. Each root keeps its
+// slot, so the archive files are found where they are. The node itself is not
+// changed. Pure.
+inline it::NodeDescription roots_in_use(const it::NodeDescription& d,std::size_t count) {
+  if(d.kind!="excited_set" || !d.details.contains("roots")) return d;
+  const auto& roots=d.details.at("roots");
+  if(roots.size()<=count) return d;
+  auto view=d;
+  json kept=json::array();
+  std::set<std::string> ids;
+  for(const auto slot:lowest_roots(roots,count)) {
+    kept.push_back(roots[slot]);
+    ids.insert(roots[slot].at("root_id").get<std::string>());
+  }
+  json metrics=json::array();
+  for(const auto& metric:d.metrics)
+    if(!metric.contains("subject") || ids.contains(metric.at("subject").get<std::string>())) metrics.push_back(metric);
+  view.details["roots"]=std::move(kept);
+  view.details["n_roots"]=count;
+  view.metrics=std::move(metrics);
+  return view;
+}
+
 // The restart decision follows SCFCheckpoint: the stored metrics become
 // measured values (stored_metrics) and saved_completion decides reuse. Saved
 // roots with other settings (a ground state saved again among them) are only
 // a starting guess. More requested roots than saved keep every saved root and
-// resume from them; fewer are refused, as the store refused them.
+// resume from them. Fewer requested than saved: the lowest by excitation
+// energy are used (roots_in_use), and the others stay in the node as they are:
+// reused sets are not saved again, and a set continued at its saved level
+// carries them unchanged into each save.
 class ExcitedSet {
   madness::World& world_;
   std::filesystem::path folder_;
@@ -70,11 +112,20 @@ class ExcitedSet {
   it::RestartPlan restart_plan_;
   it::ResolvedSettings settings;
   bool final_level_=true;
-  std::optional<it::NodeDescription> saved_;
+  std::optional<it::NodeDescription> saved_;   ///< the node as saved, every root
+  std::optional<it::NodeDescription> in_use_;  ///< the roots this request uses
+  std::size_t requested_=0;                    ///< the number of roots requested
+  std::vector<std::string> subjects_;          ///< the root ids this request expects
   bool reusable_=false,complete_=false;
 
+  [[nodiscard]] it::NodeDescription in_use(const it::NodeDescription& d) const {return roots_in_use(d,requested_);}
   [[nodiscard]] it::IterationMetrics stored(const it::NodeDescription& d) const {
-    return it::stored_metrics(d,{task_,d.protocol,0,context_});
+    const auto used=in_use(d);
+    return it::stored_metrics(used,{task_,used.protocol,0,context_});
+  }
+  void read_saved() {
+    saved_=madness::read_node(world_,folder_); // collective; a half-present node is an error
+    if(saved_) in_use_=in_use(*saved_); else in_use_.reset();
   }
   [[nodiscard]] static std::vector<std::string> saved_subjects(const it::NodeDescription& d) {
     std::vector<std::string> ids;
@@ -99,19 +150,30 @@ public:
     lineage_={{"ground_state",ground.identity}};
     folder_=std::filesystem::absolute(root)/excited_folder(settings_.at("excited_model"));
     madness::write_launch_header(world_,folder_);
-    saved_=madness::read_node(world_,folder_); // collective; a half-present node is an error
+    const auto record=cp::records::subjects(definition_.record);
+    subjects_.assign(record.begin(),record.end());
+    requested_=subjects_.size();
+    read_saved();
     std::optional<it::SavedTask> saved;
-    auto restart_expected=expected();
     if(saved_) {
-      const auto& d=*saved_;
-      cp::records::require(d.kind=="excited_set" && d.details.at("excited_node_version")==1,
+      const auto& full=*saved_;
+      cp::records::require(full.kind=="excited_set" && full.details.at("excited_node_version")==1,
           "unsupported excited-state node: "+folder_.string());
+      const auto& d=*in_use_;
       cp::records::require(madness::scf_model_settings(d.settings.at("ground_settings"))==
                            madness::scf_model_settings(settings_.at("ground_settings")),
           "response ground-state model differs from its saved checkpoint");
       definition_.validate_settings(d.settings,settings_);
       const auto previous=saved_subjects(d);
-      const auto wanted=restart_expected.states;
+      const std::size_t held=full.details.at("roots").size();
+      // Fewer requested than saved: this request expects the roots it uses.
+      if(held>requested_) {
+        subjects_=previous;
+        if(world_.rank()==0 && it::prints(verbosity,it::needed::restart_summary))
+          std::cout<<"Excited states: "<<held<<" roots saved in "<<excited_folder(settings_.at("excited_model")).generic_string()
+                   <<", using the lowest "<<requested_<<" by excitation energy; all "<<held<<" stay saved\n";
+      }
+      const auto wanted=expected().states;
       const std::set<std::string> have(previous.begin(),previous.end()),want(wanted.begin(),wanted.end());
       cp::records::require(!previous.empty() && have.size()==previous.size() &&
           std::includes(want.begin(),want.end(),have.begin(),have.end()),
@@ -132,8 +194,19 @@ public:
       if(final_level && world_.rank()==0 && it::prints(verbosity,it::needed::targets_below_floor))
         it::write_targets_below_floor(std::cout,"response",task_,resolved,definition_.labels);
     }
-    restart_plan_=it::plan_restart(protocols_,request_,definition_.model(protocols_.back()),restart_expected,saved);
+    restart_plan_=it::plan_restart(protocols_,request_,definition_.model(protocols_.back()),expected(),saved);
     activate(protocols_.at(restart_plan_.start_protocol));
+    // The roots not in use stay in the node unchanged. A set that is not
+    // reused and is continued at its saved level carries them into each save;
+    // one that would move to another level cannot keep them beside roots of a
+    // different level, so it is refused before anything is solved.
+    if(holds_unused_roots() && !reusable_)
+      cp::records::require(saved_->protocol==protocols_.back() &&
+          protocols_.at(restart_plan_.start_protocol)==saved_->protocol,
+          "the lowest "+std::to_string(requested_)+" of the "+std::to_string(saved_->details.at("roots").size())+
+          " roots saved in "+excited_folder(settings_.at("excited_model")).generic_string()+
+          " need work at another protocol level, which would drop the other saved roots; request all "+
+          std::to_string(saved_->details.at("roots").size())+" roots, or use a new output prefix");
   }
   [[nodiscard]] const it::RestartPlan& plan() const {return restart_plan_;}
   [[nodiscard]] const json& scientific_settings() const {return settings_;}
@@ -147,10 +220,13 @@ public:
   }
   [[nodiscard]] const it::ResolvedSettings& controls() const {return settings;}
   [[nodiscard]] bool final_level() const {return final_level_;}
-  [[nodiscard]] it::ExpectedTask expected() const {
-    const auto subjects=cp::records::subjects(definition_.record);
-    return {task_,context_,{subjects.begin(),subjects.end()}};
+  [[nodiscard]] it::ExpectedTask expected() const {return {task_,context_,subjects_};}
+  /// The saved set holds roots this request does not use (fewer requested).
+  [[nodiscard]] bool holds_unused_roots() const {
+    return saved_ && saved_->details.at("roots").size()>in_use_->details.at("roots").size();
   }
+  /// The saved node `d` of this set as this request sees it (roots_in_use).
+  [[nodiscard]] it::NodeDescription roots_in_use_of(const it::NodeDescription& d) const {return in_use(d);}
   [[nodiscard]] it::IterationInfo info() const {return {task_,settings.protocol,0,context_};}
   [[nodiscard]] bool has_saved() const {return saved_.has_value();}
   [[nodiscard]] bool reusable() const {return reusable_;}
@@ -170,9 +246,11 @@ public:
   [[nodiscard]] const TaskDefinition& definition() const {return definition_;}
   // The node folder relative to the run folder, for metadata and results.
   [[nodiscard]] std::string folder() const {return excited_folder(settings_.at("excited_model")).generic_string();}
+  // The saved set as this request uses it: with fewer roots requested than
+  // saved, only the roots in use.
   [[nodiscard]] const it::NodeDescription& description() const {
     cp::records::require(saved_.has_value(),"no saved excited-state set");
-    return *saved_;
+    return *in_use_;
   }
   // The saved measurements as this launch's measured values.
   [[nodiscard]] it::IterationMetrics saved_metrics() const {return stored(description());}
@@ -238,6 +316,31 @@ public:
       d.lineage=lineage_;
       d.code_version=madness::info::git_commit();
       d.level_finished=decision.action==it::Action::finish_protocol || decision.action==it::Action::complete;
+      // Saved roots this request does not use go into the save unchanged:
+      // their archives, energies and metrics as they were (same level only;
+      // the constructor refuses anything else).
+      if(holds_unused_roots()) {
+        cp::records::require(d.protocol==saved_->protocol,"unused saved roots belong to another protocol level");
+        std::set<std::string> used;
+        for(const auto& root:roots) used.insert(root.at("root_id").get<std::string>());
+        const auto previous=it::Node(folder_).archive();
+        for(const auto& root:saved_->details.at("roots")) {
+          const auto id=root.at("root_id").get<std::string>();
+          if(used.contains(id)) continue;
+          const std::size_t slot=roots.size();
+          const auto from="root_"+std::to_string(root.at("slot").get<std::size_t>())+".";
+          for(const auto& file:std::filesystem::directory_iterator(previous)) {
+            const auto name=file.path().filename().string();
+            if(name.starts_with(from))
+              std::filesystem::copy_file(file.path(),staging/("root_"+std::to_string(slot)+"."+name.substr(from.size())));
+          }
+          auto carried=root;
+          carried["slot"]=slot;
+          roots.push_back(std::move(carried));
+          for(const auto& metric:saved_->metrics)
+            if(metric.value("subject",std::string())==id) d.metrics.push_back(metric);
+        }
+      }
       d.details={{"excited_node_version",1},{"n_roots",roots.size()},{"roots",roots},{"writers",writers}};
       for(const auto& [key,value]:facts.items()) {
         cp::records::require(!d.details.contains(key),"excited-set detail would replace "+key);
@@ -250,7 +353,7 @@ public:
       std::filesystem::remove_all(staging);
       return std::string{};
     });
-    saved_=madness::read_node(world_,folder_);
+    read_saved();
   }
 };
 
@@ -275,10 +378,14 @@ typename ESSolver<Type,Shell>::State load_excited_functions(
   typename Solver::State result;
   result.omega=madness::Tensor<double>(static_cast<long>(roots.size()));
   std::set<int> identities;
-  for(std::size_t slot=0;slot<roots.size();++slot) {
-    const auto& root=roots[slot];
+  std::set<std::size_t> slots;
+  for(std::size_t position=0;position<roots.size();++position) {
+    // A root is read from its own slot: a request for fewer roots than saved
+    // reads only the roots it uses (roots_in_use).
+    const auto& root=roots[position];
+    const std::size_t slot=root.at("slot");
     const int index=root.at("stable_index");
-    cp::records::require(root.at("slot")==slot && index>=0 && root.at("root_id")==make_root_id(index) &&
+    cp::records::require(slots.insert(slot).second && index>=0 && root.at("root_id")==make_root_id(index) &&
         identities.insert(index).second,"unsupported excited native payload");
     const double omega=root.at("omega");
     cp::records::require(std::isfinite(omega),"excited checkpoint has no finite root energy");
@@ -300,7 +407,7 @@ typename ESSolver<Type,Shell>::State load_excited_functions(
       if(stored!=target) madness::truncate(world,*block,target.thresh);
     }
     result.roots.push_back(std::move(functions));result.stable_index.push_back(index);
-    result.omega(static_cast<long>(slot))=omega;
+    result.omega(static_cast<long>(position))=omega;
   }
   world.gop.fence();
   return result;

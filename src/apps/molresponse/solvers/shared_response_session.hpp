@@ -177,6 +177,15 @@ public:
   // settings at the final level, with the current ground state. A VBC source
   // meets it when it was built at the final level from the current saves of
   // its two inputs, and both meet it. Nothing else does. Root process only.
+  // A saved node as this request uses it: an excited-state set holding more
+  // roots than requested shows only the roots in use (roots_in_use); every
+  // other node as saved.
+  [[nodiscard]] it::NodeDescription in_use(const std::string& name,const it::NodeDescription& d) const {
+    if(d.kind=="excited_set")
+      for(const auto& [id,set]:excited)
+        if(std::filesystem::path(set->folder()).filename().string()==name) return set->roots_in_use_of(d);
+    return d;
+  }
   [[nodiscard]] bool node_meets_request(const std::string& name,const it::NodeDescription& d,
                                         const std::map<std::string,it::NodeDescription>& nodes,int depth=0) const {
     if(d.kind=="driven") {
@@ -276,6 +285,10 @@ public:
     cp::records::require(scope_.group<0,"only the main session removes two-photon states");
     std::map<std::string,std::set<std::string>> needed;
     std::set<std::string> unfinished;
+    // A set holding roots this request does not use keeps their two-photon
+    // states too: they are neither continued nor removed.
+    for(const auto& [id,set]:excited)
+      if(set->holds_unused_roots()) unfinished.insert(set->info().task_id);
     for(const auto& [id,state]:states) {
       const auto& settings=state->scientific_settings();
       if(!settings.contains("derived_from")) continue;

@@ -336,7 +336,15 @@ history and `maxiter`. Checkpoints default to endpoints, with
 alpha row is unavailable and the command fails; qualified independent rows remain
 available. Each state keeps its own saved progress: new states start first,
 unfinished states resume their saved protocol, and completed intermediate states
-advance. Qualified final states are reused even when other states need earlier
+advance. An excited-state set asked for fewer roots than it holds uses the lowest
+of them by excitation energy (of two equal energies, the one saved first), and
+the log says how many are saved and how many are used. Every saved root stays in
+the node: when the roots in use meet the request nothing is solved, and when
+they are continued at their saved level the others are carried into each save
+unchanged. A continuation that would move to another level is refused, because
+it would drop the other roots. `results.json`, transition moments and two-photon
+absorption report only the roots in use. Asking for more roots than saved adds
+roots. Qualified final states are reused even when other states need earlier
 protocols. Protocol changes convert functions and reset KAIN/comparison history.
 Intermediate BSH and density limits use the legacy floor `5 * threshold`; final
 limits are the requested tolerances. The scheduler uses automatic polynomial

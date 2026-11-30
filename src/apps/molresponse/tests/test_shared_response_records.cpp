@@ -35,6 +35,40 @@ int main(int argc, char** argv) {
                 if (!result) throw std::runtime_error("cannot make scratch directory");
                 return std::string(result);
             });
+            // Fewer roots requested than saved (step 6.3, B1): the lowest N by
+            // excitation energy, in saved order; a tie goes to the root saved
+            // first; N equal to (or above) the saved count uses every root.
+            {
+                const auto root=[](std::size_t slot,int index,double omega) {
+                    return cp::json{{"slot",slot},{"root_id",molresponse_v3::make_root_id(index)},
+                                    {"stable_index",index},{"omega",omega}};
+                };
+                const cp::json roots=cp::json::array({root(0,0,0.5),root(1,1,0.3),root(2,2,0.4)});
+                using slots=std::vector<std::size_t>;
+                require(rs::lowest_roots(roots,1)==slots{1});
+                require(rs::lowest_roots(roots,2)==slots{1,2});
+                require(rs::lowest_roots(roots,3)==slots{0,1,2});
+                require(rs::lowest_roots(roots,5)==slots{0,1,2});
+                const cp::json tied=cp::json::array({root(0,0,0.4),root(1,1,0.3),root(2,2,0.4)});
+                require(rs::lowest_roots(tied,2)==slots{0,1});
+                require(rs::lowest_roots(cp::json::array(),1).empty());
+                // The view keeps the roots in use with their own slots, and only
+                // their metrics; the saved set itself is unchanged.
+                it::NodeDescription d;
+                d.kind="excited_set";
+                d.details={{"excited_node_version",1},{"n_roots",3},{"roots",roots},{"writers",1}};
+                d.metrics=cp::json::array();
+                for(int index=0;index<3;++index)
+                    d.metrics.push_back({{"subject",molresponse_v3::make_root_id(index)},{"metric","bsh_residual"},{"value",1e-5}});
+                const auto view=rs::roots_in_use(d,2);
+                require(view.details.at("n_roots")==2 && view.details.at("roots").size()==2);
+                require(view.details.at("roots")[0].at("slot")==1 && view.details.at("roots")[1].at("slot")==2);
+                require(view.metrics.size()==2 && view.metrics[0].at("subject")==molresponse_v3::make_root_id(1));
+                require(d.details.at("roots").size()==3 && d.metrics.size()==3);
+                require(rs::roots_in_use(d,3).details==d.details && rs::roots_in_use(d,4).metrics==d.metrics);
+                it::NodeDescription driven=d;driven.kind="driven";
+                require(rs::roots_in_use(driven,1).details==d.details);
+            }
             // The nearest saved frequency of the same ground state and model.
             {
                 const cp::json g1{{"saved_at","T1"}},g2{{"saved_at","T2"}},m{{"perturbation","dipole_z"}};
@@ -167,7 +201,8 @@ int main(int argc, char** argv) {
                 return std::string{};
             });
             // An excited-state set is one node: saved whole, reused from its
-            // stored metrics, resumed with added roots, refused with fewer.
+            // stored metrics, resumed with added roots, and with fewer roots
+            // requested than saved, the lowest used and every root kept.
             auto es_task=task;
             const auto es_record=[](int n) {
                 cp::json subjects=cp::json::array();
@@ -204,7 +239,18 @@ int main(int argc, char** argv) {
             rs::ExcitedSet es_more(world,root,ground,"es:tda",es_settings,request,ladder,three);
             require(es_more.has_saved() && !es_more.reusable() && es_more.plan().action==it::RestartAction::resume);
             auto one=es_task;one.record=es_record(1);
-            rejects([&]{rs::ExcitedSet fewer(world,root,ground,"es:tda",es_settings,request,ladder,one);});
+            {
+                rs::ExcitedSet fewer(world,root,ground,"es:tda",es_settings,request,ladder,one);
+                require(fewer.has_saved() && fewer.reusable() && fewer.holds_unused_roots());
+                require(fewer.description().details.at("roots").size()==1 &&
+                        fewer.description().details.at("roots")[0].at("omega")==0.5 &&
+                        fewer.expected().states==std::vector<std::string>{molresponse_v3::make_root_id(0)});
+                require(fewer.saved_metrics().states.size()==1);
+                require(fewer.load([](const auto& dir,const auto& d){
+                    return d.details.at("roots").size()==1 && std::filesystem::exists(dir/"root_1.00000");}));
+            }
+            require(rs::ExcitedSet(world,root,ground,"es:tda",es_settings,request,ladder,es_task)
+                        .description().details.at("roots").size()==2);
             auto moved_ground=ground;moved_ground.identity["saved_at"]="2026-11-24T00:00:00Z";
             rs::ExcitedSet es_guess(world,root,moved_ground,"es:tda",es_settings,request,ladder,es_task);
             require(es_guess.has_saved() && !es_guess.reusable());
@@ -213,7 +259,7 @@ int main(int argc, char** argv) {
                 std::size_t launches=0;std::string line;
                 std::ifstream history(folder/"history.jsonl");
                 while(std::getline(history,line)) launches+=cp::json::parse(line).contains("launch");
-                require(launches==5 && std::filesystem::is_directory(folder/"archive"));
+                require(launches==6 && std::filesystem::is_directory(folder/"archive"));
                 return std::string{};
             });
             const auto derived_task=rs::derived_task();

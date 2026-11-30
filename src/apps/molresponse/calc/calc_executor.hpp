@@ -266,7 +266,7 @@ inline nlohmann::json session_snapshot(const response_shared::Session &session) 
   std::vector<SnapshotNode> nodes;
   nodes.reserve(saved.size());
   for (const auto &[name, d] : by_name)
-    nodes.push_back({name, d, session.node_meets_request(name, d, by_name)});
+    nodes.push_back({name, session.in_use(name, d), session.node_meets_request(name, d, by_name)});
   return node_snapshot(nodes);
 }
 
