@@ -69,8 +69,9 @@ struct ResponseParameters : public QCCalculationParametersBase {
         if (key == "dipole") return retired("`properties [polarizability]` asks for the dipole response");
         if (key == "quadratic") return retired("`properties [hyperpolarizability]` asks for beta");
         if (key == "nuclear")
-            return retired("`properties [nuclear_states]` asks for the nuclear states alone; "
-                           "`properties [raman]` plans them for Raman");
+            return retired("`properties [raman]` is what computes Raman (it plans the nuclear states itself); "
+                           "`properties [nuclear_states]` is a diagnostic that solves the nuclear states "
+                           "without assembling a property");
         if (key == "raman.nuc_atom" || key == "raman.nuc_axis")
             return retired("give the coordinates as `raman.atoms [..]` and `raman.directions xyz`; "
                            "both empty means every atom along x, y and z with the normal-mode analysis");
@@ -242,10 +243,11 @@ struct ResponseParameters : public QCCalculationParametersBase {
         initialize<bool>("step_restrict", true, "Toggles step restriction");
         initialize<std::vector<std::string>>("requested_properties", {}, "retired: use `properties`");
         initialize<std::vector<std::string>>("properties", {},
-                                             "what to compute: polarizability, hyperpolarizability, raman, "
-                                             "nuclear_states (the nuclear states alone, at nuclear.frequencies "
-                                             "along nuclear.directions). Empty (default): none of these; excited "
-                                             "states are excited.num_states");
+                                             "what to compute: polarizability, hyperpolarizability, raman. "
+                                             "nuclear_states is a diagnostic: it solves the nuclear-displacement "
+                                             "states (at nuclear.frequencies along nuclear.directions) without "
+                                             "assembling any property; raman is what a user normally requests. "
+                                             "Empty (default): none of these; excited states are excited.num_states");
         initialize<std::string>("engine", "v3",
                                 "response engine backend: v3 (molresponse_v3 — alpha, beta, "
                                 "single-component raman; ES experimental). 'v2' was removed "
@@ -323,9 +325,10 @@ struct ResponseParameters : public QCCalculationParametersBase {
                                 "directions of the dipole response, letters out of xyz, e.g. xz");
         initialize<bool>("nuclear", false, "retired: use `properties [nuclear_states]`");
         initialize<std::string>("nuclear.directions", "xyz",
-                                "with properties [nuclear_states]: displacement directions, letters out of xyz");
+                                "diagnostic, with properties [nuclear_states]: displacement directions, "
+                                "letters out of xyz (Raman plans its own nuclear states)");
         initialize<std::vector<double>>("nuclear.frequencies", {0.0},
-                                        "with properties [nuclear_states]: frequencies, a list");
+                                        "diagnostic, with properties [nuclear_states]: frequencies, a list");
         initialize<int>("raman.nuc_atom", 0, "retired: use `raman.atoms`");
         initialize<int>("raman.nuc_axis", 2, "retired: use `raman.directions`");
         initialize<std::vector<int>>(

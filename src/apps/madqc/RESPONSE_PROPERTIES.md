@@ -17,8 +17,11 @@ and its current capability matrix see
 ## How property selection works
 
 The `response` block's `properties` list says what to compute:
-`properties [polarizability, hyperpolarizability, raman]`, any subset, plus
-`nuclear_states` for the nuclear states alone. It is empty by default; excited
+`properties [polarizability, hyperpolarizability, raman]`, any subset.
+`nuclear_states` is a diagnostic: it solves the nuclear-displacement states (at
+`nuclear.frequencies` along `nuclear.directions`) without assembling any
+property. For vibrational Raman request `raman`, which plans its own nuclear
+states. It is empty by default; excited
 states are asked for separately with `excited.num_states`. (Step 6.4 retired the
 flags `dipole`, `quadratic`, `property` and `nuclear`, and renamed
 `requested_properties` to `properties`.)

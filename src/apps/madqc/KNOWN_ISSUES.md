@@ -49,6 +49,40 @@ the run stopped with `faulty molecule input`. Now `Molecule::apply_pseudopotenti
 in the chemistry data directory, like the basis sets. See the madqc README,
 "Pseudopotentials".
 
+## Saved states in HDF5 are not available
+
+**What is refused.** `backend hdf5` in the io block is refused for every
+`--wf=scf` and `--wf=response` run, before any work:
+
+```text
+shared SCF checkpoints require native archives
+```
+
+So in this version the saved ground state and the saved response states are
+always native MADNESS archives. A run cannot write them as HDF5, and a restart
+cannot read HDF5. The response block's `hdf5` alias is retired (step 6.4): every
+response run that set it was refused anyway, after the SCF. The other workflows
+ignore the key, with a note in the log.
+
+**Why.** A saved state is a node folder (`src/madness/chem/NodeArchive.h`):
+a `description.json` and an `archive/` folder that the application fills. The
+ground state (`src/madness/chem/SCFCheckpoint.cc`) and the response
+(`shared_response_checkpoint.hpp`, `shared_es_checkpoint.hpp` in
+`src/apps/molresponse/solvers/`) fill it with native parallel archives only;
+none of them has an HDF5 path. The refusals are in
+`src/apps/madqc/WorkflowDriver.hpp` (`shared SCF checkpoints require native
+archives`) and, for the response, in `src/apps/molresponse/madqc_adapter.hpp`
+(`shared response restart uses native checkpoints`). The older HDF5 restart code
+of the response (`src/apps/molresponse/solvers/function_hdf5_io.hpp`) is still
+built in HDF5 builds but no madqc run reaches it. The `pymra_hdf5` seed (the
+`seed_es_from_hdf5` tool) is a seed, not a saved state, and still works.
+
+**What to try first.** Give the node writers an HDF5 form behind one
+interface, so a node's `archive/` holds either form and its `description.json`
+says which. Then lift the refusal for the ground state,
+check a restart from an HDF5 node against a native one, and only then do the
+same for the response nodes.
+
 ## Geometry optimization of the ground state
 
 **What fails.** `madqc --optimize --wf=scf` stops at the second geometry with

@@ -250,7 +250,9 @@ block are retired with a message naming both replacements. Also retired in step
 `seed.freq_tol` and `seed.es_y` (now `dalton.freq_tol` and `dalton.es_y`), the
 response `dalton.dir` and `hdf5` aliases (use the io block), and `beta.or`
 (not implemented). What to compute is one list, `properties` (default `[]`:
-polarizability, hyperpolarizability, raman, nuclear_states); the flags
+polarizability, hyperpolarizability, raman; `nuclear_states` is a diagnostic
+that solves the nuclear-displacement states without assembling a property, and
+`raman` is what a user normally requests); the flags
 `dipole`, `quadratic`, `property` and `nuclear` and the old name
 `requested_properties` are retired. Raman coordinates are `raman.atoms` and
 `raman.directions`; both empty (the default) is the full set with the
