@@ -1,6 +1,6 @@
 // madqc input rules: the run-wide `verbosity` key and the keys madqc retires
-// in every block, the keys retired because they do nothing, and unknown keys
-// as errors. Parse only;
+// in every block, the keys retired because they do nothing, unknown keys
+// as errors, and the response block's own `protocol` list. Parse only;
 // nothing is computed. `test_madqc_input --parse <wf> <deck> [<wf> <deck> ...]`
 // parses decks the way madqc does, without running them.
 #include <madness/chem/ParameterManager.hpp>
@@ -187,6 +187,48 @@ void unknown_key_cases(World& world, const fs::path& dir) {
           "an unknown key in a JSON deck");
 }
 
+/// The response block's own `protocol` list (step 6.3, check A1): unwritten it
+/// is empty and the response climbs the dft list; written, it must be a subset
+/// of the dft list, in order, ending at the same level.
+void response_protocol_cases(World& world, const fs::path& dir) {
+    const auto deck = [](const std::string& response) {
+        return cat({"dft\n  protocol [1e-4, 1e-6]\nend\n", response.empty() ? "" : "response\n  " + response + "\nend\n",
+                    molecule_block});
+    };
+    {
+        const auto pm = read_deck(world, dir, deck(""), "response");
+        check(!pm.get<ResponseParameters>().is_user_defined("protocol") && pm.get<ResponseParameters>().protocol().empty(),
+              "unwritten response protocol is empty: the response climbs the dft list");
+    }
+    for (const auto* written : {"protocol [1e-6]", "protocol [1e-4, 1e-6]"}) {
+        const auto error = read_error(world, dir, deck(written), "response");
+        check(error.empty(), std::string("response ") + written + " reads: " + error);
+    }
+    check(read_deck(world, dir, deck("protocol [1e-6]"), "response").get<ResponseParameters>().protocol() ==
+              std::vector<double>{1e-6},
+          "response protocol [1e-6] is read as written");
+    const std::vector<std::tuple<std::string, std::string, std::string>> refused{
+        {"protocol [1e-5, 1e-6]", "level 1e-05 is not a level of the dft `protocol` [1e-04, 1e-06]", "not a subset"},
+        {"protocol [1e-4]", "the response `protocol` ends at 1e-04 and the dft `protocol` at 1e-06", "a different final level"},
+        {"protocol []", "the response `protocol` list is empty", "an empty list"},
+        {"protocol [1e-6, 1e-4]", "in order, coarse to fine, without repeats", "the wrong order"},
+        {"protocol [1e-6, 1e-6]", "in order, coarse to fine, without repeats", "a repeated level"},
+    };
+    for (const auto& [written, message, what] : refused) {
+        const auto error = read_error(world, dir, deck(written), "response");
+        check(contains(error, message), cat({"response ", written, " (", what, ") is refused: got `", error, "`"}));
+    }
+    // The rules are the same in a JSON deck.
+    check(contains(read_error(world, dir,
+                              R"({"dft": {"protocol": [1e-4, 1e-6]}, "response": {"protocol": [1e-4]}})",
+                              "response", {"geometry", "he"}),
+                   "both lists must end at the same level"),
+          "a JSON deck's response protocol keeps the same rules");
+    // The pure rule, as the input reader calls it.
+    check(response_protocol_error({1e-4, 1e-6, 1e-8}, {1e-6, 1e-8}).empty(), "a final slice of the dft list is allowed");
+    check(response_protocol_error({1e-4, 1e-6, 1e-8}, {1e-4, 1e-8}).empty(), "a level may be skipped in the middle");
+}
+
 /// madqc --wf=<workflow> <deck>, parse only: the block structure and every
 /// group, as madqc reads them before any work. Prints one line per deck.
 int parse_decks(World& world, int argc, char** argv) {
@@ -243,6 +285,7 @@ int main(int argc, char** argv) {
         retired_print_level_cases(world, path);
         retired_key_cases(world, path);
         unknown_key_cases(world, path);
+        response_protocol_cases(world, path);
         world.gop.fence();
         if (world.rank() == 0) fs::remove_all(path);
         world.gop.sum(failures);

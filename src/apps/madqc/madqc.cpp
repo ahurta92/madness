@@ -108,6 +108,9 @@ void help(const std::string &wf) {
     print("(runs the ground-state SCF first, then linear/quadratic response)");
     print("\nexamples: ");
     print("madqc --wf=response h2o_response.in");
+    print("the response block's `protocol` list (optional) lets the response start at a");
+    print("finer level than the ground state: a subset of the dft `protocol`, in order,");
+    print("ending at the same last level, e.g. dft [1e-4, 1e-6] and response [1e-6]");
     print("see  madqc --print_parameters=response  for all response knobs");
   } else if (wf == "mp2" or wf == "cc2") {
     print("madqc --wf=cc2");

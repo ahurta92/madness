@@ -123,6 +123,10 @@ struct ResponseParameters : public QCCalculationParametersBase {
             "Excited-state plateau detector: minimum relative improvement of "
             "the gate distance over stall.window iterations to count as "
             "progress.");
+        initialize<std::vector<double>>("protocol", {},
+                                        "the response's own protocol levels; omitted: the dft block's list. "
+                                        "Each level must be a level of the dft list, in its order, and the last "
+                                        "must be the dft list's last");
         initialize<double>("maxrotn", .50, "Max orbital rotation per iteration");
         initialize<size_t>("maxsub", 8, "retired: use `freq.maxsub` or `excited.maxsub`");
         initialize<size_t>("freq.maxsub", 5,
@@ -381,6 +385,11 @@ public:
     }
     [[nodiscard]] size_t excited_maxiter() const {
         return get<size_t>("excited.maxiter");
+    }
+    /// The response's own protocol list as written; empty when the deck does
+    /// not write one (the response then climbs the dft block's list).
+    [[nodiscard]] std::vector<double> protocol() const {
+        return get<std::vector<double>>("protocol");
     }
     [[nodiscard]] size_t freq_maxsub() const {
         return get<size_t>("freq.maxsub");

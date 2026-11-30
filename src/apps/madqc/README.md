@@ -148,6 +148,35 @@ response
 end
 ```
 
+## The response's own protocol
+
+The response climbs the dft block's `protocol` list unless the response block
+writes its own. A response that starts from a good seed often does not need the
+coarse levels; the response block can then start at a finer one, while the
+ground state still climbs its whole list:
+
+```text
+dft
+    protocol  [1e-4, 1e-6]
+end
+response
+    protocol  [1e-6]
+end
+```
+
+The response list must be nonempty, every level must be a level of the dft
+list, in its order without repeats, and its last level must be the dft list's
+last (one calculation has one final accuracy). Anything else is an input error
+that names the level. madqc never chooses a response list by itself. The ground
+state finishes its list before the response starts, and the response
+reprojects that final ground state at each of its own levels. How each response
+state starts at its first level is unchanged: its own saved state, the nearest
+saved frequency, a seed the response `seed` names, the guess. A seed is
+projected at the first level of the response list.
+
+Starting at the final level saves the coarse-level updates but puts all the work
+at the expensive level, so without a good seed it is usually slower.
+
 ## Printed output and inputs
 
 `--print_parameters=dft` and `--print_parameters=response` use aligned columns,

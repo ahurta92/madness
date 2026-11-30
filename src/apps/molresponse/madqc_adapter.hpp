@@ -271,8 +271,26 @@ struct molresponse_v3_lib {
     response_timing.begin("response",{{"calculation_id","response"}});
     response_timing.begin("reference_and_input_setup");
     const auto shared_request = shared_response_request(rp);
-    std::vector<double> protocol = cp.protocol();
+    // The response climbs its own `protocol` list when the response block
+    // writes one (checked at input against the dft list: a subset in order,
+    // with the same last level), else the dft block's. Every response ladder
+    // below reads this one list: the plan's states, the scheduler, the
+    // session, the seed projection (at its first level) and the assembly (at
+    // its last). The ground state is not affected: it climbed its own list,
+    // and the response reprojects its final state at each response level.
+    const bool own_protocol = rp.is_user_defined("protocol");
+    std::vector<double> protocol = own_protocol ? rp.protocol() : cp.protocol();
     MADNESS_CHECK(!protocol.empty());
+    if (own_protocol) {
+      const auto ground = cp.protocol();
+      MADNESS_CHECK_THROW(!ground.empty() &&
+          std::abs(protocol.back() - ground.back()) <= 1e-12 * ground.back(),
+          "the response `protocol` must end at the dft `protocol`'s last level");
+      if (world.rank() == 0)
+        print("response: protocol " + protocol_rules::protocol_list_text(protocol) +
+              ", the response block's own (the ground state's is " +
+              protocol_rules::protocol_list_text(ground) + ")");
+    }
 
     // The Dalton import runs only when the response block names it with
     // `seed dalton`; a `dalton.dir` alone is not a reason to read anything.

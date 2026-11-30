@@ -10,6 +10,9 @@
 #include <madness/chem/pcm.h>
 #include <madness/mra/QCCalculationParametersBase.h>
 
+#include <cmath>
+#include <iomanip>
+#include <sstream>
 #include <type_traits>
 
 using namespace madness;
@@ -163,6 +166,64 @@ inline std::string madqc_retired_key(const std::string &block,
   return {};
 }
 
+namespace protocol_rules {
+/// "1e-04": a protocol level as the input rules print it.
+inline std::string protocol_level_text(double level) {
+  std::ostringstream text;
+  text << std::scientific << std::setprecision(0) << level;
+  return text.str();
+}
+inline std::string protocol_list_text(const std::vector<double> &levels) {
+  std::string text = "[";
+  for (std::size_t i = 0; i < levels.size(); ++i)
+    text += (i ? ", " : "") + protocol_level_text(levels[i]);
+  return text + "]";
+}
+inline bool same_protocol_level(double a, double b) {
+  return std::abs(a - b) <= 1e-12 * std::max(std::abs(a), std::abs(b));
+}
+} // namespace protocol_rules
+
+/// The rules for a response block's own `protocol` list, against the dft
+/// block's list: nonempty, every level a level of the dft list, in its order
+/// without repeats, and the same last level (one calculation has one final
+/// accuracy). The message for the first rule broken; empty when it holds.
+[[nodiscard]] inline std::string
+response_protocol_error(const std::vector<double> &ground,
+                        const std::vector<double> &response) {
+  if (response.empty())
+    return "the response `protocol` list is empty: omit the key to use the dft "
+           "block's list, or write at least its last level";
+  std::size_t previous = 0;
+  for (std::size_t i = 0; i < response.size(); ++i) {
+    const auto at = std::find_if(ground.begin(), ground.end(), [&](double level) {
+      return protocol_rules::same_protocol_level(level, response[i]);
+    });
+    if (at == ground.end())
+      return "response `protocol` level " +
+             protocol_rules::protocol_level_text(response[i]) +
+             " is not a level of the dft `protocol` " +
+             protocol_rules::protocol_list_text(ground) +
+             "; every response level must be a ground-state level";
+    const auto position = static_cast<std::size_t>(at - ground.begin());
+    if (i > 0 && position <= previous)
+      return "the response `protocol` " + protocol_rules::protocol_list_text(response) +
+             " must follow the dft `protocol` " +
+             protocol_rules::protocol_list_text(ground) +
+             " in order, coarse to fine, without repeats";
+    previous = position;
+  }
+  if (ground.empty() || !protocol_rules::same_protocol_level(response.back(), ground.back()))
+    return "the response `protocol` ends at " +
+           protocol_rules::protocol_level_text(response.back()) +
+           " and the dft `protocol` at " +
+           (ground.empty() ? std::string("nothing")
+                           : protocol_rules::protocol_level_text(ground.back())) +
+           ": both lists must end at the same level (one calculation has one "
+           "final accuracy)";
+  return {};
+}
+
 /// The rules madqc adds to every block of its input.
 inline ProgramInputRules madqc_input_rules() {
   ProgramInputRules rules;
@@ -251,11 +312,11 @@ public:
     cparam.set_derived_values(this->get<Molecule>());
     // Derived blocks inherit the numerical knobs of the dft block unless the
     // deck sets them in the derived block itself (set_derived_value never
-    // overrides a user-defined value). The response `protocol` ladder already
-    // comes from the dft block (there is no response-level protocol key; one in
-    // the response block is reported as an unknown parameter and ignored);
-    // dconv and maxiter used to be independent defaults (1e-6 / 25) that
-    // silently disagreed with the dft block.
+    // overrides a user-defined value). The response climbs the dft block's
+    // `protocol` list unless the response block writes its own, which must
+    // keep to response_protocol_error's rules (checked here, before anything
+    // runs); dconv and maxiter used to be independent defaults (1e-6 / 25)
+    // that silently disagreed with the dft block.
     // One level for the run: the io block's `verbosity`. The response reads it
     // directly (madqc_adapter.hpp); the ground state and cis read a number of
     // their own, so they get the matching print_level. Only a written verbosity
@@ -267,6 +328,10 @@ public:
       this->get<TDHFParameters>().set_user_defined_value("print_level", number);
     }
     auto &rp = this->get<ResponseParameters>();
+    if (rp.is_user_defined("protocol"))
+      if (const auto error = response_protocol_error(cparam.protocol(), rp.protocol());
+          !error.empty())
+        throw std::invalid_argument(error);
     // Response dconv: when the deck does not set it, derive it from the finest
     // protocol threshold as 100 x thresh. The solvers gate at 5 x max(thresh,
     // dconv) (convergence_policy.hpp). The factor is empirical: the BSH

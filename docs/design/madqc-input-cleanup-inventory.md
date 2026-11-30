@@ -5,6 +5,7 @@ Retired public inputs (rejected and omitted from listings): accuracy.*, converge
 | Remaining group | Why still present / next decision |
 | --- | --- |
 | convergence.* | Shared criteria/tolerances for all response states; provisional absolute defaults are documented in the response README. |
+| protocol | Added in step 6.3: the response's own protocol list. Omitted, the response climbs the dft block's list. Written, it must be a subset of the dft list in order, ending at the same last level (input error otherwise). It replaces the retired `seed.start_rung`, for any response run, not only seeded ones. |
 | excited.guess, excited.guess_basis, excited.maxsub, freq.maxsub | Retained guess selection and KAIN controls (excited.maxsub, default 8, and freq.maxsub, default 5: the largest number of previous iterates the KAIN solver keeps). Cold guesses select from the existing larger Ritz trial space; no BSH/KAIN warmup updates. The old guess iteration budget is retired. |
 | kain.min_residual | Existing residual-dependent KAIN gate used by older solver paths; shared FD advancement currently uses its separate KAIN adapter. Decide its shared applicability explicitly. |
 | hdf5 | Legacy optional backend. Shared checkpoints use native archives; HDF5 is outside the initial unification release. |
