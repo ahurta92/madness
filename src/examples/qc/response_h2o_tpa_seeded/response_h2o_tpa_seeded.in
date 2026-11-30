@@ -6,7 +6,7 @@
 # h2o.mol, output h2o_tpa.out; DALTON omega 0.32186 / 0.38334, D_linear 2.19 /
 # 21.0). The seed reaches every stage: the SCF starts from the molden orbitals,
 # the ES solve from the EXCITLAB eigenvectors, and the derived 2PA legs from
-# the nearest DIPLEN record at DALTON's omega_f/2 (seed.freq_tol). The answer
+# the nearest DIPLEN record at DALTON's omega_f/2 (dalton.freq_tol). The answer
 # must match the cold case; the iteration count is what the seed buys. At this
 # protocol level it matches to about the gates (omega ~1e-4, D ~0.5%; see check.json).
 #
@@ -38,7 +38,6 @@ end
 
 response
     requested_properties  []
-    excited.enable        true
     excited.num_states    2
     excited.tda           false
     excited.tpa           true
@@ -48,7 +47,7 @@ response
     freq.maxiter          60
     excited.maxiter       60
     seed                  dalton
-    seed.freq_tol         0.01
+    dalton.freq_tol         0.01
 end
 
 molecule

@@ -32,7 +32,7 @@ those runs comparable.
 |---|---|---|---|
 | Excited states, TDA | `seed_from_dalton` | `RSPVEC` (excitation eigenvectors) | ✅ |
 | Excited states, Full/RPA | `seed_from_dalton --full` | `RSPVEC` (X and Y blocks) | ✅ |
-| Frequency-dependent response | in-solver, response `seed dalton` | `RSPVEC` (linear-response N(ω), exact frequency; `seed.freq_tol` for nearest) | ✅ |
+| Frequency-dependent response | in-solver, response `seed dalton` | `RSPVEC` (linear-response N(ω), exact frequency; `dalton.freq_tol` for nearest) | ✅ |
 | Excited states, in-solver | response `seed dalton` | `RSPVEC` (EXCITLAB records) | ✅ |
 | Ground state, in-solver | dft `seed dalton` (madqc pre-run hook, `seeds/ground_state/`) | `molden.inp` | ✅ |
 
@@ -154,15 +154,15 @@ io
 end
 response
   seed            dalton                    # response states start from the RSPVEC records
-  seed.freq_tol   0.01                      # nearest DALTON N(ω) for legs not in the RSPVEC
-  seed.es_y       zero                      # zero | dalton: write the DALTON Y block into the ES seed?
+  dalton.freq_tol 0.01                      # nearest DALTON N(ω) for legs not in the RSPVEC
+  dalton.es_y     zero                      # zero | dalton: write the DALTON Y block into the ES seed?
 end
 ```
 
 `dalton.dir` and the backend are deck-level (`io`) because they serve every
-stage — the SCF, the frequency-dependent legs and the excited states; the
-response-block `dalton.dir` / `hdf5` remain as aliases and lose when both are
-given.
+stage — the SCF, the frequency-dependent legs and the excited states. The
+response-block `dalton.dir` and `hdf5` aliases are retired (step 6.4), and
+`seed.freq_tol` / `seed.es_y` are now `dalton.freq_tol` / `dalton.es_y`.
 
 - **Ground state.** With dft `seed dalton`, `madqc` installs a pre-run hook on the
   SCF application: when the ground state has no saved state (or `restart none`),
@@ -173,7 +173,7 @@ given.
   wins over the seed.
 - **Frequency-dependent response.** A dipole FD leg whose frequency matches an
   `XDIPLEN` record to 1e-9 au starts from that vector. Derived legs (the two-photon
-  legs at ω_f/2) never match; `seed.freq_tol > 0` takes the closest record within
+  legs at ω_f/2) never match; `dalton.freq_tol > 0` takes the closest record within
   the tolerance as its seed (`seed_kind = dalton_nearest` in the metadata).
 - **Excited states.** `EXCITLAB` records (sorted by energy) become the seed
   `<run>/seeds/response/excited-<model>/` at the active protocol, gauge-rotated
@@ -186,7 +186,7 @@ given.
   MRA operator and ran to the −ε_core ghost within three iterations on H₂O, LiH
   and C₂H₄ (2026-09-10), with or without the DALTON de-excitation block; the
   TDA-converged start the cold path provides is what the Full solver needs.
-  `seed.es_y` (`zero` default, `dalton`) selects whether the DALTON Y block is
+  `dalton.es_y` (`zero` default, `dalton`) selects whether the DALTON Y block is
   written into the bundle at all; it is discarded by the warm-up either way.
 
   The standalone tool `seed_from_dalton --roots=... --omegas=...` indexes

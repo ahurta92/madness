@@ -245,7 +245,11 @@ two-photon absorption) and the excited states (`excited.`):
 | `kain_start_residual`: KAIN only below this BSH residual | 0.1 | 0.1 after a seed or saved roots; 0 after the solver's own warm-up, unless written |
 
 The plain `maxiter`, `kain`, `kain.min_residual` and `maxrotn` of the response
-block are retired with a message naming both replacements. The response no
+block are retired with a message naming both replacements. Also retired in step
+6.4: `excited.enable` (`excited.num_states` > 0 says it; the default is 0),
+`seed.freq_tol` and `seed.es_y` (now `dalton.freq_tol` and `dalton.es_y`), the
+response `dalton.dir` and `hdf5` aliases (use the io block), and `beta.or`
+(not implemented). The response no
 longer copies the dft block's `maxiter`.
 
 The convergence targets are shared: `convergence.bsh_residual`,

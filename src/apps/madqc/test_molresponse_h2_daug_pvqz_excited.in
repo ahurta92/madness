@@ -12,7 +12,6 @@ response
     dipole true
     dipole.directions z
     dipole.frequencies [0.0]
-    excited.enable true
     excited.num_states 32
     excited.tda false
     freq.maxiter 80

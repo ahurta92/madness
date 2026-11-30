@@ -86,7 +86,7 @@ caveat:** for dynamic β, make sure all VBC contributions reach the top protocol
 |------|---------|
 | `quadratic true` | compute β from the defined perturbations (adds `hyperpolarizability`) |
 | (default) | second-harmonic generation β(−2ω; ω, ω) |
-| `beta.or true` | optical rectification β(0; ω, −ω): not implemented, refused |
+| `beta.or true` | optical rectification β(0; ω, −ω): not implemented; the key is retired and refused at input |
 | `dipole.frequencies` | the ω used to form the β process |
 
 ```text
@@ -151,8 +151,7 @@ treat ES results as experimental and check residuals.
 
 | Knob | Meaning |
 |------|---------|
-| `excited.enable true` | run the excited-state bundle |
-| `excited.num_states N` | number of roots to target |
+| `excited.num_states N` | number of roots to compute; 0 (the default) computes none |
 | `excited.tda true` | Tamm-Dancoff approximation; `false` = full RPA (X,Y) |
 | `excited.maxiter` | the most iterations at each protocol level (default 25) |
 | `excited.maxsub` | the largest number of previous iterates the KAIN solver keeps (default 8) |
@@ -160,7 +159,6 @@ treat ES results as experimental and check residuals.
 
 ```text
 response
-    excited.enable  true
     excited.num_states 3
     excited.tda     true
 end

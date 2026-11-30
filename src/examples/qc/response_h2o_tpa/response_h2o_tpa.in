@@ -25,7 +25,6 @@ end
 
 response
     requested_properties  []
-    excited.enable        true
     excited.num_states    2
     excited.tda           false
     excited.tpa           true

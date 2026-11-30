@@ -50,19 +50,15 @@
 
 namespace molresponse_v3 {
 
-/// Run-wide seed directory: `io.dalton.dir` (ParameterManager IOParameters)
-/// wins; the response-block `dalton.dir` is the alias. Same rule for HDF5:
-/// `io.backend hdf5` or the alias `response.hdf5`.
+/// Run-wide seed directory: the io block's `dalton.dir` (the response-block
+/// alias is retired, step 6.4). HDF5: the io block's `backend`.
 template <typename Params>
 inline std::string effective_dalton_dir(const Params &params) {
-  const std::string io_dir = params.template get<IOParameters>().dalton_dir();
-  if (!io_dir.empty()) return io_dir;
-  return params.template get<ResponseParameters>().dalton_dir();
+  return params.template get<IOParameters>().dalton_dir();
 }
 template <typename Params>
 inline bool effective_hdf5(const Params &params) {
-  return params.template get<IOParameters>().hdf5() ||
-         params.template get<ResponseParameters>().hdf5();
+  return params.template get<IOParameters>().hdf5();
 }
 
 // ---------------------------------------------------------------------------
@@ -414,14 +410,9 @@ struct molresponse_v3_lib {
       // source, which the planner does not build yet (beta_vbc_pairs returns
       // no pair for OR): the legs would solve and beta would silently be
       // absent (review finding C10).
-      if (rp.beta_or())
-        throw std::runtime_error(
-            "response: beta.or (optical rectification) is not implemented — its "
-            "quadratic source needs signed-frequency legs. Drop beta.or for SHG "
-            "(or static, at frequency 0) beta.");
       ResponsePropertyRequest r;
       r.kind = ResponsePropertyKind::Hyperpolarizability;
-      r.beta_process = rp.beta_or() ? BetaProcess::OR : BetaProcess::SHG;
+      r.beta_process = BetaProcess::SHG;  // beta.or is retired (not implemented)
       // Deck `beta.frequencies` restricts the driver frequencies (and thus the
       // 2w legs) to the ones actually wanted; empty = the whole dipole grid.
       const auto bf = rp.beta_frequencies();
@@ -577,7 +568,7 @@ struct molresponse_v3_lib {
     // Deck `subworld_ranks R` -> universe-level split into subworlds of R ranks
     // that may span nodes (large-system regime); 0 keeps per-node packing.
     in.settings.fd_subworld_ranks = std::max(0, rp.subworld_ranks());
-    // Response `seed dalton` + `seed.freq_tol` -> nearest-frequency DALTON seed for
+    // Response `seed dalton` + `dalton.freq_tol` -> nearest-frequency DALTON seed for
     // the derived (two-photon) FD legs (calc_executor solve_fd seam).
     in.settings.dalton_dir    = dalton_dir;
     in.settings.seed_freq_tol = rp.seed_freq_tol();

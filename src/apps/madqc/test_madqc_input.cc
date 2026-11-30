@@ -260,6 +260,42 @@ void convergence_override_cases(World& world, const fs::path& dir) {
     }
 }
 
+/// Step 6.4 commit 3: small renames and retirements.
+void renamed_key_cases(World& world, const fs::path& dir) {
+    const auto response = [](const std::string& lines) { return cat({"response\n", lines, "end\n", molecule_block}); };
+    for (const auto& [line, replacement] : std::vector<std::pair<std::string, std::string>>{
+             {"excited.enable true", "`excited.num_states N`"},
+             {"seed.freq_tol 0.01", "`dalton.freq_tol`"},
+             {"seed.es_y zero", "`dalton.es_y`"},
+             {"dalton.dir /tmp", "in the io block"},
+             {"beta.or true", "not implemented"},
+             {"hdf5 true", "HDF5 restart is not supported"}}) {
+        const auto key = line.substr(0, line.find(' '));
+        const auto error = read_error(world, dir, response(cat({"  ", line, "\n"})), "response");
+        check(contains(error, cat({"`", key, "` has been retired"})) && contains(error, replacement),
+              cat({"response ", key, " is retired naming ", replacement, "; got: ", error}));
+    }
+    {
+        const auto pm = read_deck(world, dir, response("  dipole.directions z\n"), "response");
+        const auto& rp = pm.get<ResponseParameters>();
+        check(rp.excited_num_states() == 0 && !rp.excited_enable(), "no excited states unless excited.num_states > 0");
+    }
+    {
+        const auto pm = read_deck(world, dir, response("  excited.num_states 2\n"), "response");
+        check(pm.get<ResponseParameters>().excited_enable(), "excited.num_states 2 turns excited states on");
+    }
+    {
+        const auto pm = read_deck(world, dir, response("  dalton.freq_tol 0.01\n  dalton.es_y dalton\n"), "response");
+        const auto& rp = pm.get<ResponseParameters>();
+        check(rp.seed_freq_tol() == 0.01 && rp.seed_es_y() == "dalton", "dalton.freq_tol and dalton.es_y read");
+    }
+    const ResponseParameters rp;
+    for (const auto* key : {"excited.enable", "seed.freq_tol", "seed.es_y", "dalton.dir", "beta.or", "hdf5"})
+        check(!rp.visible_input(key), cat({"the listing leaves out response ", key}));
+    for (const auto* key : {"dalton.freq_tol", "dalton.es_y", "excited.num_states"})
+        check(rp.visible_input(key), cat({"the listing shows ", key}));
+}
+
 void unknown_key_cases(World& world, const fs::path& dir) {
     // Every block: the error names the key and the block.
     for (const auto* block : {"dft", "response", "nemo", "oep", "cc2", "tdhf", "pcm", "optimization", "io"})
@@ -493,6 +529,7 @@ int main(int argc, char** argv) {
         retired_key_cases(world, path);
         solver_settings_cases(world, path);
         convergence_override_cases(world, path);
+        renamed_key_cases(world, path);
         unknown_key_cases(world, path);
         response_protocol_cases(world, path);
         pseudopotential_cases(world, path);

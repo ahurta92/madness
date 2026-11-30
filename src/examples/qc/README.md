@@ -427,7 +427,7 @@ A run that succeeds, a crash that leaves no record, and a failure for some other
 
 | Case | Refused because |
 |---|---|
-| `response_he_beta_or_refused` | `beta.or`: no quadratic source for optical rectification yet |
+| `response_he_beta_or_refused` | `beta.or`: no quadratic source for optical rectification yet; the key is retired, so the deck is refused at input |
 | `response_he_raman_bad_atom` | `raman.nuc_atom` beyond the molecule |
 | `response_he_lda_beta_refused` | β on a DFT ground state, which needs the unimplemented g''_xc |
 

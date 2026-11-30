@@ -18,6 +18,8 @@ A qctest case is a self-contained directory (see src/examples/qc/README.md):
     <case>/reference/<case>.results.json    compared numerically (checks on results)
     <case>/reference/<case>.calc_info.json  compared numerically (checks on calc_info)
     <case>/reference/<case>.out             for humans; never compared
+A refusal case with "file": "input" expects the deck to be refused while it is
+read: non-zero exit, the message in the run log, and no results.json.
 
 A ground-state or response run (madqc --wf=scf / --wf=response) writes
 results.json and no calc_info.json, so its case has no calc_info reference and
@@ -560,6 +562,22 @@ def check_expected_error(output, exitcode, expected, kind=DEFAULT_FILE):
     return False
 
 
+def check_input_refusal(logfile, exitcode, expected, results):
+    """A deck refused while it is read ("file": "input"): madqc exits non-zero
+    before any work, so no results.json exists and the reason is in the log."""
+    if exitcode == 0:
+        print(f"FAILED: expected the deck to be refused ({expected!r}), but the run exited 0")
+        return False
+    if results.is_file():
+        print(f"FAILED: {results.name} exists, so the run started work before refusing the deck")
+        return False
+    if expected in logfile.read_text(errors="replace"):
+        print(f"refused at input as expected: {expected!r}")
+        return True
+    print(f"FAILED: the log does not contain {expected!r}")
+    return False
+
+
 def check_expected_files(workdir, patterns):
     """Every glob in `patterns` (relative to workdir) must match at least one file.
 
@@ -658,6 +676,11 @@ def main():
             return 0
         # The case's "file" names where the failure is recorded (default calc_info).
         kind = check.get("file", DEFAULT_FILE)
+        if kind == "input":
+            ok = check_input_refusal(workdir / f"{case.name}.run.log", exitcode,
+                                     check["expect_error"], files["results"][0])
+            print("final success:", ok)
+            return 0 if ok else 1
         if kind not in FILES:
             sys.exit(f"qctest: unknown file {kind!r}; expected one of {FILES}")
         ok = check_expected_error(files[kind][0], exitcode, check["expect_error"], kind)

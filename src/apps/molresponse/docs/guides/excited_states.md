@@ -75,8 +75,7 @@ dft
     protocol  [1e-4, 1e-6]
 end
 response
-    excited.enable      true
-    excited.num_states  4          # number of roots
+    excited.num_states  4          # number of roots; 0 (default) = none
     excited.tda         false      # false = Full/RPA (default); true = TDA
 end
 ```

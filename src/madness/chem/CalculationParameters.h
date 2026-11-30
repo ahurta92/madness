@@ -191,7 +191,7 @@ struct CalculationParameters : public QCCalculationParametersBase {
 		initialize<bool>  ("plotcoul",false,"If true plot the total coulomb potential at convergence");
 		initialize<bool>  ("plotcube",false,"If true also write Gaussian .cube files (for Avogadro/VMD) alongside .dx");
 		initialize<std::string> ("localize","new","localization method",{"pm","boys","new","new_sys","cholesky","canon"});
-		initialize<std::string> ("pointgroup","c1","use point (sub) group symmetry if not localized",{"c1","c2","ci","cs","c2v","c2h","d2","d2h"});
+		initialize<std::string> ("pointgroup","c1","use point (sub) group symmetry if not localized; read by nemo and oep only",{"c1","c2","ci","cs","c2v","c2h","d2","d2h"});
 		initialize<std::string>("restart","auto","what to do with the saved state of this run: auto uses it "
 				"when there is one, none sets it aside (the next save replaces it), read_only uses it "
 				"without iterating. The retired values iterate, ao and nwchem stay registered and give "
@@ -211,7 +211,7 @@ struct CalculationParameters : public QCCalculationParametersBase {
 		initialize<bool>  ("no_compute",false,"RETIRED -- use restart=read_only");
 		initialize<bool>  ("save",true,"if true save orbitals to disk");
 		initialize<int>   ("maxsub",10,"size of iterative subspace ... set to 0 or 1 to disable");
-		initialize<double> ("orbitalshift",0.0,"scf orbital shift: shift the occ orbitals to lower energies");
+		initialize<double> ("orbitalshift",0.0,"scf orbital shift: shift the occ orbitals to lower energies; nemo only");
 		initialize<int>    ("npt_plot",101,"no. of points to use in each dim for plots");
 //		initialize<Tensor<double> > ("plot_cell",Tensor<double>(),"lo hi in each dimension for plotting (default is all space)");
 		initialize<std::vector<double> > ("plot_cell",std::vector<double>(),"lo hi in each dimension for plotting (default is all space)");

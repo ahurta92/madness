@@ -64,6 +64,17 @@ struct ResponseParameters : public QCCalculationParametersBase {
         if (key == "xc" || key == "hfexalg" || key == "deriv" || key == "dft_deriv" || key == "localize")
             return retired("the response uses the ground state's value; set `" + key + "` in the dft block");
         if (key == "engine") return retired("molresponse_v3 is the only response engine; delete the line");
+        if (key == "excited.enable")
+            return retired("`excited.num_states N` with N > 0 computes N excited states; 0 (the default) none");
+        if (key == "seed.freq_tol" || key == "seed.es_y")
+            return retired("it is Dalton-only and is now `dalton." + key.substr(5) + "`");
+        if (key == "dalton.dir") return retired("set `dalton.dir` in the io block (it already won over this alias)");
+        if (key == "beta.or")
+            return retired("optical rectification is not implemented (its quadratic source needs "
+                           "signed-frequency legs); drop it for SHG or static beta");
+        if (key == "hdf5")
+            return retired("the response's restart files are native archives; HDF5 restart is not supported, "
+                           "and every run that set it was refused");
         // Step 6.4: each response solver has its own iteration settings.
         for (const auto& [old_key, leaf] : std::initializer_list<std::pair<const char*, const char*>>{
                  {"maxiter", "maxiter"}, {"kain", "kain"}, {"kain.min_residual", "kain_start_residual"},
@@ -229,17 +240,16 @@ struct ResponseParameters : public QCCalculationParametersBase {
                                 "single-component raman; ES experimental). 'v2' was removed "
                                 "(M1) and is rejected with a migration hint.",
                                 {"v2", "v3"}); // retired: removed_input
-        initialize<bool>("hdf5", false,
-                         "opt-in HDF5-backed response-state restart I/O (writes .h5 "
-                         "archives; readers auto-detect). Requires a build with "
-                         "-DMADNESS_ENABLE_HDF5=ON; closed-shell states only.");
+        initialize<bool>("hdf5", false, "retired: HDF5 restart is not supported by the response");
         initialize<int>("subworlds", 0,
-                        "fan independent FD response states across this many "
-                        "node-aligned subworlds (F2 state-parallel path); 0 = "
+                        "fan independent frequency-response states across this many "
+                        "node-aligned subworlds (F2 state-parallel path; the excited "
+                        "states always run on one World); 0 = "
                         "single-World reference path. Use <= nodes, and note "
                         "PMIx on some clusters caps tasks/node at 2.");
         initialize<int>("subworld_ranks", 0,
-                        "ranks per state-parallel subworld (large-system regime). "
+                        "ranks per state-parallel subworld for the frequency-response "
+                        "states (large-system regime). "
                         "> 0 switches the fan-out to a universe-level contiguous "
                         "split: G = min(items, universe_ranks / subworld_ranks) "
                         "subworlds that may span nodes (e.g. 64 = 8 nodes x 8 ranks "
@@ -248,9 +258,7 @@ struct ResponseParameters : public QCCalculationParametersBase {
         initialize<bool>("beta.shg", true,
                          "compute only SHG beta triplets (omegaB=omegaC, "
                          "omegaA=-(omegaB+omegaC))");
-        initialize<bool>("beta.or", false,
-                         "compute only optical-rectification beta triplets "
-                         "(omegaB=0, omegaA=-omegaC)");
+        initialize<bool>("beta.or", false, "retired: optical rectification is not implemented");
         initialize<bool>("beta.all_triplets", false, "compute full beta triplet grid over all (omegaB, omegaC) pairs");
         initialize<std::vector<double>>("beta.frequencies", {},
                                         "driver frequencies for the hyperpolarizability (SHG: legs at w and 2w). "
@@ -269,14 +277,16 @@ struct ResponseParameters : public QCCalculationParametersBase {
         initialize<bool>("force_retry_removed_frequencies", false,
                          "allow retry of frequencies previously marked "
                          "remove_from_frequency_set");
-        initialize<bool>("excited.enable", false, "enable excited-state bundle planning metadata scaffolding");
-        initialize<size_t>("excited.num_states", 1, "number of excited states to target when enabled");
+        initialize<bool>("excited.enable", false, "retired: `excited.num_states` > 0 turns excited states on");
+        initialize<size_t>("excited.num_states", 0, "number of excited states (roots) to compute; 0: none");
         initialize<bool>("excited.tda", false, "use Tamm-Dancoff approximation in excited-state stage");
         initialize<bool>("excited.tpa", false,
-                         "two-photon absorption: with excited.enable, also "
-                         "solve the derived dipole FD legs at half of each "
+                         "two-photon absorption: with excited.num_states > 0, also "
+                         "solve the derived dipole legs at half of each "
                          "converged root energy (3 per root) and run the 2PA "
-                         "residue contraction. Off = roots only.");
+                         "residue contraction. Off = roots only. The legs are "
+                         "frequency-response states: they iterate with the freq.* "
+                         "settings, and a Dalton seed reaches them through dalton.freq_tol.");
         initialize<size_t>("excited.guess_max_iter", 5, "maximum iterations for excited-state guess stage");
         initialize<size_t>("excited.owner_group", 0, "subgroup lane reserved for excited-state bundle execution");
         initialize<std::string>("excited.guess", "solid_harmonics",
@@ -335,20 +345,16 @@ struct ResponseParameters : public QCCalculationParametersBase {
                                 "seed functions for response states that have no saved state, named by "
                                 "their source. A seed in seeds/response/ is used only when this key names "
                                 "the source its lineage records; any other is ignored with one line. "
-                                "dalton: the Dalton seeds (written by madqc from `dalton.dir`, the io "
-                                "block's or this block's alias, or by the seed_from_dalton tool); madqc "
+                                "dalton: the Dalton seeds (written by madqc from the io block's "
+                                "`dalton.dir`, or by the seed_from_dalton tool); madqc "
                                 "imports the missing ones from `dalton.dir`, which is required. "
                                 "pymra_hdf5: the seeds written by the seed_es_from_hdf5 tool. "
                                 "`dalton.dir` without a `seed dalton` is an input error.",
                                 {"none", "dalton", "pymra_hdf5"});
-        initialize<std::string>("dalton.dir", "",
-                                "with `seed dalton`: path to a DALTON linear-response output "
-                                "directory (molden.inp + RSPVEC, loose or in the *.tar.gz), an alias "
-                                "of the io block's `dalton.dir`. The planned dipole FD states start "
-                                "from the projected RSPVEC vectors. Import-only — madness never "
-                                "invokes DALTON. Geometry fingerprint mismatch is a hard error; "
-                                "frequencies must match exactly 1-to-1.");
-        initialize<std::string>("seed.es_y", "zero",
+        initialize<std::string>("dalton.dir", "", "retired: set `dalton.dir` in the io block");
+        initialize<std::string>("seed.es_y", "zero", "retired: use `dalton.es_y`", {"dalton", "zero"});
+        initialize<double>("seed.freq_tol", 0.0, "retired: use `dalton.freq_tol`");
+        initialize<std::string>("dalton.es_y", "zero",
                                 "excited-state seed from `seed dalton`: y block = 'dalton' (DALTON de-excitation "
                                 "vector, -sqrt2 Y) or 'zero' (X only; the Full solver builds y as after a TDA "
                                 "warmup). 2026-09-10: the DALTON y block made the seeded RPA solve diverge "
@@ -359,7 +365,7 @@ struct ResponseParameters : public QCCalculationParametersBase {
                          "directly from the seed at the active protocol level (no TDA warmup); true = run the "
                          "KAIN-free TDA warmup from the seed's X block first, then promote to Full. "
                          "Diagnostic knob (2026-09-10); the seeded workflow wants false.");
-        initialize<double>("seed.freq_tol", 0.0,
+        initialize<double>("dalton.freq_tol", 0.0,
                            "nearest-frequency DALTON seed for FD legs whose frequency is NOT "
                            "in the RSPVEC (the derived two-photon legs at omega_f/2: MADNESS's "
                            "omega_f differs from DALTON's by ~1e-3 au). 0 (default) = exact "
@@ -384,9 +390,6 @@ struct ResponseParameters : public QCCalculationParametersBase {
 public:
     using QCCalculationParametersBase::read_input_and_commandline_options;
 
-    [[nodiscard]] bool hdf5() const {
-        return get<bool>("hdf5");
-    }
 
     [[nodiscard]] int subworlds() const {
         return get<int>("subworlds");
@@ -414,9 +417,6 @@ public:
     [[nodiscard]] bool quadratic() const {
         return get<bool>("quadratic");
     }
-    [[nodiscard]] std::string dalton_dir() const {
-        return get<std::string>("dalton.dir");
-    }
     /// the response block's `seed`: "none" or "dalton"
     [[nodiscard]] std::string seed() const {
         return get<std::string>("seed");
@@ -425,10 +425,10 @@ public:
         return get<bool>("seed.es_warmup");
     }
     [[nodiscard]] std::string seed_es_y() const {
-        return get<std::string>("seed.es_y");
+        return get<std::string>("dalton.es_y");
     }
     [[nodiscard]] double seed_freq_tol() const {
-        return get<double>("seed.freq_tol");
+        return get<double>("dalton.freq_tol");
     }
     [[nodiscard]] int stall_window() const {
         return get<int>("stall.window");
@@ -442,17 +442,15 @@ public:
     [[nodiscard]] std::vector<std::string> requested_properties() const {
         return get<std::vector<std::string>>("requested_properties");
     }
-    [[nodiscard]] bool beta_or() const {
-        return get<bool>("beta.or");
-    }
     [[nodiscard]] std::vector<double> beta_frequencies() const {
         return get<std::vector<double>>("beta.frequencies");
     }
     [[nodiscard]] bool dipole() const {
         return get<bool>("dipole");
     }
+    /// Excited states are computed when the deck asks for at least one root.
     [[nodiscard]] bool excited_enable() const {
-        return get<bool>("excited.enable");
+        return excited_num_states() > 0;
     }
     [[nodiscard]] bool excited_tpa() const {
         return get<bool>("excited.tpa");

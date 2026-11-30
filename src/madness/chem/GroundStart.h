@@ -124,7 +124,7 @@ struct SeedInput {
     std::string seed_file;                ///< dft `seed_file`
     std::string io_dalton_dir;            ///< io `dalton.dir`
     std::string response_seed = "none";   ///< response `seed`
-    std::string response_dalton_dir;      ///< response `dalton.dir` (alias of the io one)
+    std::string response_dalton_dir;      ///< retired response alias (step 6.4); madqc passes it empty
 };
 
 /// The input error, or an empty string. A seed needs its location key, and a

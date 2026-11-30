@@ -24,7 +24,6 @@ response
     convergence.bsh_residual 0.0005
     convergence.density_change 0.0005
     convergence.energy_change 0.0005
-    excited.enable         true
     excited.num_states     1
     excited.tda            false
     freq.maxiter   20

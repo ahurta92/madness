@@ -115,8 +115,7 @@ inline void run_workflow(madness::World &world,
   // set only with the seed that names it. Checked once, before any work.
   if (const auto error = madness::seed_input_error(
           {scf_parameters.seed(), scf_parameters.nwfile(), scf_parameters.seed_file(),
-           pm.get<IOParameters>().dalton_dir(), pm.get<ResponseParameters>().seed(),
-           pm.get<ResponseParameters>().dalton_dir()});
+           pm.get<IOParameters>().dalton_dir(), pm.get<ResponseParameters>().seed(), {}});
       !error.empty())
     throw std::runtime_error(error);
   const bool shared_scf = user_workflow == "scf" || user_workflow == "response";
@@ -156,7 +155,6 @@ inline void run_workflow(madness::World &world,
             std::filesystem::absolute(d).lexically_normal().string());
     };
     absolute_dalton_dir(pm.get<IOParameters>());
-    absolute_dalton_dir(pm.get<ResponseParameters>());
     // `seed_file` likewise names a file beside the deck.
     {
       auto &scf = pm.get<CalculationParameters>();
@@ -183,8 +181,7 @@ inline void run_workflow(madness::World &world,
     const bool is_response_wf =
         workflow_builders::workflow_kind_from_name(user_workflow) ==
         workflow_builders::WorkflowKind::Response;
-    const bool deck_io_hdf5 =
-        pm.get<IOParameters>().hdf5() || pm.get<ResponseParameters>().hdf5();
+    const bool deck_io_hdf5 = pm.get<IOParameters>().hdf5();
     if (deck_io_hdf5 && is_response_wf) {
 #ifdef MADNESS_HAS_HDF5
       molresponse_v3::set_hdf5_io_enabled(true);

@@ -8,9 +8,9 @@ Retired public inputs (rejected and omitted from listings): accuracy.*, converge
 | protocol | Added in step 6.3: the response's own protocol list. Omitted, the response climbs the dft block's list. Written, it must be a subset of the dft list in order, ending at the same last level (input error otherwise). It replaces the retired `seed.start_rung`, for any response run, not only seeded ones. |
 | excited.guess, excited.guess_basis, excited.maxsub, freq.maxsub | Retained guess selection and KAIN controls (excited.maxsub, default 8, and freq.maxsub, default 5: the largest number of previous iterates the KAIN solver keeps). Cold guesses select from the existing larger Ritz trial space; no BSH/KAIN warmup updates. The old guess iteration budget is retired. |
 | freq.* / excited.* iteration settings | Step 6.4: `maxiter`, `kain`, `maxsub`, `maxrotn` and `kain_start_residual` for each solver. The shared `maxiter`, `kain`, `kain.min_residual` and `maxrotn` are retired, and the response no longer copies the dft `maxiter`. |
-| hdf5 | Legacy optional backend. Shared checkpoints use native archives; HDF5 is outside the initial unification release. |
+| hdf5 | Retired in step 6.4: every response run that set it was refused (shared checkpoints are native archives). |
 | subworlds/subworld_ranks | The scheduling interface (state_parallel* had no reader and is retired). Shared native sessions now follow participating Worlds. |
-| seed.es_y, seed.freq_tol, dalton.dir | Active import behavior, distinct from the retired automatic stage-selection/warmup controls. |
+| dalton.es_y, dalton.freq_tol | Active Dalton import settings (step 6.4: renamed from seed.es_y and seed.freq_tol; the response `dalton.dir` alias is retired, the io block's is the only one). |
 
 Layout update, November 20: SCF/response single-point stores now live at the run
 root, with separate analysis directories; see the

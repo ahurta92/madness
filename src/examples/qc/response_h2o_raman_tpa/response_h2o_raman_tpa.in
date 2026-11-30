@@ -35,7 +35,6 @@ response
     requested_properties  [polarizability, raman]
     raman.nuc_atom        0
     raman.nuc_axis        2
-    excited.enable        true
     excited.num_states    2
     excited.tda           false
     excited.tpa           true
