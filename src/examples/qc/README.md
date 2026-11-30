@@ -143,6 +143,11 @@ timeout on an 8-core laptop. Its `run.sh` therefore sets the per-rank worker cou
 from `MPI_WORKERS` rather than inheriting `MAD_NUM_THREADS`, which by convention
 means *per job*, not per rank.
 
+**Known failure in this version:** `scf_lih_optimize`, `scf_lih_optimize_tight`
+and `scf_h2o_lda_optimize` stop at the second geometry with `SCF model differs
+from the saved state`; they are registered as expected failures (`WILL_FAIL`)
+until the fix planned after the release. `nemo_lih_optimize` works.
+
 The four optimization cases all use `--optimize --wf=<scf|nemo>`, which since the
 in-SCF `dft gopt` form was removed is the only way to optimize a geometry.
 

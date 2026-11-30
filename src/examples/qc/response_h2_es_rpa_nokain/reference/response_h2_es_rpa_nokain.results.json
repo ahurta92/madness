@@ -1,51 +1,238 @@
 {
   "calculations": [
     {
+      "application": "moldft",
       "calculation_id": "ground_state",
+      "citations": {
+        "dftd3": false,
+        "libxc": false,
+        "pcm": false
+      },
+      "convergence": {
+        "bsh_residual": 2.16e-05,
+        "density_change": 2.79e-05,
+        "energy_change": 2.73e-08
+      },
+      "model": "hf",
       "properties": {
+        "energy_components": {
+          "status": "complete",
+          "units": "hartree",
+          "value": {
+            "coulomb": 1.317822265751874,
+            "exchange_correlation": -0.6589122026072156,
+            "kinetic": 1.1269592160575908,
+            "nuclear_attraction": -3.6345671646747864,
+            "nuclear_repulsion": 0.7151043350811865
+          },
+          "value_type": "real"
+        },
+        "orbital_energies": {
+          "definitions": {
+            "homo_energy": "the highest of the occupied orbital energies, per spin when the property has beta energies; present only when the energies are canonical (not localized) or each spin has at most one occupied orbital"
+          },
+          "derived": {
+            "homo_energy": -0.594894213856056
+          },
+          "derived_units": {
+            "homo_energy": "hartree"
+          },
+          "occupied": {
+            "alpha": 1
+          },
+          "orbitals": "canonical",
+          "status": "complete",
+          "units": "hartree",
+          "value": {
+            "alpha": [
+              -0.594894213856056
+            ]
+          },
+          "value_type": "real"
+        },
         "total_energy": {
-          "value": -1.1335935503913521
+          "status": "complete",
+          "units": "hartree",
+          "value": -1.1335935503913508,
+          "value_type": "real"
         }
+      },
+      "protocol": {
+        "k": 6,
+        "threshold": 0.0001
+      },
+      "state_metrics": {
+        "ground_state": {
+          "protocol": {
+            "k": 6,
+            "threshold": 0.0001
+          },
+          "status": "complete",
+          "subjects": {
+            "ground": {
+              "availability": {},
+              "values": {
+                "bsh_residual": 2.1578670402788495e-05,
+                "density_change": 2.7884090766511487e-05,
+                "energy_change": 2.7302992977595864e-08,
+                "kinetic_change": 1.2203232664376173e-05
+              }
+            }
+          },
+          "updates": 4
+        }
+      },
+      "targets": {
+        "bsh_residual": 0.0005,
+        "density_change": 0.0001,
+        "energy_change": 1e-05
       }
     },
     {
+      "application": "molresponse",
       "calculation_id": "response",
-      "protocol": {
-        "k": 6
-      },
-      "run": {
-        "stop_reason": "complete"
-      },
       "properties": {
         "excited_states": {
+          "definitions": {
+            "energy_ev": "excitation_energy x 27.211386245981 (CODATA hartree-electron volt relationship)",
+            "transition_quadrupole": "nontraceless second moment",
+            "wavelength_nm": "1e7 / ( excitation_energy x 219474.63136314 ), the vacuum wavelength in nm of a photon of the excitation energy"
+          },
+          "derived_units": {
+            "energy_ev": "eV",
+            "wavelength_nm": "nm"
+          },
+          "units": {
+            "excitation_energy": "hartree",
+            "oscillator_strength": "dimensionless",
+            "transition_dipole": "atomic_units",
+            "transition_quadrupole": "atomic_units"
+          },
+          "value_type": "real",
           "values": [
             {
+              "convergence": {
+                "bsh_residual": 0.000432,
+                "density_change": 8.46e-05,
+                "energy_change": 2.27e-07
+              },
+              "derived": {
+                "energy_ev": 12.675980979440945,
+                "wavelength_nm": 97.81033801982579
+              },
+              "excitation_energy": 0.46583370890606984,
+              "oscillator_strength": 0.28604589668331715,
               "root": "es_root_0000",
               "status": "complete",
-              "excitation_energy": 0.465857010739035
+              "transition_dipole": {
+                "x": 1.5707057760504486e-15,
+                "y": 1.0426395233446945e-17,
+                "z": -0.959727710818344
+              },
+              "transition_quadrupole": {
+                "xx": -1.2186309417116122e-13,
+                "xy": 7.354380541385137e-14,
+                "xz": 4.578904796109894e-14,
+                "yx": 7.354380541385137e-14,
+                "yy": -4.166890455526071e-13,
+                "yz": -1.1363789496670492e-13,
+                "zx": 4.578904796109894e-14,
+                "zy": -1.1363789496670492e-13,
+                "zz": -1.1984834662163925e-13
+              }
             }
           ]
         },
         "polarizability": {
+          "units": "bohr^3",
+          "value_type": "real",
           "values": [
             {
-              "frequency": 0.0,
-              "status": "complete",
               "components": {
-                "zz": 6.435301860498895
-              }
+                "zz": 6.43416446689924
+              },
+              "convergence": {
+                "bsh_residual": 0.000312,
+                "density_change": 0.000566
+              },
+              "frequency": 0.0,
+              "status": "complete"
             }
           ]
         }
       },
+      "protocol": {
+        "k": 6,
+        "threshold": 0.0001
+      },
+      "run": {
+        "dropped_work": [],
+        "stop_reason": "complete",
+        "unconverged": []
+      },
       "state_metrics": {
         "dipole_z-f0.00000": {
-          "updates": 12
+          "protocol": {
+            "k": 6,
+            "threshold": 0.0001
+          },
+          "status": "complete",
+          "subjects": {
+            "response": {
+              "availability": {
+                "energy_change": {
+                  "reason": "driven_frequency_is_input",
+                  "status": "not_applicable"
+                }
+              },
+              "values": {
+                "bsh_residual": 0.0003119425495740927,
+                "density_change": 0.0005655146672433495,
+                "kinetic_change": 0.001278160496249292
+              }
+            }
+          },
+          "updates": 11
         },
         "excited-full": {
-          "updates": 5
+          "protocol": {
+            "k": 6,
+            "threshold": 0.0001
+          },
+          "status": "complete",
+          "subjects": {
+            "es_root_0000": {
+              "availability": {},
+              "values": {
+                "bsh_residual": 0.00043243832640337107,
+                "density_change": 8.460172172829381e-05,
+                "energy_change": 2.2692110357436235e-07,
+                "kinetic_change": 0.00018055175525460987
+              }
+            }
+          },
+          "updates": 17
+        }
+      },
+      "targets": {
+        "driven_states": {
+          "bsh_residual": 0.0005,
+          "density_change": 0.0005
+        },
+        "excited_states": {
+          "bsh_residual": 0.0005,
+          "density_change": 0.0005,
+          "energy_change": 0.0005
         }
       }
     }
-  ]
+  ],
+  "provenance": {
+    "archive_io": "native",
+    "code_version": "ea8724f10dc012060dbbe126c12391440e27f710-dirty",
+    "launched_at": "2026-11-29T01:37:37.855Z",
+    "mpi_processes": 1,
+    "threads_per_process": 7
+  },
+  "version": 6
 }

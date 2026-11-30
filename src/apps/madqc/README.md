@@ -24,6 +24,11 @@ order. Supported workflows are `scf`, `nemo`, `response`, `cis`, `oep`, `mp2` an
 `cc2`; the last two require a GENTENSOR build. `--optimize` applies to `scf` and
 `nemo`. Optimizer restart/replacement is deferred.
 
+**Geometry optimization of the ground state through madqc (`--optimize
+--wf=scf`) does not work in this version:** it stops at the second geometry with
+`SCF model differs from the saved state`. The fix is planned after the release.
+`--optimize --wf=nemo` works.
+
 Input supports plain parameter blocks and JSON. Command-line group overrides,
 for example `--dft="maxiter=30;convergence.energy_change=1e-6"`, take precedence
 over the file. `--geometry=he`, XYZ geometry files, `--prefix=RunName`, help,

@@ -1,20 +1,7 @@
 
-======================================================================
-  MADQC RESULTS SUMMARY
-======================================================================
-
+madqc wall time
   Task 0 : SCF  (model = scf)
-  ----------------------------------------------------------------------
-    Molecule         : H2
-    Total energy     :       -1.133593550 Ha         -30.8467 eV
-    Orbital eps (a)  : -0.5949  (Ha)
-    Converged        :  thresh = 0.0001  dconv = 0.0001
-    Wall time        :  0.0 s   (1 MPI x 1 threads)
-
+    Wall time        :  5.634 s (this invocation; driver rank)  (1 MPI x 7 threads)
   Task 1 : RESPONSE
-  ----------------------------------------------------------------------
-    alpha[1e-04_k6](w=0.000)
-      z :      6.435302
-
-======================================================================
-
+    Wall time        :  28.968 s (this invocation; driver rank)  (1 MPI x 7 threads)
+    Response steps   :  plan_build 0.000 s, solve 27.419 s, assemble 1.020 s
