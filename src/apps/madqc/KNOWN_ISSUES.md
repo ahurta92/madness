@@ -3,84 +3,51 @@
 Problems known in this version that are not fixed yet. Each entry says what
 fails, why (with the place in the code), and what to try first.
 
-## Pseudopotentials
+## Pseudopotentials: only the ground state runs
 
-**What fails.** A ground state with pseudopotentials does not run through
-`madqc`. That covers `psp_calc true` in the molecule block and any pseudo-atom
-(an atom written `ps<symbol>`, for example `psNe`). `madqc` now refuses such an
-input at input time, before any run folder is created:
+**What is refused.** A pseudopotential ground state (`psp_calc true`, or an atom
+written `ps<symbol>`) runs through `madqc --wf=scf` and is checked by the qctest
+case `scf_ne_psp`. Everything else on a pseudopotential ground state is refused
+at input time, before any run folder is created:
+
+- `--wf=response`, `nemo`, `cis`, `cc2`, `mp2` and `oep`;
+- `--optimize` (with any workflow);
+- the population analysis (`population` in the dft block), which needs an
+  all-electron calculation.
+
+The workflows give, for example:
 
 ```text
-pseudopotentials are not supported through madqc in this version: the molecule block asks for them (`psp_calc true`). See KNOWN_ISSUES.md beside the madqc README.
+`--wf=response` on a pseudopotential ground state has never been run and is not a supported feature of madqc in this version: the molecule block asks for pseudopotentials (`psp_calc true`). Only the ground state, `--wf=scf`, runs with pseudopotentials. See KNOWN_ISSUES.md beside the madqc README.
 ```
 
-Without that refusal, the run failed in two places, one after the other:
+**Why.** None of these has ever been run on a pseudopotential ground state, so
+nothing says whether they are right. The refusal is
+`pseudopotential_workflow_error` in `src/madness/chem/ParameterManager.hpp`. Some
+are known not to work as written: the response builds its ground-state
+potential from the all-electron nuclear potential alone
+(`scf_->potentialmanager->vnuclear()` in `src/apps/molresponse/GroundState.cpp`,
+which a pseudopotential run never builds) and nothing in `src/apps/molresponse`
+applies the GTH potential; the `Nuclear` operator of the nemo-based methods
+(`src/madness/chem/SCFOperators.cc`) checks `pure_ae`; and the population
+analysis projects all-electron atomic basis functions
+(`CalculationParameters::set_derived_values`, the `population` check, from
+commit `1edc3f8ad`).
 
-1. **The potential file is looked for in the working folder.** The molecule
-   reader reads the GTH potentials from `gth.xml` in the current directory
-   (`Molecule::get_structure`, `src/madness/chem/molecule.cc`, the loop that
-   calls `get_charge_from_file("gth.xml", ...)`). The ground state reads the
-   molecule again in its own folder, `<run>/analysis/ground_state`, and
-   `GTHPseudopotential::make_pseudo_potential`
-   (`src/madness/chem/gth_pseudopotential.h`) loads `gth.xml` from there as well.
-   A copy is in `src/apps/moldft/gth.xml`, and nothing puts it in either place.
-   Without the file, the read fails and the molecule constructor
-   (`Molecule::Molecule(World&, const commandlineparser&)`, `molecule.cc`) turns
-   the error into `faulty molecule input`, which hides the cause.
-2. **With the file in place, the ground state crashes in the initial guess.**
-   The crash is a null function in `operator+`:
+**What to try first.** Take one workflow at a time, response first: give it the
+pseudopotential (local and non-local parts) where it now builds the nuclear
+potential, add a case checked against an independent number, and only then
+remove that workflow from the refusal.
 
-   ```text
-   #0  madness::FunctionImpl<double, 3ul>::get_tensor_type() const
-   #1  madness::operator+<double, double, 3ul>(Function const&, Function const&)
-   #2  madness::SCF::initial_guess_ao_eigenvectors(World&, Tensor<double>&, Tensor<double>&)
-   #3  madness::SCF::initial_guess(World&)
-   #4  madness::run_scf(World&, SCF&)::{lambda()#1}::operator()() const
-   #5  madness::run_scf(World&, SCF&)
-   #6  madness::SCFApplication<madness::moldft_lib>::run(path const&)
-   #7  qcapp::SinglePointDriver::execute(path const&, StepContext&)
-   #8  qcapp::Workflow::run(std::string, bool)
-   #9  madqc::run_workflow(World&, commandlineparser const&, std::optional<RunSummaryTarget>*)
-   #10 main
-   ```
-
-   (Release build at `1edc3f8ad`, Ne with `psp_calc true` and `protocol [1e-4]`,
-   one thread, `gth.xml` in the launch folder and in `analysis/ground_state`.)
-
-   Cause: `psp_calc true` does not make the molecule's `pure_ae` false. The
-   molecule's `pure_ae` defaults to true, and nothing derives it from
-   `psp_calc` (only the dft block's retired copy of `pure_ae` is derived, in
-   `CalculationParameters::set_derived_values`, and only from pseudo-atoms).
-   `SCF::make_nuclear_potential` (`src/madness/chem/SCF.cc`) builds the local
-   pseudopotential only when `!molecule.parameters.pure_ae()`, and skips the
-   all-electron nuclear potential when `psp_calc` is true. So neither potential
-   exists. `SCF::initial_guess_ao_eigenvectors` then takes the `psp_calc`
-   branch, `vnuc = gthpseudopotential->vlocalpot()` is an empty function, and
-   `vnuc + apply(*coulop, rho)` dereferences it.
-
-   Check: the same deck with `pure_ae false` written in the molecule block runs
-   through `madqc` (with `gth.xml` in both folders) and converges in 6 updates
-   to E = -34.69490 Eh (HF, GTH valence Ne, `protocol [1e-4]`).
-
-**What to try first.**
-
-1. Derive the molecule's `pure_ae` from its atoms: false when `psp_calc` is
-   true or any atom is a pseudo-atom. That is a few lines in
-   `Molecule::get_structure` after the pseudo-atom flags are set
-   (`parameters.set_derived_value("pure_ae", false)`, and the same after
-   `from_json`). Then check the population analysis and the other `pure_ae`
-   readers in `SCF.cc`.
-2. Give the potential file one place: read it by an absolute path resolved at
-   input time (or from the MRA chemistry data directory, next to the other data
-   files) instead of the working folder, and report a missing file by name.
-3. Then lift the refusal (`madqc_input_rules` in
-   `src/madness/chem/ParameterManager.hpp`) and add a qctest case.
-
-**Standalone moldft.** There is no standalone `moldft` executable in this
-version. It was removed in `8a87b4aaa`, and `src/apps/moldft` builds only
-`testpg` and `testperiodicdft`. So pseudopotentials have no working route
-outside `madqc` either. The pseudopotential code itself (`gth_pseudopotential.h`,
-the `pure_ae`/`psp_calc` branches in `SCF.cc`) was not changed.
+**Fixed in step 6.3b.** Two causes made every pseudopotential run fail before:
+`psp_calc true` never made the molecule's `pure_ae` false, so no potential was
+built and the initial guess crashed on an empty function; and `gth.xml` was
+looked for in the working directory (the ground state's folder under madqc), so
+the run stopped with `faulty molecule input`. Now `Molecule::apply_pseudopotential_rule`
+(`src/madness/chem/molecule.cc`) derives `pure_ae` and the valence charges, and
+`gth_potential_file` (`src/madness/chem/gth_pseudopotential.cc`) finds `gth.xml`
+in the chemistry data directory, like the basis sets. See the madqc README,
+"Pseudopotentials".
 
 ## Geometry optimization of the ground state
 

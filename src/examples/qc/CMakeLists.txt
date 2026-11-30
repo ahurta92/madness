@@ -22,6 +22,8 @@ if (BUILD_TESTING AND Python3_EXECUTABLE)
   # Re-measure before retagging; short+medium gate every CI run via
   # check-short-madness.
   add_qctest(scf_he_hf         madqc "qctest;short;applications")     #   6 s
+  # the only pseudopotential deck: GTH neon, valence only (8 electrons)
+  add_qctest(scf_ne_psp        madqc "qctest;medium;applications")    #  13 s on dd, 16 threads
   # Without libxc, xcfunctional_ldaonly.cc stands in and understands only `lda`
   # and `hf`, so any deck naming a functional beyond those has to be registered
   # conditionally -- same guard the chem unit tests use. This is also why every

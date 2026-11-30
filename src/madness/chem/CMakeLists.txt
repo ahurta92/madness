@@ -211,7 +211,7 @@ if (NOT MADNESS_BUILD_LIBRARIES_ONLY)
 endif()
 
 # Install files
-install(FILES sto-3g sto-6g 6-31g coredata/mcp coredata/mcp2 coredata/mcp_guess structure_library
+install(FILES sto-3g sto-6g 6-31g coredata/mcp coredata/mcp2 coredata/mcp_guess structure_library gth.xml
     DESTINATION "${MADNESS_INSTALL_DATADIR}"
     COMPONENT chem)
 

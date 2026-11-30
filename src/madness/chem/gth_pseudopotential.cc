@@ -1,8 +1,25 @@
 
 #include<madness/chem/gth_pseudopotential.h>
 
+#include <cstdlib>
+#include <fstream>
+#include <stdexcept>
+
 
 namespace madness {
+
+    std::string gth_potential_file() {
+        const char* from_environment = std::getenv("MRA_CHEMDATA_DIR");
+        const std::string directory = from_environment ? from_environment : MRA_CHEMDATA_DIR;
+        const std::string file = directory + "/gth.xml";
+        if (std::ifstream(file).good()) return file;
+        throw std::runtime_error(
+            "the pseudopotential data file gth.xml was not found. Searched: " + file +
+            (from_environment ? " (the directory in the environment variable MRA_CHEMDATA_DIR)"
+                              : " (the chemistry data directory compiled in; set the environment "
+                                "variable MRA_CHEMDATA_DIR to a directory that holds gth.xml)") +
+            ". The working directory is not searched.");
+    }
 
 
     double get_charge_from_file(const std::string filename, unsigned int atype) {

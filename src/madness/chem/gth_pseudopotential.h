@@ -18,6 +18,15 @@ typedef Tensor<double> tensorT;
 
 double get_charge_from_file(const std::string filename, unsigned int atype);
 
+/// The GTH pseudopotential data file, gth.xml, by absolute path.
+
+/// Found like the basis sets (AtomicBasisSet::read_file): in the directory named
+/// by the environment variable MRA_CHEMDATA_DIR when it is set, otherwise in the
+/// chemistry data directory compiled in (MRA_CHEMDATA_DIR, src/madness/chem).
+/// The working directory is not searched. Throws, naming the file and the
+/// place searched, when it is not there.
+std::string gth_potential_file();
+
 /*template <typename Q, int NDIM>
 struct function_real2complex_op
 {
@@ -404,7 +413,7 @@ public:
 
     void make_pseudo_potential(World& world) {
         // Load info from file
-        load_pseudo_from_file(world, "gth.xml");
+        load_pseudo_from_file(world, gth_potential_file());
         atoms_with_projectors.clear();
         
         // fill list with atoms-with-projectors (i.e. not H or He)

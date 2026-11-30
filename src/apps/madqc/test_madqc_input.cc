@@ -1,7 +1,7 @@
 // madqc input rules: the run-wide `verbosity` key and the keys madqc retires
 // in every block, the keys retired because they do nothing, unknown keys
 // as errors, the response block's own `protocol` list, and pseudopotentials
-// refused. Parse only;
+// (ground state only). Parse only;
 // nothing is computed. `test_madqc_input --parse <wf> <deck> [<wf> <deck> ...]`
 // parses decks the way madqc does, without running them.
 #include <madness/chem/ParameterManager.hpp>
@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <optional>
 #include <tuple>
 #include <string>
 
@@ -230,18 +231,101 @@ void response_protocol_cases(World& world, const fs::path& dir) {
     check(response_protocol_error({1e-4, 1e-6, 1e-8}, {1e-4, 1e-8}).empty(), "a level may be skipped in the middle");
 }
 
-/// Pseudopotentials are refused at input time through madqc (step 6.3, check
-/// C1), before any potential file is looked for: none is present here.
+/// Pseudopotentials through madqc (step 6.3b, check U1): the molecule's flags,
+/// charges and electron count for `psp_calc true`, one `ps<symbol>` atom, and a
+/// plain all-electron molecule; `psp_calc true` with `pure_ae true` is an input
+/// error; a missing gth.xml is named with the place searched; every workflow but
+/// the ground state is refused (check R1).
 void pseudopotential_cases(World& world, const fs::path& dir) {
-    const std::string message = "pseudopotentials are not supported through madqc in this version";
-    const auto psp = read_error(world, dir, "dft\n  xc hf\nend\nmolecule\n  psp_calc true\n  units atomic\n  Ne 0 0 0\nend\n");
-    check(contains(psp, message) && contains(psp, "`psp_calc true`") && !contains(psp, "faulty molecule input"),
-          "psp_calc true is refused with the message: got `" + psp + "`");
-    const auto atom = read_error(world, dir, "dft\n  xc hf\nend\nmolecule\n  units atomic\n  psNe 0 0 0\n  H 0 0 2\nend\n");
-    check(contains(atom, message) && contains(atom, "pseudo-atom(s) psNe"),
-          "a pseudo-atom is refused with the message: got `" + atom + "`");
-    check(read_error(world, dir, "dft\n  xc hf\nend\nmolecule\n  psp_calc false\n  units atomic\n  Ne 0 0 0\nend\n").empty(),
-          "psp_calc false reads");
+    // psp_calc true: every atom is a pseudo-atom with its valence charge (Ne: 8).
+    {
+        const auto pm = read_deck(world, dir, "dft\n  xc hf\nend\nmolecule\n  psp_calc true\n  units atomic\n  Ne 0 0 0\nend\n");
+        const auto& molecule = pm.get<Molecule>();
+        check(molecule.natom() == 1 && molecule.get_pseudo_atom(0), "psp_calc true: the atom is a pseudo-atom");
+        check(molecule.get_atom_charge(0) == 8.0, "psp_calc true: Ne carries Zeff 8");
+        check(!molecule.parameters.pure_ae() && !molecule.parameters.is_user_defined("pure_ae"),
+              "psp_calc true: pure_ae is derived false");
+        check(!pm.get<CalculationParameters>().get<bool>("pure_ae"), "psp_calc true: the dft block's pure_ae follows");
+        check(pm.get<CalculationParameters>().nalpha() == 4 && pm.get<CalculationParameters>().nbeta() == 4,
+              "psp_calc true: 8 valence electrons");
+    }
+    // One ps<symbol> atom among all-electron atoms: that atom only.
+    const std::string mixed = "dft\n  xc hf\nend\nmolecule\n  units atomic\n  H 0 0 -2\n  psNe 0 0 0\n  H 0 0 2\nend\n";
+    {
+        const auto pm = read_deck(world, dir, mixed);
+        const auto& molecule = pm.get<Molecule>();
+        int pseudo = -1, count = 0;
+        for (std::size_t i = 0; i < molecule.natom(); ++i)
+            if (molecule.get_pseudo_atom(i)) { pseudo = int(i); ++count; }
+        check(count == 1 && molecule.get_atomic_number(pseudo) == 10 && molecule.get_atom_charge(pseudo) == 8.0,
+              "one psNe: that atom alone is a pseudo-atom, with Zeff 8");
+        for (std::size_t i = 0; i < molecule.natom(); ++i)
+            if (int(i) != pseudo)
+                check(molecule.get_atomic_number(i) == 1 && molecule.get_atom_charge(i) == 1.0,
+                      "one psNe: the hydrogens stay all-electron");
+        check(!molecule.parameters.psp_calc() && !molecule.parameters.pure_ae(),
+              "one psNe: psp_calc stays false, pure_ae is derived false");
+        check(pm.get<CalculationParameters>().nalpha() == 5, "one psNe: 8 + 1 + 1 electrons");
+        // The atom keeps its flag through the JSON form (to_json, from_json).
+        const auto json = molecule.to_json();
+        check(json.at("symbols").dump().find("psNe") != std::string::npos, "one psNe: to_json writes psNe");
+        Molecule back;
+        back.from_json(json);
+        bool same = back.natom() == molecule.natom();
+        for (std::size_t i = 0; same && i < back.natom(); ++i)
+            same = back.get_pseudo_atom(i) == molecule.get_pseudo_atom(i) &&
+                   back.get_atom_charge(i) == molecule.get_atom_charge(i);
+        check(same && !back.parameters.pure_ae(), "one psNe: from_json reads the same flags and charges back");
+    }
+    // Plain all-electron: nothing is derived.
+    {
+        const auto pm = read_deck(world, dir, "dft\n  xc hf\nend\nmolecule\n  units atomic\n  Ne 0 0 0\nend\n");
+        const auto& molecule = pm.get<Molecule>();
+        check(!molecule.get_pseudo_atom(0) && molecule.get_atom_charge(0) == 10.0, "all-electron: Ne has charge 10");
+        check(molecule.parameters.pure_ae() &&
+                  !molecule.parameters.to_json_if_precedence("derived").contains("pure_ae") &&
+                  !molecule.parameters.to_json_if_precedence("defined").contains("pure_ae"),
+              "all-electron: pure_ae keeps its default");
+        check(pm.get<CalculationParameters>().nalpha() == 5, "all-electron: 10 electrons");
+    }
+    // psp_calc true with pure_ae true: an input error.
+    {
+        const auto error = read_error(world, dir, "dft\n  xc hf\nend\nmolecule\n  psp_calc true\n  pure_ae true\n  units atomic\n  Ne 0 0 0\nend\n");
+        check(contains(error, "`pure_ae true` contradicts the pseudopotentials"),
+              "psp_calc true with pure_ae true is an input error: got `" + error + "`");
+    }
+    // A missing gth.xml is named, with the place searched.
+    {
+        const auto empty = dir / "no_chemdata";
+        if (world.rank() == 0) fs::create_directories(empty);
+        world.gop.fence();
+        const char* previous = std::getenv("MRA_CHEMDATA_DIR");
+        const std::optional<std::string> saved = previous ? std::optional<std::string>(previous) : std::nullopt;
+        setenv("MRA_CHEMDATA_DIR", empty.c_str(), 1);
+        const auto error = read_error(world, dir, "dft\n  xc hf\nend\nmolecule\n  psp_calc true\n  units atomic\n  Ne 0 0 0\nend\n");
+        if (saved) setenv("MRA_CHEMDATA_DIR", saved->c_str(), 1); else unsetenv("MRA_CHEMDATA_DIR");
+        check(contains(error, "gth.xml was not found") && contains(error, (empty / "gth.xml").string()) &&
+                  contains(error, "MRA_CHEMDATA_DIR"),
+              "a missing gth.xml is named with the place searched: got `" + error + "`");
+    }
+    // Every workflow but the ground state is refused on pseudopotentials (R1).
+    {
+        const std::string refused = "on a pseudopotential ground state has never been run and is not a supported feature";
+        const auto response = read_error(world, dir, mixed, "response");
+        check(contains(response, "`--wf=response` " + refused) && contains(response, "pseudo-atom(s) psNe"),
+              "--wf=response on pseudopotentials is refused: got `" + response + "`");
+        const std::string psp_deck = "dft\n  xc hf\nend\nmolecule\n  psp_calc true\n  units atomic\n  Ne 0 0 0\nend\n";
+        for (const auto* workflow : {"response", "nemo", "cis", "cc2", "mp2", "oep"}) {
+            const auto error = read_error(world, dir, psp_deck, workflow);
+            check(contains(error, std::string("`--wf=") + workflow + "` " + refused) && contains(error, "`psp_calc true`"),
+                  std::string("--wf=") + workflow + " on pseudopotentials is refused: got `" + error + "`");
+        }
+        const auto optimize = read_error(world, dir, psp_deck, "scf", {"optimize", "true"});
+        check(contains(optimize, "`--optimize`") && contains(optimize, refused), "--optimize on pseudopotentials is refused");
+        check(read_error(world, dir, psp_deck, "scf").empty(), "--wf=scf on pseudopotentials reads");
+        check(read_error(world, dir, std::string("dft\n  xc hf\nend\n") + molecule_block, "response").empty(),
+              "--wf=response without pseudopotentials reads");
+    }
 }
 
 /// madqc --wf=<workflow> <deck>, parse only: the block structure and every

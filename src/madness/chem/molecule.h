@@ -410,6 +410,15 @@ class Molecule {
 
   void get_structure();
 
+  /// The pseudopotential rule, applied once the atoms are read (get_structure,
+  /// from_json). `psp_calc true` makes every atom a pseudo-atom; an atom written
+  /// `ps<symbol>` is one by itself. When the molecule then holds a pseudo-atom,
+  /// `pure_ae` is derived false (writing `pure_ae true` as well is an input
+  /// error) and each pseudo-atom's charge becomes its valence charge Zeff from
+  /// the GTH data file (gth_potential_file()). A molecule without pseudo-atoms is
+  /// left exactly as read.
+  void apply_pseudopotential_rule();
+
   void read_structure_from_library(const std::string &name);
 
   static std::istream &position_stream_in_library(std::ifstream &f, const std::string &name);

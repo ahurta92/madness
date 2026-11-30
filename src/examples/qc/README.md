@@ -99,6 +99,7 @@ DALTON's numbers with MADNESS's own. They were timed on the same Neoverse-N1 hos
 | `nemo_he_tpss` | `nemo` | He | meta-GGA on the nemo path — tau from the nemos via the psi = R F product rule, and the non-multiplicative term with the R factors cancelled analytically | 24 s | medium |
 | `nemo_lih_pbe_weak` | `nemo` | LiH | the weak form of the semilocal xc potential (`xc_weak_gga`) — the divergence moved onto the Green's function via a per-orbital flux, cross-checked against the multiplicative form | 23 s | medium |
 | `scf_li_tpss` | `scf` | Li | the only open-shell meta-GGA — unequal spin densities, hence the spin-polarized sigma matrix and the cross-spin flux term | 15 s | medium |
+| `scf_ne_psp` | `scf` | Ne | the only pseudopotential deck: `psp_calc true` (GTH, valence only, 8 electrons); its reference is validated against the `pure_ae false` route of the pre-6.3 build | 13 s‡ | medium |
 | `scf_he_pbe0` | `scf` | He | the only hybrid — exact exchange plus a semilocal functional | 9 s | medium |
 | `scf_he_tpss` | `scf` | He | the only meta-GGA — the non-multiplicative kinetic-energy-density term | 17 s | medium |
 | `oep_be_oaep` | `oep` | Be | optimized effective potential, OAEP model; virial diagnostics | 28 s | medium |
@@ -129,6 +130,16 @@ DALTON's numbers with MADNESS's own. They were timed on the same Neoverse-N1 hos
 | `nemo_h2o_new` | `nemo` | H₂O | `localize new` | 79 s | long |
 | `mp2_he_corr` | `mp2` | He | MP2 correlation energy; fixed `k` | 790 s | verylong |
 | `lrcc2_he_excited` | `cc2` | He | CC2 ground state + LR-CC2 excitation | 6744 s | verylong |
+
+‡ measured on dd (aarch64) at `MAD_NUM_THREADS=16`, not on node26.
+
+`scf_ne_psp` is the only check that pseudopotentials work. Its reference was
+produced by this case's own run and then validated by a second route: the same
+deck with `pure_ae false` written by hand, run by the madqc built before the
+pseudopotential fix (`1edc3f8ad`, which needed `gth.xml` in its working
+folders), gave −34.6948983727 Eh against the reference's −34.6948982540 Eh
+(1.2e-7, inside the case's 1e-5). Only `--wf=scf` runs on pseudopotentials;
+everything else is refused (see the madqc README and `KNOWN_ISSUES.md`).
 
 The three `nemo_h2o_*` cases are one test split three ways: localization is a
 unitary rotation among occupied orbitals, so all three must give the same total

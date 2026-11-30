@@ -218,7 +218,7 @@ void exercise(World& world) {
     check(Molecule::from_electronic_settings(pseudo.electronic_settings()).get_atom(0).pseudo_atom,
           "a rebuilt pseudo atom stays a pseudo atom");
     scf.gthpseudopotential = std::make_shared<GTHPseudopotential<double>>(world, pseudo);
-    scf.gthpseudopotential->load_pseudo_from_file(world, std::string(MAD_ROOT_DIR) + "/src/apps/moldft/gth.xml");
+    scf.gthpseudopotential->load_pseudo_from_file(world, gth_potential_file());
     const auto gth = scf_scientific_settings(scf);
     check(scf_settings_allow_reuse(gth), "loaded GTH coefficients support an exact snapshot");
     scf.gthpseudopotential->localp[1](0L) += 0.125;

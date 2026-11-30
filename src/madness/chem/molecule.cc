@@ -119,6 +119,12 @@ Molecule::Molecule(World &world, const commandlineparser &parser)
     MADNESS_CHECK(parameters.field().size() == 3);
     for (int i = 0; i < 3; ++i)
       field(i) = parameters.field()[i];
+  } catch (const std::exception& error) {
+    // the cause goes with the message (a missing pseudopotential file, say)
+    std::cout << "\n\nsomething went wrong in the molecule input" << std::endl;
+    std::cout << "molecule parameters " << std::endl << std::endl;
+    parameters.print("molecule", "end");
+    throw std::runtime_error(std::string("faulty molecule input: ") + error.what());
   } catch (...) {
     std::cout << "\n\nsomething went wrong in the molecule input" << std::endl;
     std::cout << "molecule parameters " << std::endl << std::endl;
@@ -202,27 +208,7 @@ void Molecule::get_structure() {
   }
 
     // set derived parameters for the molecule
-
-    //if psp_calc is true, set all atoms to PS atoms
-    //if not, check whether some atoms are PS atoms or if this a pure AE calculation
-    if (parameters.get<bool>("psp_calc")) {
-        for (size_t iatom = 0; iatom < natom(); iatom++) {
-            set_pseudo_atom(iatom, true);
-        }
-    }
-
-    //modify atomic charge for complete PSP calc or individual PS atoms.
-    //A program that refuses pseudopotentials (madqc) reads no potential file:
-    //it refuses the input itself, with its own message, once the geometry is read.
-    const auto* program_rules = ScopedProgramInputRules::active();
-    const bool read_potentials = !program_rules || program_rules->pseudopotentials_refused.empty();
-    for (size_t iatom = 0; read_potentials && iatom < natom(); iatom++) {
-        if (get_pseudo_atom(iatom)) {
-            unsigned int an = get_atomic_number(iatom);
-            double zeff = madness::get_charge_from_file("gth.xml", an);
-            set_atom_charge(iatom, zeff);
-        }
-    }
+    apply_pseudopotential_rule();
 
     if (parameters.core_type() != "none") {
         read_core_file(parameters.core_type());
@@ -235,6 +221,27 @@ void Molecule::get_structure() {
 
 
 };
+
+void Molecule::apply_pseudopotential_rule() {
+    if (parameters.psp_calc())
+        for (size_t iatom = 0; iatom < natom(); iatom++) set_pseudo_atom(iatom, true);
+
+    bool any_pseudo_atom = false;
+    for (size_t iatom = 0; iatom < natom(); iatom++) any_pseudo_atom = any_pseudo_atom or get_pseudo_atom(iatom);
+    if (not any_pseudo_atom) return;  // all-electron: nothing is derived
+
+    MADNESS_CHECK_THROW(not (parameters.is_user_defined("pure_ae") and parameters.pure_ae()),
+                        "molecule: `pure_ae true` contradicts the pseudopotentials the molecule asks for "
+                        "(`psp_calc true` or an atom written ps<symbol>); leave `pure_ae` out, it is derived");
+    parameters.set_derived_value("pure_ae", false);
+
+    // the valence charge of each pseudo-atom
+    const std::string potentials = gth_potential_file();
+    for (size_t iatom = 0; iatom < natom(); iatom++) {
+        if (get_pseudo_atom(iatom))
+            set_atom_charge(iatom, madness::get_charge_from_file(potentials, get_atomic_number(iatom)));
+    }
+}
 
 std::string Molecule::get_structure_library_path() {
     std::string chemdata_dir(MRA_CHEMDATA_DIR);
@@ -602,7 +609,10 @@ void Molecule::insert_symbols_and_geometry(json& mol_json) const {
   }
 
   for (size_t i = 0; i < natom(); ++i) {
-    mol_json["symbols"].push_back(get_atomic_data(atoms[i].atomic_number).symbol);
+    // An atom marked a pseudo-atom on its own keeps its `ps` prefix, so that
+    // from_json reads it back as one; under `psp_calc true` every atom is one.
+    const bool own_prefix = atoms[i].pseudo_atom and not parameters.psp_calc();
+    mol_json["symbols"].push_back(std::string(own_prefix ? "ps" : "") + get_atomic_data(atoms[i].atomic_number).symbol);
     mol_json["geometry"].push_back({atoms[i].x / scale, atoms[i].y / scale, atoms[i].z / scale});
   }
 }
@@ -633,8 +643,9 @@ void Molecule::from_json(const json& mol_json) {
     int atomic_number = symbol_to_atomic_number(symbol);
     double q = atomic_number;
 
-    add_atom(x, y, z, q, atomic_number);
+    add_atom(x, y, z, q, atomic_number, check_if_pseudo_atom(symbol));
   }
+  apply_pseudopotential_rule();
   if (parameters.no_orient() == false) orient();
 }
 

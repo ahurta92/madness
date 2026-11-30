@@ -27,10 +27,37 @@ order. Supported workflows are `scf`, `nemo`, `response`, `cis`, `oep`, `mp2` an
 **Geometry optimization of the ground state through madqc (`--optimize
 --wf=scf`) does not work in this version:** it stops at the second geometry with
 `SCF model differs from the saved state`. The fix is planned after the release.
-`--optimize --wf=nemo` works. **Pseudopotentials are not supported through madqc
-in this version:** a molecule block with `psp_calc true` or a pseudo-atom
-(`ps<symbol>`) is refused at input time. Both, and a shutdown hang at
-`MAD_NUM_THREADS=0`, are described in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+`--optimize --wf=nemo` works. **Pseudopotentials run for the ground state
+only** (`--wf=scf`, see below); every other workflow on them is refused at input
+time. Both, and a shutdown hang at `MAD_NUM_THREADS=0`, are described in
+[KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
+### Pseudopotentials
+
+GTH pseudopotentials are asked for in the molecule block, in one of two ways:
+
+- `psp_calc true`: every atom is a pseudo-atom;
+- an atom written `ps<symbol>`, for example `psNe 0 0 0`: that atom only; the
+  others stay all-electron.
+
+When the molecule holds a pseudo-atom, `pure_ae` is derived false (do not write
+it; `pure_ae true` together with pseudo-atoms is an input error), and each
+pseudo-atom carries its valence charge Zeff from the GTH data, so a GTH neon
+treats 8 electrons, not 10. A molecule without pseudo-atoms is read exactly as
+before. The GTH data are read from `gth.xml` in the chemistry data directory,
+like the basis sets: the directory in the environment variable
+`MRA_CHEMDATA_DIR` when it is set, otherwise the one compiled in
+(`src/madness/chem`; installed beside the basis sets). The working directory
+is not searched. A missing file stops the run at input time with the path
+searched.
+
+Only the ground state, `madqc --wf=scf`, runs with pseudopotentials; the case
+[`scf_ne_psp`](../../examples/qc/scf_ne_psp) checks it. `--wf=response`,
+`nemo`, `cis`, `cc2`, `mp2`, `oep` and `--optimize` on a pseudopotential ground
+state have never been run and are not supported: madqc refuses them at input
+time, before any run folder is created. The population analysis (`population`
+in the dft block) needs an all-electron calculation and refuses
+pseudopotentials too.
 
 Input supports plain parameter blocks and JSON. Command-line group overrides,
 for example `--dft="maxiter=30;convergence.energy_change=1e-6"`, take precedence

@@ -237,13 +237,32 @@ response_protocol_error(const std::vector<double> &ground,
   return atoms.empty() ? std::string() : "pseudo-atom(s) " + atoms;
 }
 
+/// Why madqc refuses a run on a molecule with pseudopotentials, or empty.
+///
+/// The ground state alone (`--wf=scf`, no `--optimize`) is supported and
+/// checked (qctest `scf_ne_psp`). Every other workflow, and a geometry
+/// optimization, on a pseudopotential ground state has never been run and is
+/// not a supported feature; madqc refuses it before any work.
+[[nodiscard]] inline std::string pseudopotential_workflow_error(const Molecule &molecule,
+                                                                const std::string &workflow,
+                                                                bool optimize) {
+  const auto asked = pseudopotentials_asked(molecule);
+  if (asked.empty() || (workflow == "scf" && !optimize))
+    return {};
+  const std::string what = optimize ? "a geometry optimization (`--optimize`)"
+                                    : "`--wf=" + workflow + "`";
+  return what + " on a pseudopotential ground state has never been run and is not a supported "
+         "feature of madqc in this version: the molecule block asks for pseudopotentials (" +
+         asked + "). Only the ground state, `--wf=scf`, runs with pseudopotentials. See "
+         "KNOWN_ISSUES.md beside the madqc README.";
+}
+
 /// The rules madqc adds to every block of its input.
 inline ProgramInputRules madqc_input_rules() {
   ProgramInputRules rules;
   rules.retired = madqc_retired_key;
   rules.unknown_keys_are_errors = true;
-  rules.pseudopotentials_refused =
-      "pseudopotentials are not supported through madqc in this version";
+  rules.pseudopotentials_ground_state_only = true;
   return rules;
 }
 
@@ -323,13 +342,14 @@ public:
   /// here comes some logic for the calculation, e.g. the number of electrons
   /// derived from the molecule
   void set_derived_values() {
-    // A program that refuses pseudopotentials (madqc) says so before any work,
-    // instead of failing later on a potential file or in the guess.
+    // A program that runs pseudopotentials for the ground state only (madqc)
+    // refuses every other workflow on them before any work.
     if (const auto *rules = ScopedProgramInputRules::active();
-        rules && !rules->pseudopotentials_refused.empty())
-      if (const auto asked = pseudopotentials_asked(this->get<Molecule>()); !asked.empty())
-        throw std::invalid_argument(rules->pseudopotentials_refused + ": the molecule block asks for them (" +
-                                    asked + "). See KNOWN_ISSUES.md beside the madqc README.");
+        rules && rules->pseudopotentials_ground_state_only)
+      if (const auto error = pseudopotential_workflow_error(
+              this->get<Molecule>(), workflow_name(), parser_.key_exists("optimize"));
+          !error.empty())
+        throw std::invalid_argument(error);
     auto &cparam = this->get<CalculationParameters>();
     cparam.set_derived_values(this->get<Molecule>());
     // Derived blocks inherit the numerical knobs of the dft block unless the
@@ -387,10 +407,14 @@ public:
   void print_all() const { (print_group_if_defined<Groups>(), ...); }
 
 private:
-  [[nodiscard]] bool shared_scf_owner() const {
-    const auto workflow = parser_.key_exists("workflow") ? parser_.value("workflow") :
+  /// the workflow named on the command line (`--wf`), `scf` when none is
+  [[nodiscard]] std::string workflow_name() const {
+    return parser_.key_exists("workflow") ? parser_.value("workflow") :
         parser_.key_exists("wf") ? parser_.value("wf") :
         parser_.key_exists("w") ? parser_.value("w") : "scf";
+  }
+  [[nodiscard]] bool shared_scf_owner() const {
+    const auto workflow = workflow_name();
     return workflow == "scf" || workflow == "response";
   }
   template <class G> G read_group() {
