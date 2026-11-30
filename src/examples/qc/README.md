@@ -286,6 +286,11 @@ check then carries one or more of:
   `rtol` in the same entry.
 - `min` — a lower bound on the produced value alone, the mirror of `max` (for
   example a seed overlap that must stay above 0.99).
+- `equals` — the produced value must be exactly this JSON value (a string,
+  number, bool or object); the reference is not consulted. Use it for fixed
+  facts of a run, such as what the ground state started from
+  (`start.seed.kind` `"dalton"`), so a check can be added without regenerating a
+  reference. It is the entry's only mode.
 
 Any other field in a check fails it, so a misspelt mode cannot quietly turn
 into an exact comparison.
@@ -367,7 +372,10 @@ frequency_c}].components.<abc>`; the Raman polarizability gradient is
 excitation energies are `properties.excited_states.values[{root}].excitation_energy`;
 2PA is `properties.two_photon_absorption.values[{root}].derived.D_linear`;
 each value's `status` is `"complete"` when it was computed from converged
-states; per-state iteration counts are `state_metrics.<node>.updates`, with
+states; what the ground state started from is
+`["calculations", {"calculation_id": "ground_state"}, "start"]`: `from` is
+`seed` (with `seed.kind`, e.g. `dalton`), `guess`, or `restart` (with
+`state_started_from`); per-state iteration counts are `state_metrics.<node>.updates`, with
 `<node>` the state's folder name (`dipole_z-f0.05000`, `excited-full`); the
 scheduler's verdict is `run.stop_reason` and `run.dropped_work`.
 

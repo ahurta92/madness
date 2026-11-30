@@ -729,8 +729,33 @@ inline bool single_number(const json& property) {
     return !property.contains("value") || property.at("value").is_number();
 }
 
+/// "seed (dalton, seeds/ground_state)", "guess", "restart (the saved state
+/// started from the seed: dalton)": an entry's `start`, in one line.
+inline std::string start_text(const json& start) {
+    auto from = start.value("from", std::string("?"));
+    const auto seed_text = [&] {
+        if (!start.contains("seed")) return std::string();
+        const auto& seed = start.at("seed");
+        std::string text = seed.value("kind", std::string("?"));
+        for (const auto* key : {"folder", "file"})
+            if (seed.contains(key) && seed.at(key).is_string()) text += ", " + seed.at(key).get<std::string>();
+        return text;
+    };
+    if (from == "seed") return "seed (" + seed_text() + ")";
+    if (from == "restart") {
+        const auto first = start.value("state_started_from", std::string());
+        if (first.empty()) return "restart";
+        return "restart (the saved state started from the " + first +
+               (start.contains("seed") ? ": " + seed_text() : std::string()) + ")";
+    }
+    if (from == "occupied_state") return "the saved occupied state";
+    return from;
+}
+
 inline void write_entry(std::string& out, const json& entry) {
     out += "\n" + entry_title(entry) + "\n";
+    if (entry.contains("start") && entry.at("start").is_object())
+        out += "  start     " + start_text(entry.at("start")) + "\n";
     const auto targets = entry.value("targets", json::object());
     bool marked = false;
     if (entry.contains("convergence") && entry.at("convergence").is_object())

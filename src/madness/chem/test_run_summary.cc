@@ -498,6 +498,31 @@ int main() {
     failures += check("derived quantities present", derived_present, derived_present_text);
     failures += check("unconverged states", unconverged, unconverged_text);
     failures += check("seeded excited states", seeded, seeded_text);
+    // The ground state's start, one line under its title (step 6.3).
+    {
+        using madness::iteration::summary_text::start_text;
+        const auto line = [&](const json& start, const std::string& want) {
+            const auto got = start_text(start);
+            if (got == want) return 0;
+            std::cout << "FAIL  start line: expected `" << want << "`, got `" << got << "`\n";
+            return 1;
+        };
+        failures += line({{"from", "seed"}, {"seed", {{"kind", "dalton"}, {"folder", "seeds/ground_state"}}}},
+                         "seed (dalton, seeds/ground_state)");
+        failures += line({{"from", "guess"}}, "guess");
+        failures += line({{"from", "restart"}, {"state_started_from", "seed"}, {"seed", {{"kind", "file"}, {"file", "a.restartdata"}}}},
+                         "restart (the saved state started from the seed: file, a.restartdata)");
+        failures += line({{"from", "restart"}, {"state_started_from", "guess"}}, "restart (the saved state started from the guess)");
+        auto entry = json::parse(all_complete);
+        for (auto& calculation : entry.at("calculations"))
+            if (calculation.value("calculation_id", std::string()) == "ground_state")
+                calculation["start"] = {{"from", "guess"}};
+        const auto text = madness::iteration::results_summary(entry);
+        if (text.find("\n  start     guess\n") == std::string::npos) {
+            std::cout << "FAIL  the summary shows the ground state's start\n" << text;
+            ++failures;
+        } else std::cout << "PASS  start line\n";
+    }
     // Every line fits the page.
     for (const auto* input : {all_complete, unavailable_and_dropped, quadratic_two_photon_raman, derived_present,
                               unconverged, seeded}) {

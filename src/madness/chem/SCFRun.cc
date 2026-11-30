@@ -108,8 +108,28 @@ json citations(const SCF& scf) {
     return {{"dftd3", scf.dispersion.active()}, {"libxc", libxc}, {"pcm", pcm}};
 }
 
+// What the ground state of this launch started from, for results.json:
+// {"from": "restart"} when it continued (or reused) its saved state, with
+// "state_started_from" naming what that state first started from;
+// {"from": "seed", "seed": {"kind": ...}} or {"from": "guess"} when it started
+// afresh; {"from": "occupied_state"} for frozen virtuals. The seed's kind and
+// its folder or file come from the saved state's lineage.
+json start_record(const std::string& from, const json& lineage) {
+    json start{{"from", from}};
+    const auto started = lineage.is_object() ? lineage.value("start", std::string()) : std::string();
+    if (from == "restart" && !started.empty()) start["state_started_from"] = started;
+    if ((from == "seed" || from == "restart") && started == "seed" && lineage.contains("seed")) {
+        const auto& seed = lineage.at("seed");
+        json brief{{"kind", seed.value("kind", std::string("unknown"))}};
+        for (const auto* key : {"folder", "file"})
+            if (seed.contains(key)) brief[key] = seed.at(key);
+        start["seed"] = brief;
+    }
+    return start;
+}
+
 void report(World& world, const std::filesystem::path& root, const std::filesystem::path& folder, const SCF& scf,
-            const std::optional<it::NodeDescription>& occupied) {
+            const std::optional<it::NodeDescription>& occupied, const std::string& started_from) {
     const auto saved = read_node(world, folder);
     cp::records::require(saved.has_value(), "SCF ended without a saved state");
     const auto name = folder.filename().string();
@@ -152,6 +172,7 @@ void report(World& world, const std::filesystem::path& root, const std::filesyst
         {"targets", it::results_targets(it::resolve(request, scf.iteration_model(), final, true, "ground state"))},
         {"properties", properties},
         {"citations", citations(scf)},
+        {"start", start_record(started_from, saved->lineage)},
         {"state_metrics", metrics}};
     it::add_results_source(entry, name);
     it::write_results_entry(world, root, std::move(entry));
@@ -424,6 +445,8 @@ double run_scf(World& world, SCF& scf) {
                     print("Saved state ignored: restart none; the next save replaces states/ground_state");
             }
         }
+        // What this launch starts from, for results.json (start_record).
+        std::string started_from = frozen ? "occupied_state" : "restart";
         const int target_alpha = scf.param.nmo_alpha(), target_beta = scf.param.nmo_beta();
         std::size_t start = 0;
         std::size_t previous_updates = 0;
@@ -451,7 +474,7 @@ double run_scf(World& world, SCF& scf) {
                     padded_or_new = orbitals.at("nmo_alpha").get<int>() < target_alpha ||
                         (scf.param.have_beta() && orbitals.at("nmo_beta").get<int>() < target_beta);
                     if (restart.plan.action == it::RestartAction::reuse) {
-                        measured("publish_results", [&] { report(world, root, folder, scf, occupied_saved); });
+                        measured("publish_results", [&] { report(world, root, folder, scf, occupied_saved, started_from); });
                         return scf.current_energy;
                     }
                 } else padded_or_new = true;
@@ -464,6 +487,7 @@ double run_scf(World& world, SCF& scf) {
                 MADNESS_CHECK_THROW(ground_start && ground_start->source != GroundStartSource::saved_state,
                                     "SCF start: no saved state to restart from");
                 const bool from_seed = ground_start->source == GroundStartSource::seed;
+                started_from = from_seed ? "seed" : "guess";
                 timing.begin(from_seed ? "seed" : "initial_guess");
                 const auto source = from_seed ? ground_seed_source(world, scf, root, ground_start->seed)
                                               : GroundSeedSource{};
@@ -605,7 +629,7 @@ double run_scf(World& world, SCF& scf) {
             if (decision.action != it::Action::finish_protocol) break;
         }
         cp::records::require(scf.last_node.has_value(), "SCF ended without a saved endpoint");
-        measured("publish_results", [&] { report(world, root, folder, scf, occupied_saved); });
+        measured("publish_results", [&] { report(world, root, folder, scf, occupied_saved, started_from); });
         return scf.current_energy;
     };
     try {

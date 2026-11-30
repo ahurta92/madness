@@ -53,7 +53,7 @@ FILES = ("calc_info", "results")
 DEFAULT_FILE = "calc_info"
 
 # Everything a check entry may carry.
-ENTRY_FIELDS = {"key", "file", "count", "tol", "rtol", "max", "min", "allow_zero"}
+ENTRY_FIELDS = {"key", "file", "count", "tol", "rtol", "max", "min", "allow_zero", "equals"}
 
 
 def output_files(case, workdir, check):
@@ -339,6 +339,29 @@ def check_bound(data, entry, mode):
     return True
 
 
+def check_equals(data, entry):
+    """The produced value is exactly `equals` (any JSON value: a string, a
+    number, a bool, an object). The reference file is not consulted, so a fixed
+    fact of the run -- what the ground state started from -- is checked without
+    regenerating a reference. Numbers compare exactly; use tol for values."""
+    keys, wanted = label(entry), entry["equals"]
+    try:
+        found = expand(data, entry["key"])
+    except (LookupError, TypeError) as e:
+        print(f"key {keys} not found in the output: {type(e).__name__}: {e}")
+        return False
+    for path, value in found:
+        name = label({**entry, "key": path})
+        if entry.get("count"):
+            value = len(value) if isinstance(value, list) else value
+        ok = value == wanted and type(value) is type(wanted)
+        print(f"key {name} {'equals' if ok else 'differs from'} {wanted!r}"
+              + ("" if ok else f": {value!r}"))
+        if not ok:
+            return False
+    return True
+
+
 def check_rtol(out, ref, entry, rtol, allow_zero=False):
     """|out - ref| <= rtol * |ref|.
 
@@ -426,6 +449,8 @@ def compare(output, reference, checks):
       rtol  relative tolerance against the reference
       max   upper bound on the produced value alone (reference not consulted)
       min   lower bound on the produced value alone (reference not consulted)
+      equals  the produced value exactly, any JSON value (reference not consulted);
+            it is the entry's only mode
     `max` and `min` may be combined with each other and with `tol` or `rtol`; an
     entry with only bounds never reads the reference value. Any other field
     fails the check. A key with a wildcard ({"match": "dipole_*"}) selects
@@ -456,7 +481,12 @@ def compare(output, reference, checks):
                   f"{sorted(ENTRY_FIELDS)}")
             success = False
             continue
-        if has_wildcard(entry) and ("tol" in entry or "rtol" in entry
+        if "equals" in entry and any(m in entry for m in ("tol", "rtol", "max", "min", "allow_zero")):
+            print(f"key {keys}: 'equals' is the entry's only mode; it does not combine with "
+                  "'tol', 'rtol', 'max', 'min' or 'allow_zero'")
+            success = False
+            continue
+        if has_wildcard(entry) and "equals" not in entry and ("tol" in entry or "rtol" in entry
                                     or not ("max" in entry or "min" in entry)):
             print(f"key {keys}: a wildcard ({{\"match\": ...}}) is only valid with 'max' or "
                   "'min', and not with 'tol' or 'rtol'")
@@ -469,13 +499,17 @@ def compare(output, reference, checks):
             continue
         try:
             out = data(output, kind)
-            # An entry with only bounds (`max`, `min`) never reads the reference.
-            bounded = "max" in entry or "min" in entry
+            # An entry with only bounds (`max`, `min`) or `equals` never reads
+            # the reference.
+            bounded = "max" in entry or "min" in entry or "equals" in entry
             needs_reference = "tol" in entry or "rtol" in entry or not bounded
             ref = data(reference, kind) if needs_reference else None
         except (LookupError, OSError, ValueError) as e:
             print(f"key {keys} ({kind}): {e}")
             success = False
+            continue
+        if "equals" in entry:
+            success = check_equals(out, entry) and success
             continue
         for mode in ("max", "min"):
             if mode in entry:

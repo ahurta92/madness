@@ -55,6 +55,22 @@ class CompareTests(unittest.TestCase):
         self.assertTrue(self.compare([{"key": ["it"], "max": 12}]))
         self.assertFalse(self.compare([{"key": ["it"], "max": 8}]))
 
+    def test_equals_checks_the_output_only(self):
+        # The reference lacks the key, as a reference older than the field does.
+        self.write({"start": {"from": "seed", "seed": {"kind": "dalton"}}, "n": 6}, {})
+        self.assertTrue(self.compare([{"key": ["start", "seed", "kind"], "equals": "dalton"}]))
+        self.assertTrue(self.compare([{"key": ["start", "from"], "equals": "seed"}]))
+        self.assertFalse(self.compare([{"key": ["start", "from"], "equals": "guess"}]))
+        self.assertFalse(self.compare([{"key": ["start", "missing"], "equals": "seed"}]))
+        self.assertTrue(self.compare([{"key": ["n"], "equals": 6}]))
+        self.assertFalse(self.compare([{"key": ["n"], "equals": 6.5}]))
+        self.assertFalse(self.compare([{"key": ["n"], "equals": True}]))  # a bool is not the int 1/6
+
+    def test_equals_is_the_only_mode(self):
+        self.write({"n": 6}, {"n": 6})
+        self.assertFalse(self.compare([{"key": ["n"], "equals": 6, "tol": 0}]))
+        self.assertFalse(self.compare([{"key": ["n"], "equals": 6, "max": 7}]))
+
     def test_min_bounds_the_output_only(self):
         self.write({"ov": 0.998}, {"ov": 0.9995})  # an exact tol would fail; min must not
         self.assertTrue(self.compare([{"key": ["ov"], "min": 0.99}]))

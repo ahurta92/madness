@@ -117,7 +117,11 @@ with a message. A `seed file` is read where it is, not copied. An NWChem seed is
 converted from its files at every start from it. The saved ground state records
 in its lineage what it started from: `{"start": "seed", ...}` with the seed's
 source, or `{"start": "guess"}`; a restart keeps the lineage of the state it
-continues.
+continues. `results.json` reports it in the ground-state entry as `start`:
+`{"from": "seed", "seed": {"kind": "dalton", "folder": "seeds/ground_state"}}`,
+`{"from": "guess"}`, or `{"from": "restart", "state_started_from": ...}` (with the
+seed's kind when the saved state started from one), and the summary prints it on
+a `start` line under the ground state's title.
 
 The response block has its own `seed`, which names a source: `none` (default),
 `dalton` or `pymra_hdf5`. A response state starts from its own saved state, the
