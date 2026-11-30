@@ -108,6 +108,7 @@ DALTON's numbers with MADNESS's own. They were timed on the same Neoverse-N1 hos
 | `response_h2_es_tda` | `response` | H₂ | the lowest TDA excitation energy (`excited.*`), one protocol level | 21 s | medium |
 | `response_h2_es_rpa` | `response` | H₂ | the same at RPA (`excited.tda false`) | 24 s | medium |
 | `response_h2_es_rpa_nokain` | `response` | H₂ | the RPA deck with `freq.kain false` and `excited.kain false`: the excited states' own KAIN switch reaches the ES solve (review C3), and the looser FD stop without KAIN shows in α | 31 s† | medium |
+| `response_h2_es_rpa_capped` | `response` | H₂ | the RPA deck stopped at `freq.maxiter 2` and `excited.maxiter 3`: the run must exit non-zero and still report `run.stop_reason unconverged`, both states in `run.unconverged`, and each state's status, update count and residuals (`expect_exit nonzero`; no reference) | 12 s‡ | medium |
 | `response_lih_beta` | `response` | LiH | static β_zzz (`properties [polarizability, hyperpolarizability]`) plus α_zz, one protocol level | 42 s | long |
 | `response_h2o_raman_tpa` | `response` | H₂O | at the HF/aug-cc-pVQZ optimized geometry: α(0) xyz, one Raman component, two RPA excited states and their 2PA — the nightly case | 1951 s | verylong |
 | `response_lih_raman_full` | `response` | LiH | **full vibrational Raman** (both raman lists empty): all six polarizability-gradient coordinates, the Hessian from the same nuclear response states, the stretch frequency, Raman activity and depolarization ratio | 257 s† | verylong |
@@ -424,6 +425,17 @@ Three `response_he_*` cases are decks that must be **refused**. Their `check.jso
 - that error contains the text.
 
 A run that succeeds, a crash that leaves no record, and a failure for some other reason all fail the case.
+
+With `"file": "input"` the deck must be refused while it is read: `madqc` exits
+non-zero, the text is in the run log, and no `results.json` exists.
+
+A case that must **fail after writing its results** carries a top-level
+`"expect_exit": "nonzero"` next to ordinary `checks`: the checks run on
+`results.json` as usual, and the case passes only if `madqc` also exited
+non-zero. `response_h2_es_rpa_capped` is one: a response stopped at its
+iteration limits. Its checks are all `equals` or `min`, so it needs no
+`reference/` directory (a reference is required only when a check uses `tol`,
+`rtol`, or no bound).
 
 | Case | Refused because |
 |---|---|

@@ -1,0 +1,45 @@
+# response_h2_es_rpa stopped at its iteration limits: freq.maxiter 2 and
+# excited.maxiter 3, where the full run needs 6 and 7 updates. Neither solver can
+# converge, so madqc must exit non-zero and still report what it has:
+# run.stop_reason unconverged, run.unconverged naming both states, and each
+# state's status and metrics in state_metrics (check.json; expect_exit nonzero).
+# The two different limits also show that each limits only its own solver.
+#
+# Run:   ./run.sh          (or: madqc --wf=response response_h2_es_rpa_capped.in)
+
+dft
+    convergence.bsh_residual 0.0005
+    convergence.density_change 0.0001
+    convergence.energy_change 1e-05
+    xc        hf
+    k         6
+    protocol  [1e-4]
+    l         100.0
+    localize  canon
+    maxiter   30
+end
+
+response
+    properties  [polarizability]
+    dipole.directions      z
+    dipole.frequencies     [0.0]
+    convergence.bsh_residual 0.0005
+    convergence.density_change 0.0005
+    convergence.energy_change 0.0005
+    excited.num_states     1
+    excited.tda            false
+    freq.maxiter   2
+    excited.maxiter 3
+    excited.maxsub         4
+end
+
+io
+    verbosity  progress
+end
+
+molecule
+    eprec  1e-5
+    units  angstrom
+    H  0.0  0.0  -0.37
+    H  0.0  0.0   0.37
+end

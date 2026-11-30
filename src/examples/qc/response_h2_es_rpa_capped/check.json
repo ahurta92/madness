@@ -1,0 +1,17 @@
+{
+  "description": "response_h2_es_rpa capped at freq.maxiter 2 and excited.maxiter 3 (the full run takes 6 and 7 updates), so neither solver can converge. madqc must exit non-zero and still write the response entry: run.stop_reason unconverged, run.unconverged naming both states, each state's status unconverged with its update count equal to its own limit, and its residuals (above the 5e-4 targets) in state_metrics. All checks are exact or bounds, so the case has no reference.",
+  "expect_exit": "nonzero",
+  "checks": [
+    {"key": ["calculations", {"calculation_id": "response"}, "run", "stop_reason"], "file": "results", "equals": "unconverged"},
+    {"key": ["calculations", {"calculation_id": "response"}, "run", "unconverged"], "file": "results", "equals": ["dipole_z-f0.00000", "excited-full"]},
+    {"key": ["calculations", {"calculation_id": "response"}, "state_metrics", "dipole_z-f0.00000", "status"], "file": "results", "equals": "unconverged"},
+    {"key": ["calculations", {"calculation_id": "response"}, "state_metrics", "dipole_z-f0.00000", "updates"], "file": "results", "equals": 2},
+    {"key": ["calculations", {"calculation_id": "response"}, "state_metrics", "dipole_z-f0.00000", "subjects", "response", "values", "bsh_residual"], "file": "results", "min": 5e-4},
+    {"key": ["calculations", {"calculation_id": "response"}, "state_metrics", "dipole_z-f0.00000", "subjects", "response", "values", "density_change"], "file": "results", "min": 0},
+    {"key": ["calculations", {"calculation_id": "response"}, "state_metrics", "excited-full", "status"], "file": "results", "equals": "unconverged"},
+    {"key": ["calculations", {"calculation_id": "response"}, "state_metrics", "excited-full", "updates"], "file": "results", "equals": 3},
+    {"key": ["calculations", {"calculation_id": "response"}, "state_metrics", "excited-full", "subjects", "es_root_0000", "values", "bsh_residual"], "file": "results", "min": 5e-4},
+    {"key": ["calculations", {"calculation_id": "response"}, "state_metrics", "excited-full", "subjects", "es_root_0000", "values", "density_change"], "file": "results", "min": 0},
+    {"key": ["calculations", {"calculation_id": "response"}, "state_metrics", "excited-full", "subjects", "es_root_0000", "values", "energy_change"], "file": "results", "min": 0}
+  ]
+}

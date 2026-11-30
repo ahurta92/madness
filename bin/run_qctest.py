@@ -20,6 +20,10 @@ A qctest case is a self-contained directory (see src/examples/qc/README.md):
     <case>/reference/<case>.out             for humans; never compared
 A refusal case with "file": "input" expects the deck to be refused while it is
 read: non-zero exit, the message in the run log, and no results.json.
+A top-level "expect_exit": "nonzero" is for a run that must fail after writing
+its results (for example a response stopped at its iteration limit): the checks
+run as usual, and the case passes only if madqc also exited non-zero. A case
+whose checks all use "equals", "min" or "max" needs no reference file.
 
 A ground-state or response run (madqc --wf=scf / --wf=response) writes
 results.json and no calc_info.json, so its case has no calc_info reference and
@@ -705,16 +709,29 @@ def main():
                          [files[kind][1].name for kind in kinds])
         return 0
 
+    # A reference is needed only for the kinds some check compares against it
+    # (tol/rtol, or no bound); equals/min/max read the produced value alone.
     for kind in kinds:
-        if not files[kind][1].is_file():
+        reads_reference = any(
+            entry.get("file", DEFAULT_FILE) == kind
+            and ("tol" in entry or "rtol" in entry
+                 or not ("max" in entry or "min" in entry or "equals" in entry))
+            for entry in check.get("checks", []))
+        if reads_reference and not files[kind][1].is_file():
             print(f"FAILED: no reference at {files[kind][1]}; generate it with --update")
             return 1
 
     ok = compare({kind: files[kind][0] for kind in kinds},
                  {kind: files[kind][1] for kind in kinds}, check["checks"])
     ok = check_expected_files(workdir, check.get("expect_files", [])) and ok
-    print("final success:", ok and exitcode == 0)
-    return 0 if (ok and exitcode == 0) else 1
+    expect_exit = check.get("expect_exit", "zero")
+    if expect_exit not in ("zero", "nonzero"):
+        sys.exit(f"qctest: unknown expect_exit {expect_exit!r}; expected 'zero' or 'nonzero'")
+    exit_ok = (exitcode != 0) if expect_exit == "nonzero" else (exitcode == 0)
+    if not exit_ok:
+        print(f"FAILED: expected exit {expect_exit}, got {exitcode}")
+    print("final success:", ok and exit_ok)
+    return 0 if (ok and exit_ok) else 1
 
 if __name__ == "__main__":
     sys.exit(main())

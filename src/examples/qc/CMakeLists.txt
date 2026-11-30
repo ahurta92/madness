@@ -59,6 +59,7 @@ if (BUILD_TESTING AND Python3_EXECUTABLE)
   add_qctest(response_h2_es_rpa madqc "qctest;medium;applications")   #  24 s, 7 threads
   # the RPA deck again with `kain false`: the ES solve without KAIN (review C3)
   add_qctest(response_h2_es_rpa_nokain madqc "qctest;medium;applications") # 31 s on dd (N1), 7 threads; parent 32 s there
+  add_qctest(response_h2_es_rpa_capped madqc "qctest;medium;applications") # 12 s on dd, 16 threads; exits non-zero by design
   # the `quadratic` path: the z FD leg plus one VBC solve for the static
   # beta_zzz of LiH. `long` rather than the CI tier the rest of the response
   # set sits in -- a static beta cannot be cut below this (see check.json)
