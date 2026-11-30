@@ -718,10 +718,26 @@ void assemble_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) {
     auto coulop=poperatorT(CoulombOperatorPtr(ctx.world,ctx.gs.params().lo(),0.001*thresh));
     ctx.gs.prepare(ctx.world,0.001*thresh,coulop,ctx.fock_json);
     session.timing().begin("load");
+    madness::iteration::ElapsedTimer<> load_timer;
     const auto state=binding.load([&](const auto& directory,const auto& description) {
       return response_shared::load_excited_functions<Type,ClosedShell>(ctx.world,directory,description,binding.controls().protocol);
     },true);
-    session.timing().end();session.timing().begin("transition_properties");
+    const double load_seconds=load_timer.seconds();
+    session.timing().end();
+    if(ctx.world.rank()==0) {
+      // A reusable set bypasses the solver node and first loads here, like a
+      // reusable driven state (assemble_shared_alpha): its saved metrics and
+      // the reuse line.
+      namespace it=madness::iteration;
+      if(binding.reusable() && it::prints(ctx.verbosity,it::needed::restart_summary)) {
+        const auto saved=binding.saved_metrics();
+        it::write_restart_summary(std::cout,"response",saved,binding.controls().protocol,
+            it::assess(binding.controls(),binding.expected(),saved),true,response_shared::excited_metric_labels());
+      }
+      if(it::prints(ctx.verbosity,it::needed::checkpoint_timing))
+        it::write_checkpoint_timing(std::cout,"response",binding.info().task_id,load_seconds);
+    }
+    session.timing().begin("transition_properties");
     const auto analysis=analyze_es_bundle<Type,ClosedShell>(ctx.world,ctx.gs.orbitals_alpha(),state);
     std::vector<std::vector<double>> y_norms;
     if constexpr(std::is_same_v<Type,Full>) {

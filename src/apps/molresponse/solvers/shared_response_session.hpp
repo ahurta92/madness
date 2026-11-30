@@ -449,20 +449,22 @@ public:
     // the node took at its saved level (one number for an excited set) and
     // its status: "complete" when its stored metrics meet the current request
     // at the final level (meets_request, the test a restart makes to reuse
-    // it), decided now and stored nowhere else.
+    // it), decided now and stored nowhere else; and `reused`: this launch
+    // took the saved state as it was, nothing solved.
     json metrics=json::object();
-    const auto add=[&](const std::string& name,const it::IterationMetrics& frame,std::size_t updates,bool met) {
+    const auto add=[&](const std::string& name,const it::IterationMetrics& frame,std::size_t updates,bool met,
+                       bool reused) {
       json subjects=json::object();
       for (const auto& subject:frame.states) subjects[subject.id]=measured_values(frame,subject.id);
       metrics[name]={{"protocol",cp::records::protocol_record(frame.info.protocol)},{"updates",updates},
-                     {"status",met ? "complete" : "unconverged"},{"subjects",subjects}};
+                     {"status",met ? "complete" : "unconverged"},{"reused",reused},{"subjects",subjects}};
     };
     for (const auto& [id,state] : states)
       if (state->has_node()) add(state->name(),state->saved_metrics(),state->description().updates_at_protocol,
-                                 state->meets_request(state->description()));
+                                 state->meets_request(state->description()),state->reused());
     for (const auto& [id,set] : excited)
       if (set->has_saved()) add(node_name(id),set->saved_metrics(),set->description().updates_at_protocol,
-                                set->meets_request(set->description()));
+                                set->meets_request(set->description()),set->reused());
     // A second-order source is built, not iterated: it has no measured values.
     // It is only listed when it is reusable, which is its completeness.
     for (const auto& [id,node] : second_order) if (node->reusable())

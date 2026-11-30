@@ -752,10 +752,34 @@ inline std::string start_text(const json& start) {
     return from;
 }
 
+/// The states of an entry this launch reused (`reused` true in its
+/// `state_metrics`): their saved functions met the request, nothing was solved.
+/// The names on one line, wrapped to the page; empty when there are none.
+inline std::string reused_text(const json& entry) {
+    if (!entry.contains("state_metrics") || !entry.at("state_metrics").is_object()) return {};
+    std::vector<std::string> names;
+    for (const auto& [name, state] : entry.at("state_metrics").items())
+        if (state.is_object() && state.value("reused", false)) names.push_back(name);
+    if (names.empty()) return {};
+    names.back() += " (saved, met the request; nothing solved)";
+    const std::string first = "  reused    ", indent(first.size(), ' ');
+    std::string out, line = first;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        const auto word = names[i] + (i + 1 < names.size() ? "," : "");
+        if (line.size() > first.size() && line.size() + 1 + word.size() > 100) {
+            out += line + "\n";
+            line = indent;
+        }
+        line += (line.size() > first.size() ? " " : "") + word;
+    }
+    return out + line + "\n";
+}
+
 inline void write_entry(std::string& out, const json& entry) {
     out += "\n" + entry_title(entry) + "\n";
     if (entry.contains("start") && entry.at("start").is_object())
         out += "  start     " + start_text(entry.at("start")) + "\n";
+    out += reused_text(entry);
     const auto targets = entry.value("targets", json::object());
     bool marked = false;
     if (entry.contains("convergence") && entry.at("convergence").is_object())

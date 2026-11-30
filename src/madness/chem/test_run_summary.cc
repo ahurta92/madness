@@ -2,6 +2,7 @@
 // whole text must equal the expected text stored here.
 #include <madness/chem/RunSummary.h>
 
+#include <algorithm>
 #include <iostream>
 #include <string>
 
@@ -522,6 +523,27 @@ int main() {
             std::cout << "FAIL  the summary shows the ground state's start\n" << text;
             ++failures;
         } else std::cout << "PASS  start line\n";
+    }
+    // The response states this launch reused, one line under the title (step 6.3b).
+    {
+        using madness::iteration::summary_text::reused_text;
+        const json none = {{"state_metrics", {{"dipole_z-f0.00000", {{"reused", false}}}}}};
+        const json two = {{"state_metrics", {{"dipole_z-f0.00000", {{"reused", true}}},
+                                             {"excited-full", {{"reused", true}}},
+                                             {"dipole_x-f0.00000", {{"status", "complete"}}}}}};
+        json many = {{"state_metrics", json::object()}};
+        for (int i = 0; i < 12; ++i) many["state_metrics"]["dipole_z-f0.0" + std::to_string(1000 + i)] = {{"reused", true}};
+        int bad = 0;
+        if (!reused_text(none).empty() || !reused_text(json::object()).empty()) ++bad;
+        if (reused_text(two) != "  reused    dipole_z-f0.00000, excited-full (saved, met the request; nothing solved)\n") ++bad;
+        const auto wrapped = reused_text(many);
+        for (std::size_t start = 0, end; (end = wrapped.find('\n', start)) != std::string::npos; start = end + 1)
+            if (end - start > 100) ++bad;
+        if (std::count(wrapped.begin(), wrapped.end(), '\n') < 2) ++bad;
+        if (bad) {
+            std::cout << "FAIL  reused line: `" << reused_text(two) << "`\n" << wrapped;
+            ++failures;
+        } else std::cout << "PASS  reused line\n";
     }
     // Every line fits the page.
     for (const auto* input : {all_complete, unavailable_and_dropped, quadratic_two_photon_raman, derived_present,

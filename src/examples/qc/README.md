@@ -386,7 +386,9 @@ each value's `status` is `"complete"` when it was computed from converged
 states; what the ground state started from is
 `["calculations", {"calculation_id": "ground_state"}, "start"]`: `from` is
 `seed` (with `seed.kind`, e.g. `dalton`), `guess`, or `restart` (with
-`state_started_from`); per-state iteration counts are `state_metrics.<node>.updates`, with
+`state_started_from`); per-state iteration counts are `state_metrics.<node>.updates`, and
+`state_metrics.<node>.reused` is true when this launch took the state's saved functions as
+they were (nothing solved), with
 `<node>` the state's folder name (`dipole_z-f0.05000`, `excited-full`); the
 scheduler's verdict is `run.stop_reason` and `run.dropped_work`.
 

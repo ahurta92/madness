@@ -245,7 +245,7 @@ class DrivenState {
   it::ResolvedSettings settings;
   bool final_level_=true;
   std::optional<it::NodeDescription> saved_; // this node's, or the node it starts from
-  bool own_=false,reusable_=false,complete_=false;
+  bool own_=false,reusable_=false,complete_=false,reused_=false;
 
   [[nodiscard]] it::IterationMetrics stored(const it::NodeDescription& d) const {
     return it::stored_metrics(d,{task_,d.protocol,0,context_});
@@ -310,6 +310,7 @@ public:
     }
     restart_plan_=it::plan_restart(protocols_,request_,definition_.model(protocols_.back()),expected(),saved);
     activate(protocols_.at(restart_plan_.start_protocol));
+    reused_=reusable_;
   }
   // Re-read this node after another process group saved it.
   void refresh() {
@@ -350,6 +351,9 @@ public:
     return saved_->settings;
   }
   [[nodiscard]] bool reusable() const {return reusable_;}
+  /// This launch took its own saved state as it is: it met the request when
+  /// the launch began, so nothing was solved.
+  [[nodiscard]] bool reused() const {return reused_;}
   [[nodiscard]] bool complete() const {return complete_;}
   // Whether `d`, a save of this node read now, meets the current request: the
   // judgement activate makes for reuse, from the stored metrics against the

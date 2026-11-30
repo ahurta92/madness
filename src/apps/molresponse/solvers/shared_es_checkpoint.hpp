@@ -116,7 +116,7 @@ class ExcitedSet {
   std::optional<it::NodeDescription> in_use_;  ///< the roots this request uses
   std::size_t requested_=0;                    ///< the number of roots requested
   std::vector<std::string> subjects_;          ///< the root ids this request expects
-  bool reusable_=false,complete_=false;
+  bool reusable_=false,complete_=false,reused_=false;
 
   [[nodiscard]] it::NodeDescription in_use(const it::NodeDescription& d) const {return roots_in_use(d,requested_);}
   [[nodiscard]] it::IterationMetrics stored(const it::NodeDescription& d) const {
@@ -196,6 +196,7 @@ public:
     }
     restart_plan_=it::plan_restart(protocols_,request_,definition_.model(protocols_.back()),expected(),saved);
     activate(protocols_.at(restart_plan_.start_protocol));
+    reused_=reusable_;
     // The roots not in use stay in the node unchanged. A set that is not
     // reused and is continued at its saved level carries them into each save;
     // one that would move to another level cannot keep them beside roots of a
@@ -230,6 +231,9 @@ public:
   [[nodiscard]] it::IterationInfo info() const {return {task_,settings.protocol,0,context_};}
   [[nodiscard]] bool has_saved() const {return saved_.has_value();}
   [[nodiscard]] bool reusable() const {return reusable_;}
+  /// This launch took the saved set as it is: it met the request when the
+  /// launch began, so nothing was solved.
+  [[nodiscard]] bool reused() const {return reused_;}
   [[nodiscard]] bool complete() const {return complete_;}
   // Whether `d`, a save of this set read now, meets the current request: the
   // judgement activate makes for reuse, from the stored metrics against the

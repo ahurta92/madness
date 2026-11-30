@@ -150,6 +150,14 @@ continues. `results.json` reports it in the ground-state entry as `start`:
 seed's kind when the saved state started from one), and the summary prints it on
 a `start` line under the ground state's title.
 
+A response state (a frequency state or an excited set) whose own saved state met
+the request when the launch began is reused: nothing is solved, and the log
+prints its saved metrics against the current targets with the line `Reusing saved
+functions; no solver iterations required.`, as the ground state does. Its entry
+in the response's `state_metrics` has `"reused": true` (false for a state solved
+or continued in this launch), and the summary lists the reused states on a
+`reused` line under the response's title.
+
 The response block has its own `seed`, which names a source: `none` (default),
 `dalton` or `pymra_hdf5`. A response state starts from its own saved state, the
 nearest saved frequency, a seed in `seeds/response/` whose source the response
