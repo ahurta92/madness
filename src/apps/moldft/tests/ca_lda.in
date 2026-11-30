@@ -5,7 +5,6 @@
 
 dft
   xc lda
-  canon
 end
 
 geometry

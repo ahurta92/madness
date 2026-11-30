@@ -4,7 +4,6 @@
 
 dft
   xc lda
-  convonlydens
 end
 
 geometry

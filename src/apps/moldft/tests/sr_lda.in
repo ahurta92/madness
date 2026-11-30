@@ -6,8 +6,6 @@
 dft
   xc lda
   aobasis sto-3g
-  canon
-  convonlydens
 end
 
 geometry

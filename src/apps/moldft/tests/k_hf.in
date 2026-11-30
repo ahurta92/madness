@@ -4,7 +4,6 @@
 dft
   xc hf
   nopen 1
-  canon
 end
 
 geometry

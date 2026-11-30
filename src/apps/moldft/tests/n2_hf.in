@@ -6,9 +6,6 @@
 dft
   xc hf
   protocol 1e-4 1e-6 1e-8
-  convonlydens
-  dconv 1e-5
-  canon
 end
 
 geometry

@@ -1,5 +1,6 @@
 // madqc input rules: the run-wide `verbosity` key and the keys madqc retires
-// in every block, the keys retired because they do nothing. Parse only;
+// in every block, the keys retired because they do nothing, and unknown keys
+// as errors. Parse only;
 // nothing is computed. `test_madqc_input --parse <wf> <deck> [<wf> <deck> ...]`
 // parses decks the way madqc does, without running them.
 #include <madness/chem/ParameterManager.hpp>
@@ -9,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <tuple>
 #include <string>
 
 using namespace madness;
@@ -148,6 +150,43 @@ void retired_key_cases(World& world, const fs::path& dir) {
     }
 }
 
+void unknown_key_cases(World& world, const fs::path& dir) {
+    // Every block: the error names the key and the block.
+    for (const auto* block : {"dft", "response", "nemo", "oep", "cc2", "tdhf", "pcm", "optimization", "io"})
+        for (const auto* workflow : {"scf", "response", "nemo"}) {
+            const auto error = read_error(world, dir, std::string(block) + "\n  zzqx_unheard_of 1\nend\n" + molecule_block,
+                                          workflow);
+            check(contains(error, "unknown key `zzqx_unheard_of` in the `" + std::string(block) + "` block") &&
+                      !contains(error, "did you mean"),
+                  std::string("unknown key in ") + block + " (" + workflow + "); got: " + error);
+        }
+    // The closest key, when one is close.
+    const std::vector<std::tuple<std::string, std::string, std::string>> typos{
+        {"oep", "oep_maxiter", "maxiter"},   // the example deck's line
+        {"dft", "maxiterr", "maxiter"},
+        {"dft", "protocl", "protocol"},
+        {"response", "dipole.frequency", "dipole.frequencies"},
+        {"io", "verbose", "verbosity"},
+        {"tdhf", "nexcitation", "nexcitations"}};
+    for (const auto& [block, key, suggestion] : typos) {
+        const auto error = read_error(world, dir, cat({block, "\n  ", key, " 1\nend\n", molecule_block}),
+                                      block == "response" ? "response" : "scf");
+        check(contains(error, cat({"unknown key `", key, "` in the `", block, "` block; did you mean `", suggestion, "`?"})),
+              cat({key, " suggests ", suggestion, "; got: ", error}));
+    }
+    // A retired key is not unknown: it keeps its own message.
+    check(contains(read_error(world, dir, std::string("dft\n  smear 0.1\nend\n") + molecule_block), "`smear` has been retired"),
+          "a retired key keeps its message");
+    // The geometry block's atom lines are not keys.
+    check(read_error(world, dir, std::string("dft\n  xc hf\nend\nmolecule\n  units atomic\n  H 0 0 0.7\n  H 0 0 -0.7\nend\n")).empty(),
+          "atom lines in the molecule block read");
+    // The command line and a JSON deck.
+    check(contains(read_error(world, dir, molecule_block, "scf", {"dft", "maxiterr=3"}), "did you mean `maxiter`?"),
+          "--dft=maxiterr=3 is unknown");
+    check(contains(read_error(world, dir, R"({"dft": {"maxiterr": 3}})"), "unknown key `maxiterr` in the `dft` block"),
+          "an unknown key in a JSON deck");
+}
+
 /// madqc --wf=<workflow> <deck>, parse only: the block structure and every
 /// group, as madqc reads them before any work. Prints one line per deck.
 int parse_decks(World& world, int argc, char** argv) {
@@ -203,6 +242,7 @@ int main(int argc, char** argv) {
         verbosity_cases(world, path);
         retired_print_level_cases(world, path);
         retired_key_cases(world, path);
+        unknown_key_cases(world, path);
         world.gop.fence();
         if (world.rank() == 0) fs::remove_all(path);
         world.gop.sum(failures);

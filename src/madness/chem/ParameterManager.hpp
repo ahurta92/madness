@@ -167,6 +167,7 @@ inline std::string madqc_retired_key(const std::string &block,
 inline ProgramInputRules madqc_input_rules() {
   ProgramInputRules rules;
   rules.retired = madqc_retired_key;
+  rules.unknown_keys_are_errors = true;
   return rules;
 }
 
@@ -324,6 +325,9 @@ private:
                         value.is_string() ? value.template get<std::string>() : value.dump());
                     !message.empty())
                   throw std::invalid_argument(message);
+                else if (!std::get<Groups>(groups_).parameter_exists(key))
+                  throw std::invalid_argument(
+                      std::get<Groups>(groups_).unknown_key_message(key, Groups::tag));
           }
           if constexpr (std::is_same_v<Groups, CalculationParameters> ||
                         std::is_same_v<Groups, ResponseParameters>) {

@@ -9,6 +9,8 @@
 #include <iostream>
 #include <fstream>
 #include <iomanip>
+#include <algorithm>
+#include <vector>
 #include"worldgop.h"
 
 
@@ -291,6 +293,7 @@ void QCCalculationParametersBase::read_internal(World& world, std::string& filec
 
 		// check if key exists in the initialized parameter list
 		if (not (parameter_exists(key))) {
+            if (unknown_key_is_error()) throw std::invalid_argument(unknown_key_message(key, tag));
             if (not ignore_unknown_keys) {
                 if (world.rank()==0) {
                     ::madness::print("found unknown key: ",key);
@@ -334,6 +337,48 @@ void QCCalculationParametersBase::read_internal(World& world, std::string& filec
 	}
 };
 
+
+namespace {
+/// Edit distance (insertions, deletions, substitutions, adjacent swaps).
+std::size_t edit_distance(const std::string& a, const std::string& b) {
+    std::vector<std::vector<std::size_t>> d(a.size() + 1, std::vector<std::size_t>(b.size() + 1));
+    for (std::size_t i = 0; i <= a.size(); ++i) d[i][0] = i;
+    for (std::size_t j = 0; j <= b.size(); ++j) d[0][j] = j;
+    for (std::size_t i = 1; i <= a.size(); ++i)
+        for (std::size_t j = 1; j <= b.size(); ++j) {
+            const std::size_t cost = a[i - 1] == b[j - 1] ? 0 : 1;
+            d[i][j] = std::min({d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost});
+            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
+                d[i][j] = std::min(d[i][j], d[i - 2][j - 2] + 1);
+        }
+    return d[a.size()][b.size()];
+}
+} // namespace
+
+std::string QCCalculationParametersBase::unknown_key_message(const std::string& key, const std::string& block) const {
+    std::string message = "unknown key `" + key + "` in the `" + block + "` block";
+    // A key written with its block's name in front (`oep_maxiter` in `oep`).
+    for (const auto* separator : {"_", "."}) {
+        const auto prefix = block + separator;
+        if (key.size() > prefix.size() && key.starts_with(prefix) && parameter_exists(key.substr(prefix.size())) &&
+            visible_input(key.substr(prefix.size())))
+            return message + "; did you mean `" + key.substr(prefix.size()) + "`?";
+    }
+    // Close: at most about a third of the key's letters differ (and at least two may).
+    const std::size_t limit = std::max<std::size_t>(2, (key.size() + 2) / 3);
+    std::string best;
+    std::size_t best_distance = limit + 1;
+    for (const auto& [name, unused] : parameters) {
+        if (!visible_input(name)) continue;  // never suggest a retired key
+        const auto distance = edit_distance(key, name);
+        if (distance < best_distance) {
+            best_distance = distance;
+            best = name;
+        }
+    }
+    if (!best.empty()) message += "; did you mean `" + best + "`?";
+    return message;
+}
 
 bool operator==(const QCCalculationParametersBase& p1,
 			   const QCCalculationParametersBase& p2) {

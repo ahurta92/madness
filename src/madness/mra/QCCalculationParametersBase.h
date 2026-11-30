@@ -244,6 +244,10 @@ namespace madness {
         /// when the key is not retired. Checked before the key is looked up.
         std::function<std::string(const std::string& block, const std::string& key,
                                   const std::string& value)> retired;
+        /// A key no block registers is an input error instead of a warning. A
+        /// block that skips unknown lines silently (the geometry block, whose
+        /// atom lines are not keys) keeps doing so.
+        bool unknown_keys_are_errors = false;
     };
 
     /// Installs `rules` for its lifetime, on every rank (reading happens on rank
@@ -602,6 +606,17 @@ namespace madness {
 
         bool parameter_exists(const std::string& key) const {
             return (parameters.find(key) != parameters.end());
+        }
+
+        /// The error for a key this block does not have: names the key and the
+        /// block, and the closest key the block lists, when one is close.
+        [[nodiscard]] std::string unknown_key_message(const std::string& key, const std::string& block) const;
+
+        /// Whether a program's rules make `key` an error in this block (see
+        /// ProgramInputRules::unknown_keys_are_errors).
+        [[nodiscard]] bool unknown_key_is_error() const {
+            const auto* rules = ScopedProgramInputRules::active();
+            return rules && rules->unknown_keys_are_errors && !ignore_unknown_keys_silently;
         }
 
         template <typename T>
