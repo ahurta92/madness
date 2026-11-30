@@ -188,10 +188,12 @@ namespace madness {
 
         enum { def, derived, defined } precedence = def;
 
+        /// Equal values and rules. The help text (`comment`) is not compared:
+        /// it describes a parameter and never decides whether two are the same.
         bool operator==(const QCParameter& other) const {
             return (value == other.value and default_value == other.default_value and
                     derived_value == other.derived_value and user_defined_value == other.user_defined_value and
-                    type == other.type and null == other.null and comment == other.comment and
+                    type == other.type and null == other.null and
                     allowed_values == other.allowed_values and print_order == other.print_order);
         }
 

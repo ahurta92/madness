@@ -184,8 +184,12 @@ class Molecule {
                          "distance threshold");
 
       initialize<std::string>("core_type", "none", "core potential type", {"none", "mcp"});
-      initialize<bool>("psp_calc", false, "pseudopotential calculation for all atoms");
-      initialize<bool>("pure_ae", true, "pure all electron calculation with no pseudo-atoms");
+      initialize<bool>("psp_calc", false,
+                       "GTH pseudopotentials on every atom (an atom written ps<symbol> gets one on its own); "
+                       "data from gth.xml in MRA_CHEMDATA_DIR");
+      initialize<bool>("pure_ae", true,
+                       "derived: false when any atom has a pseudopotential (psp_calc true or a ps<symbol> atom); "
+                       "do not write it, `pure_ae true` with pseudopotentials is an input error");
     }
 
     std::string get_tag() const override {
