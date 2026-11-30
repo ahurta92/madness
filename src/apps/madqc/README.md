@@ -229,9 +229,24 @@ input line; their explanations continue on comment lines. Retired options are om
 listing and rejected when supplied.
 
 The response input no longer accepts named-stage accuracy/progress controls,
-`stall.*`, `seed.es_warmup`, `excited.guess_max_iter`, or `excited.maxiter`. Choose the protocol explicitly and use
-`response.maxiter` for the response iteration allowance. `dconv` is also retired;
+`stall.*`, `seed.es_warmup` or `excited.guess_max_iter`. `dconv` is also retired;
 all response families use the explicit shared convergence names.
+
+Each response solver has its own iteration settings, under the same names: the
+frequency response (`freq.`, which also solves the derived legs of β, Raman and
+two-photon absorption) and the excited states (`excited.`):
+
+| setting | `freq.` default | `excited.` default |
+|---|---|---|
+| `maxiter`: the most iterations at each protocol level | 25 | 25 |
+| `kain`: KAIN on or off | true | true |
+| `maxsub`: iterates KAIN keeps | 5 | 8 |
+| `maxrotn`: step restriction | 0.5 | 0.5 |
+| `kain_start_residual`: KAIN only below this BSH residual | 0.1 | 0.1 after a seed or saved roots; 0 after the solver's own warm-up, unless written |
+
+The plain `maxiter`, `kain`, `kain.min_residual` and `maxrotn` of the response
+block are retired with a message naming both replacements. The response no
+longer copies the dft block's `maxiter`.
 
 Keys that nothing read, or whose value had no effect, are retired and give a
 message naming the replacement: in `dft`, `molecular_structure`, `smear`,
@@ -354,9 +369,7 @@ inputs customize its convergence request. For example, with the helium HF SCF in
 response
     dipole.directions z
     dipole.frequencies [0.05]
-    kain true
-    maxiter 30
-    convergence.criteria [bsh_residual, density_change, kinetic_change]
+    freq.maxiter 30
     convergence.bsh_residual 1e-5
     convergence.density_change 1e-5
     convergence.kinetic_change 1e-5

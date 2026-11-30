@@ -154,7 +154,9 @@ treat ES results as experimental and check residuals.
 | `excited.enable true` | run the excited-state bundle |
 | `excited.num_states N` | number of roots to target |
 | `excited.tda true` | Tamm-Dancoff approximation; `false` = full RPA (X,Y) |
-| `excited.maxsub` | the largest number of previous iterates the KAIN solver keeps (default 8); the iteration cap is `maxiter` |
+| `excited.maxiter` | the most iterations at each protocol level (default 25) |
+| `excited.maxsub` | the largest number of previous iterates the KAIN solver keeps (default 8) |
+| `excited.kain`, `excited.maxrotn`, `excited.kain_start_residual` | KAIN on or off, step restriction, KAIN start residual; the frequency response has its own `freq.*` |
 
 ```text
 response
@@ -175,7 +177,7 @@ scope. ES / diffuse-state references use **d-aug-cc-pVQZ**.
 |-------|------|--------|
 | `dft` | `protocol [1e-4, 1e-6]` | truncation-threshold ladder; each protocol level raises k and reprojects |
 | `dft` | `convergence.density_change` | SCF density-change target |
-| `response` | `maxiter` | response iteration cap |
+| `response` | `freq.maxiter`, `excited.maxiter` | iteration cap of each response solver (default 25 each) |
 | `response` | `convergence.density_change` | response density-change target |
 | `io` | `verbosity` | silent, progress, breakdown, detail (default), debug: one level for the whole run |
 

@@ -22,6 +22,7 @@ response
     convergence.bsh_residual 0.005
     convergence.density_change 0.005
     convergence.energy_change 0.005
+    freq.maxiter              20
 end
 
 molecule

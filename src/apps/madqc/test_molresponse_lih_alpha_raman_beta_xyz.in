@@ -13,7 +13,7 @@ response
     convergence.bsh_residual 0.0005
     convergence.density_change 0.0005
     convergence.energy_change 0.0005
-    maxiter 60
+    freq.maxiter 60
     dipole true
     dipole.directions xyz
     dipole.frequencies [0.0]

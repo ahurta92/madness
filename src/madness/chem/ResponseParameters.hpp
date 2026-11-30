@@ -17,7 +17,7 @@ struct ResponseParameters : public QCCalculationParametersBase {
     static bool retired_input(const std::string& key) {
         return key.starts_with("accuracy.") || key.starts_with("progress.") || key.starts_with("stall.") ||
             key == "convergence.use_default_criteria" ||
-            key == "dconv" || key == "excited.guess_max_iter" || key == "seed.es_warmup" || key == "excited.maxiter";
+            key == "dconv" || key == "excited.guess_max_iter" || key == "seed.es_warmup";
     }
     /// Keys retired because nothing reads them or what they set has no effect
     /// (step 6.2 inventory). They stay registered so a deck that writes one gets
@@ -35,6 +35,13 @@ struct ResponseParameters : public QCCalculationParametersBase {
         if (key == "xc" || key == "hfexalg" || key == "deriv" || key == "dft_deriv" || key == "localize")
             return retired("the response uses the ground state's value; set `" + key + "` in the dft block");
         if (key == "engine") return retired("molresponse_v3 is the only response engine; delete the line");
+        // Step 6.4: each response solver has its own iteration settings.
+        for (const auto& [old_key, leaf] : std::initializer_list<std::pair<const char*, const char*>>{
+                 {"maxiter", "maxiter"}, {"kain", "kain"}, {"kain.min_residual", "kain_start_residual"},
+                 {"maxrotn", "maxrotn"}})
+            if (key == old_key)
+                return retired(std::string("each response solver has its own: `freq.") + leaf +
+                               "` for the frequency response, `excited." + leaf + "` for excited states");
         for (const auto* none : {"step_restrict", "beta.shg", "beta.all_triplets", "state_parallel",
                                  "state_parallel_groups", "state_parallel_min_states",
                                  "state_parallel_property_group", "state_parallel_point_start_protocol",
@@ -50,8 +57,12 @@ struct ResponseParameters : public QCCalculationParametersBase {
         if (retired_input(key)) throw std::invalid_argument("unknown input: " + key);
         if ((key == "freq.maxsub" || key == "excited.maxsub") && std::stol(value) < 1)
             throw std::invalid_argument(key + " must be at least 1");
+        if ((key == "freq.maxiter" || key == "excited.maxiter") && std::stol(value) < 1)
+            throw std::invalid_argument(key + " must be at least 1");
         if (const auto retired = iteration::retired_convergence_input(key)) throw std::invalid_argument(*retired);
-        if (key == "checkpoint.every_iterations" || key == "maxiter" || key == "convergence.floor_factor" ||
+        if (key == "checkpoint.every_iterations" || key == "freq.maxiter" || key == "excited.maxiter" ||
+            key == "freq.maxrotn" || key == "excited.maxrotn" || key == "freq.kain_start_residual" ||
+            key == "excited.kain_start_residual" || key == "convergence.floor_factor" ||
             key.starts_with("convergence.bsh_residual") || key.starts_with("convergence.density_change") ||
             key.starts_with("convergence.energy_change") || key.starts_with("convergence.kinetic_change")) {
             std::size_t used=0;
@@ -87,12 +98,10 @@ struct ResponseParameters : public QCCalculationParametersBase {
         // Retired: madqc rejects it in any block (madqc_retired_key); the run's
         // level is the io block's `verbosity`, which the response reads directly.
         initialize<int>("print_level", 3, "retired: use `verbosity` in the io block");
-        initialize<bool>("kain", false, "Turn on Krylov Accelarated Inexact Newton Solver");
+        // Retired in step 6.4 (removed_input): each solver has its own.
+        initialize<bool>("kain", true, "retired: use `freq.kain` or `excited.kain`");
         initialize<double>("kain.min_residual", 0.1,
-                           "KAIN hold-off: apply KAIN in an iteration only when its raw BSH "
-                           "residual is below this (plain BSH steps above it; a DALTON-seeded "
-                           "ES start at 20-25% residual otherwise derails on KAIN's first "
-                           "extrapolation). 0 disables.");
+                           "retired: use `freq.kain_start_residual` or `excited.kain_start_residual`");
         initialize<bool>("diagnostics.properties", false,
                          "Add cheap property values (polarizability rows of dipole states, excitation "
                          "energies) to each per-update history row, marked as diagnostics. Never a result, "
@@ -127,10 +136,34 @@ struct ResponseParameters : public QCCalculationParametersBase {
                                         "the response's own protocol levels; omitted: the dft block's list. "
                                         "Each level must be a level of the dft list, in its order, and the last "
                                         "must be the dft list's last");
-        initialize<double>("maxrotn", .50, "Max orbital rotation per iteration");
+        initialize<double>("maxrotn", .50, "retired: use `freq.maxrotn` or `excited.maxrotn`");
         initialize<size_t>("maxsub", 8, "retired: use `freq.maxsub` or `excited.maxsub`");
+        // How each response solver iterates (step 6.4). The frequency response
+        // also solves the derived legs of beta, Raman and two-photon absorption.
+        initialize<size_t>("freq.maxiter", 25,
+                           "frequency response: the most iterations at each protocol level");
+        initialize<bool>("freq.kain", true, "frequency response: KAIN on or off");
         initialize<size_t>("freq.maxsub", 5,
                            "frequency response: the largest number of previous iterates the KAIN solver keeps");
+        initialize<double>("freq.maxrotn", 0.5,
+                           "frequency response: step restriction; a step longer than this times "
+                           "max(1, |x|) is scaled back. 0 disables");
+        initialize<double>("freq.kain_start_residual", 0.1,
+                           "frequency response: KAIN is used in an iteration only once the BSH "
+                           "residual is below this (plain BSH steps above it). 0: from the first iteration");
+        initialize<size_t>("excited.maxiter", 25,
+                           "excited states: the most iterations at each protocol level");
+        initialize<bool>("excited.kain", true,
+                         "excited states: KAIN on or off in the main solve (the warm-up never uses it)");
+        initialize<size_t>("excited.maxsub", 8,
+                           "excited states: the largest number of previous iterates the KAIN solver keeps");
+        initialize<double>("excited.maxrotn", 0.5,
+                           "excited states: step restriction; a step longer than this times "
+                           "max(1, |x|) is scaled back. 0 disables");
+        initialize<double>("excited.kain_start_residual", 0.1,
+                           "excited states: KAIN is used only once the BSH residual is below this. "
+                           "Unwritten, it applies to a solve that starts from a seed or saved roots; "
+                           "a solve that starts from its own warm-up uses KAIN from the start (D-122)");
         initialize<std::string>("xc", "hf", "XC input line");
         initialize<std::string>("hfexalg", "multiworld_row",
                                 "hf exchange algorithm: choose from multiworld "
@@ -194,9 +227,6 @@ struct ResponseParameters : public QCCalculationParametersBase {
                          "converged root energy (3 per root) and run the 2PA "
                          "residue contraction. Off = roots only.");
         initialize<size_t>("excited.guess_max_iter", 5, "maximum iterations for excited-state guess stage");
-        initialize<size_t>("excited.maxiter", 20, "maximum iterations for excited-state solve stage");
-        initialize<size_t>("excited.maxsub", 8,
-                           "excited states: the largest number of previous iterates the KAIN solver keeps");
         initialize<size_t>("excited.owner_group", 0, "subgroup lane reserved for excited-state bundle execution");
         initialize<std::string>("excited.guess", "solid_harmonics",
                                 "excited-state initial-guess generator. solid_harmonics "
@@ -285,7 +315,7 @@ struct ResponseParameters : public QCCalculationParametersBase {
                            "match only (the `seed dalton` behaviour); > 0 = use the closest DALTON N(omega) "
                            "record within this tolerance (au) as the starting functions. Ignored without `seed dalton`.");
         initialize<std::string>("localize", "canon", "localization method", {"pm", "boys", "new", "canon"});
-        initialize<size_t>("maxiter", 25, "maximum number of response iterations");
+        initialize<size_t>("maxiter", 25, "retired: use `freq.maxiter` or `excited.maxiter`");
         initialize<std::string>("deriv", "abgv", "derivative method", {"abgv", "bspline", "ble"});
         initialize<std::string>("dft_deriv", "bspline", "derivative method for gga potentials", {"abgv", "bspline", "ble"});
     }
@@ -313,8 +343,19 @@ public:
     [[nodiscard]] int subworld_ranks() const {
         return get<int>("subworld_ranks");
     }
-    [[nodiscard]] size_t maxiter() const {
-        return get<size_t>("maxiter");
+    /// One response solver's iteration settings (step 6.4): `solver` is
+    /// "freq" (the frequency response) or "excited".
+    [[nodiscard]] size_t solver_maxiter(const std::string& solver) const {
+        return get<size_t>(solver + ".maxiter");
+    }
+    [[nodiscard]] bool solver_kain(const std::string& solver) const {
+        return get<bool>(solver + ".kain");
+    }
+    [[nodiscard]] double solver_maxrotn(const std::string& solver) const {
+        return get<double>(solver + ".maxrotn");
+    }
+    [[nodiscard]] double solver_kain_start_residual(const std::string& solver) const {
+        return get<double>(solver + ".kain_start_residual");
     }
     [[nodiscard]] double dconv() const {
         return get<double>("dconv");
@@ -338,20 +379,11 @@ public:
     [[nodiscard]] double seed_freq_tol() const {
         return get<double>("seed.freq_tol");
     }
-    [[nodiscard]] bool kain() const {
-        return get<bool>("kain");
-    }
-    [[nodiscard]] double kain_min_residual() const {
-        return get<double>("kain.min_residual");
-    }
     [[nodiscard]] int stall_window() const {
         return get<int>("stall.window");
     }
     [[nodiscard]] double stall_ratio() const {
         return get<double>("stall.ratio");
-    }
-    [[nodiscard]] double maxrotn() const {
-        return get<double>("maxrotn");
     }
     [[nodiscard]] bool property() const {
         return get<bool>("property");
@@ -382,9 +414,6 @@ public:
     }
     [[nodiscard]] size_t excited_guess_max_iter() const {
         return get<size_t>("excited.guess_max_iter");
-    }
-    [[nodiscard]] size_t excited_maxiter() const {
-        return get<size_t>("excited.maxiter");
     }
     /// The response's own protocol list as written; empty when the deck does
     /// not write one (the response then climbs the dft block's list).

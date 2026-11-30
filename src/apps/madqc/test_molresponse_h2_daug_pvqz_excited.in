@@ -15,7 +15,8 @@ response
     excited.enable true
     excited.num_states 32
     excited.tda false
-    maxiter 80
+    freq.maxiter 80
+    excited.maxiter 80
     excited.maxsub 8
 end
 io

@@ -76,6 +76,10 @@ struct CalculationParameters : public QCCalculationParametersBase {
   }
   bool visible_input(const std::string& key) const override {
       if (key == "restartao" || key == "no_compute") return false;
+      // Errors when written (set_derived_values); the listing leaves them out.
+      for (const auto* retired : {"gopt", "gtol", "gtest", "gval", "gprec", "gmaxiter",
+                                  "ginitial_hessian", "algopt", "nv_factor"})
+          if (key == retired) return false;
       if (!removed_input(key).empty()) return false;
       // madqc's listing: print_level is retired there in favour of io `verbosity`.
       if (scf_input_owner && key == "print_level") return false;

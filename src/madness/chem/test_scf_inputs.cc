@@ -30,12 +30,12 @@ int main(int argc, char** argv) {
         const auto response_listing = response.print_to_string();
         for (const auto* key : {"accuracy.bsh_residual", "accuracy.kinetic_trace_change",
                  "convergence.use_default_criteria", "progress.window", "progress.minimum_relative_improvement",
-                 "stall.window", "stall.ratio", "seed.es_warmup", "excited.maxiter"}) {
+                 "stall.window", "stall.ratio", "seed.es_warmup"}) {
             check(response_listing.find(std::string(key) + " ") == std::string::npos,
                   "retired response input is still advertised");
             rejects([&] { response.validate_input_value(key, "0"); }, "retired response input accepted");
             std::vector<std::string> args{"test_scf_inputs", std::string("--response=") + key + "=0",
-                                           "--response=maxiter=2"};
+                                           "--response=freq.maxiter=2"};
             std::vector<char*> pointers;
             pointers.reserve(args.size());
             for (auto& arg : args) pointers.push_back(arg.data());
@@ -66,10 +66,11 @@ int main(int argc, char** argv) {
                   "default or derived SCF setting became an explicit request");
         } catch (const std::exception&) { check(false, "actual SCF parameter listing cannot be read"); }
         ResponseDeck response_deck, response_restored;
-        response_deck.set_user_defined_value("maxiter", std::size_t(7));
+        response_deck.set_user_defined_value("freq.maxiter", std::size_t(7));
         try {
             response_restored.read(world, "response\n" + response_deck.print_to_string() + "\nend\n");
-            check(response_restored.maxiter() == 7 && response_restored.is_user_defined("maxiter"), "explicit response setting lost");
+            check(response_restored.solver_maxiter("freq") == 7 && response_restored.is_user_defined("freq.maxiter"),
+                  "explicit response setting lost");
             check(!response_restored.is_user_defined("convergence.criteria") &&
                   !response_restored.is_user_defined("checkpoint.every_iterations"),
                   "default listing enabled the shared response path");

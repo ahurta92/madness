@@ -50,7 +50,7 @@ end
             assert 'unknown input' in result.stdout.lower(), result.stdout+result.stderr
         for key in ['dconv', 'excited.guess_max_iter']:
             rejected = subprocess.run(launch+[binary,'--wf=response','--geometry=he',
-                '--prefix=forbidden','--response='+key+'=1','--response=maxiter=0'],
+                '--prefix=forbidden','--response='+key+'=1;freq.maxiter=1'],
                 cwd=work,env=env,capture_output=True,text=True,timeout=30)
             assert rejected.returncode == 1, rejected.stdout+rejected.stderr
             assert 'unknown input' in (rejected.stdout+rejected.stderr).lower()

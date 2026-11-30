@@ -18,7 +18,7 @@ deck=(case/'response_h2o_tpa_seeded.in').read_text()
 # One update with loose targets on every default criterion: change metrics need a predecessor.
 deck,n=re.subn(r'convergence\.(bsh_residual|density_change|energy_change)\s+\S+',r'convergence.\1 1000',deck)
 assert n==6,n
-deck=re.sub(r'(?m)^(\s*maxiter)\s+\d+',r'\1 1',deck)
+deck=re.sub(r'(?m)^(\s*(?:freq\.|excited\.)?maxiter)\s+\d+',r'\1 1',deck)
 deck=deck.replace('excited.num_states    2','excited.num_states    1').replace('excited.tpa           true','excited.tpa           false')
 deck=deck.replace('dalton.dir  dalton','dalton.dir  '+str(case/'dalton'))
 (work/'input.in').write_text(deck)

@@ -130,8 +130,10 @@ struct ExecutorSettings {
   // Full-deflation locking of converged ES roots (workstream B). ON by default
   // (sweep-validated: required to converge near-degenerate h2o/c2h4 clusters).
   bool              es_lock_converged     = true;
-  // D-122: the deck wrote kain.min_residual (policy.kain_min_residual is then
-  // the written value, which wins over the cold-start rule below).
+  // The excited states' KAIN start residual (deck excited.kain_start_residual,
+  // step 6.4; the frequency response's is policy.kain_min_residual).
+  double            es_kain_min_residual  = 0.1;
+  // D-122: the deck wrote it, so it wins over the own-warm-up rule below.
   bool              es_kain_min_residual_written = false;
   // D-133: the bundle's plateau detector (deck stall.window / stall.ratio).
   // Off unless written; the driven legs' policy keeps it off.
@@ -215,7 +217,7 @@ inline nlohmann::json snapshot_rank0(madness::World &world,
 /// warm-up (`own_warmup`: a fresh warm-up or the cached one) gets none: its
 /// plain BSH step need not contract (C2H6 cold, 2026-11-04: max_res grew from
 /// 0.11 every iteration, KAIN never engaged, the roots left for the
-/// continuum). A written kain.min_residual wins in both cases.
+/// continuum). A written excited.kain_start_residual wins in both cases.
 struct EsIterationPolicies {
   ConvergencePolicy warm;
   ConvergencePolicy main;
@@ -231,6 +233,7 @@ inline EsIterationPolicies es_iteration_policies(const ExecutorSettings &s,
   p.warm.warmup_oversample_factor = s.es_warmup_oversample;
   p.warm.stall_window             = s.es_stall_window;
   p.warm.stall_ratio              = s.es_stall_ratio;
+  p.warm.kain_min_residual        = s.es_kain_min_residual;
   p.main                  = p.warm;
   p.main.kain             = s.es_kain;
   p.main.tda_warmup_iters = s.es_main_kain_delay;

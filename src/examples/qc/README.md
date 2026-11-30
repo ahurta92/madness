@@ -107,7 +107,7 @@ DALTON's numbers with MADNESS's own. They were timed on the same Neoverse-N1 hos
 | `response_he_alpha` | `response` | He | linear response: static + dynamic α_zz at one protocol level; the task-record envelope | 10 s | medium |
 | `response_h2_es_tda` | `response` | H₂ | the lowest TDA excitation energy (`excited.*`), one protocol level | 21 s | medium |
 | `response_h2_es_rpa` | `response` | H₂ | the same at RPA (`excited.tda false`) | 24 s | medium |
-| `response_h2_es_rpa_nokain` | `response` | H₂ | the RPA deck with `kain false`: the deck's `kain` reaches the ES solve (review C3), and the looser FD stop without KAIN shows in α | 31 s† | medium |
+| `response_h2_es_rpa_nokain` | `response` | H₂ | the RPA deck with `freq.kain false` and `excited.kain false`: the excited states' own KAIN switch reaches the ES solve (review C3), and the looser FD stop without KAIN shows in α | 31 s† | medium |
 | `response_lih_beta` | `response` | LiH | static β_zzz (`quadratic true`) plus α_zz, one protocol level | 42 s | long |
 | `response_h2o_raman_tpa` | `response` | H₂O | at the HF/aug-cc-pVQZ optimized geometry: α(0) xyz, one Raman component, two RPA excited states and their 2PA — the nightly case | 1951 s | verylong |
 | `response_lih_raman_full` | `response` | LiH | **full vibrational Raman** (`raman.nuc_atom -1`): all six polarizability-gradient coordinates, the Hessian from the same nuclear response states, the stretch frequency, Raman activity and depolarization ratio | 257 s† | verylong |

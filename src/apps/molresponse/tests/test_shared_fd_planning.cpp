@@ -11,8 +11,26 @@ int main() {
   ResponseParameters parameters;
   const auto defaults=molresponse_v3::shared_response_request(parameters);
   require(defaults.has_value());
-  const auto default_controls=it::resolve(*defaults,molresponse_v3::response_shared::model(),{1e-4,6}, true);
-  require(defaults->targets.empty());
+  const auto default_controls=it::resolve(defaults->driven,molresponse_v3::response_shared::model(),{1e-4,6}, true);
+  require(defaults->driven.targets.empty() && defaults->excited.targets.empty());
+  // Step 6.4: each solver has its own iteration limit, 25 by default; writing
+  // one leaves the other alone, and the dft maxiter no longer reaches either.
+  require(defaults->driven.max_updates==25 && defaults->excited.max_updates==25);
+  {
+    ResponseParameters limits;
+    limits.set_user_defined_value<size_t>("freq.maxiter",7);
+    const auto one=molresponse_v3::shared_response_request(limits);
+    require(one->driven.max_updates==7 && one->excited.max_updates==25);
+    limits.set_user_defined_value<size_t>("excited.maxiter",11);
+    const auto both=molresponse_v3::shared_response_request(limits);
+    require(both->driven.max_updates==7 && both->excited.max_updates==11);
+    require(!ResponseParameters::retired_input("excited.maxiter"));
+    for(const auto* old:{"maxiter","kain","kain.min_residual","maxrotn"}) {
+      const auto message=ResponseParameters::removed_input(old);
+      require(message.find("freq.")!=std::string::npos && message.find("excited.")!=std::string::npos);
+    }
+    require(ResponseParameters::removed_input("kain.min_residual").find("kain_start_residual")!=std::string::npos);
+  }
   require(default_controls.criteria.size()==2 && default_controls.not_applicable.empty());
   require(default_controls.criteria[0].effective==5e-4 && default_controls.criteria[1].effective==5e-4);
   require(ResponseParameters::retired_input("dconv"));

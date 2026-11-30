@@ -24,7 +24,7 @@ response
     convergence.bsh_residual 0.0005
     convergence.density_change 0.0005
     convergence.energy_change 0.0005
-    maxiter             30
+    freq.maxiter        30
 end
 
 io

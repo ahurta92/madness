@@ -152,6 +152,67 @@ void retired_key_cases(World& world, const fs::path& dir) {
     }
 }
 
+/// Step 6.4: each response solver has its own iteration settings.
+void solver_settings_cases(World& world, const fs::path& dir) {
+    const auto response = [](const std::string& lines) { return cat({"response\n", lines, "end\n", molecule_block}); };
+    // The shared keys are retired; the message names both replacements.
+    for (const auto& [old_key, leaf] : std::vector<std::pair<std::string, std::string>>{
+             {"maxiter", "maxiter"}, {"kain", "kain"}, {"kain.min_residual", "kain_start_residual"},
+             {"maxrotn", "maxrotn"}}) {
+        const auto error = read_error(world, dir, response(cat({"  ", old_key, " 1\n"})), "response");
+        check(contains(error, cat({"`", old_key, "` has been retired"})) && contains(error, cat({"`freq.", leaf, "`"})) &&
+                  contains(error, cat({"`excited.", leaf, "`"})),
+              cat({"response ", old_key, " names freq.", leaf, " and excited.", leaf, "; got: ", error}));
+    }
+    // The new keys read, each into its own solver.
+    {
+        const auto pm = read_deck(world, dir,
+                                  response("  freq.maxiter 7\n  excited.maxiter 9\n  freq.kain false\n"
+                                           "  excited.maxrotn 0.3\n  freq.kain_start_residual 0.02\n"
+                                           "  excited.kain_start_residual 0\n"),
+                                  "response");
+        const auto& rp = pm.get<ResponseParameters>();
+        check(rp.solver_maxiter("freq") == 7 && rp.solver_maxiter("excited") == 9, "freq.maxiter and excited.maxiter read");
+        check(!rp.solver_kain("freq") && rp.solver_kain("excited"), "freq.kain false leaves excited.kain on");
+        check(rp.solver_maxrotn("excited") == 0.3 && rp.solver_maxrotn("freq") == 0.5,
+              "excited.maxrotn leaves freq.maxrotn at 0.5");
+        check(rp.solver_kain_start_residual("freq") == 0.02 && rp.solver_kain_start_residual("excited") == 0.0,
+              "the two kain_start_residual values read separately");
+    }
+    // Defaults, and no copy of the dft maxiter.
+    {
+        const auto pm = read_deck(world, dir, cat({"dft\n  maxiter 40\nend\n", molecule_block}), "response");
+        const auto& rp = pm.get<ResponseParameters>();
+        check(rp.solver_maxiter("freq") == 25 && rp.solver_maxiter("excited") == 25,
+              "the dft maxiter no longer reaches the response limits (both 25)");
+        check(rp.solver_kain("freq") && rp.solver_kain("excited"), "KAIN is on by default for both");
+        check(rp.solver_kain_start_residual("freq") == 0.1 && rp.solver_kain_start_residual("excited") == 0.1,
+              "kain_start_residual defaults 0.1");
+    }
+    for (const auto* key : {"freq.maxiter", "excited.maxiter"})
+        check(contains(read_error(world, dir, response(cat({"  ", key, " 0\n"})), "response"), "must be at least 1"),
+              cat({key, " 0 is refused"}));
+    for (const auto* key : {"freq.maxrotn", "excited.maxrotn", "freq.kain_start_residual", "excited.kain_start_residual"})
+        check(contains(read_error(world, dir, response(cat({"  ", key, " -1\n"})), "response"), "invalid nonnegative"),
+              cat({key, " -1 is refused"}));
+    // The listing: KAIN shown on under its new names, the retired names hidden,
+    // and the nine dft keys that are errors left out.
+    const ResponseParameters rp;
+    check(rp.visible_input("freq.kain") && rp.visible_input("excited.kain") && rp.get<bool>("freq.kain") &&
+              rp.get<bool>("excited.kain"),
+          "the listing shows freq.kain and excited.kain as true");
+    for (const auto* key : {"kain", "kain.min_residual", "maxiter", "maxrotn"})
+        check(!rp.visible_input(key), cat({"the listing leaves out response ", key}));
+    for (const bool owner : {false, true}) {
+        CalculationParameters cp;
+        if (owner) cp.enable_scf_inputs();
+        for (const auto* key : {"gopt", "gtol", "gtest", "gval", "gprec", "gmaxiter", "ginitial_hessian", "algopt",
+                                "nv_factor"})
+            check(!cp.visible_input(key), cat({"the dft listing leaves out ", key}));
+        check(cp.visible_input("maxiter") && cp.visible_input("nv_extra"), "the dft listing keeps maxiter and nv_extra");
+    }
+}
+
 void unknown_key_cases(World& world, const fs::path& dir) {
     // Every block: the error names the key and the block.
     for (const auto* block : {"dft", "response", "nemo", "oep", "cc2", "tdhf", "pcm", "optimization", "io"})
@@ -383,6 +444,7 @@ int main(int argc, char** argv) {
         verbosity_cases(world, path);
         retired_print_level_cases(world, path);
         retired_key_cases(world, path);
+        solver_settings_cases(world, path);
         unknown_key_cases(world, path);
         response_protocol_cases(world, path);
         pseudopotential_cases(world, path);

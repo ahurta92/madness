@@ -357,8 +357,10 @@ public:
     // overrides a user-defined value). The response climbs the dft block's
     // `protocol` list unless the response block writes its own, which must
     // keep to response_protocol_error's rules (checked here, before anything
-    // runs); dconv and maxiter used to be independent defaults (1e-6 / 25)
-    // that silently disagreed with the dft block.
+    // runs); dconv used to be an independent default (1e-6) that silently
+    // disagreed with the dft block. The response solvers' iteration limits are
+    // their own (`freq.maxiter`, `excited.maxiter`, step 6.4): a ground-state
+    // setting no longer changes them.
     // One level for the run: the io block's `verbosity`. The response reads it
     // directly (madqc_adapter.hpp); the ground state and cis read a number of
     // their own, so they get the matching print_level. Only a written verbosity
@@ -386,7 +388,6 @@ public:
     const auto proto = cparam.protocol();
     const double finest = proto.empty() ? 1.0e-6 : *std::min_element(proto.begin(), proto.end());
     rp.set_derived_value("dconv", 100.0 * finest);
-    rp.set_derived_value("maxiter", static_cast<size_t>(cparam.maxiter()));
   }
 
   /// dump out the merged JSON

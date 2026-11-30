@@ -32,11 +32,10 @@ response
     dipole.frequencies    [0.0]
     requested_properties  [polarizability, raman]
     raman.nuc_atom        -1
-    kain                  true
     convergence.bsh_residual 0.0005
     convergence.density_change 0.0005
     convergence.energy_change 0.0005
-    maxiter               60
+    freq.maxiter          60
 end
 
 io

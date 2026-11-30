@@ -26,7 +26,7 @@ response
     convergence.density_change 5e-05
     convergence.energy_change 5e-05
 
-    maxiter             40
+    freq.maxiter        40
 end
 
 io

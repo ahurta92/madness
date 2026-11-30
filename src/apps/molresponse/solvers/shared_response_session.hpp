@@ -100,7 +100,8 @@ class Session {
   madness::World& world_;
   std::filesystem::path root_;
   GroundSource ground_;
-  it::Request request_;
+  it::Request request_;          // the frequency response's (driven states)
+  it::Request excited_request_;  // the excited states' (step 6.4: own iteration limit)
   std::vector<it::Protocol> protocols_;
   std::map<std::string,TaskSpec> specifications_;
   SessionScope scope_;
@@ -116,11 +117,11 @@ public:
   // Excited-state sets are nodes, solved on the main World only.
   std::map<std::string,std::unique_ptr<ExcitedSet>> excited;
   Session(madness::World& world,const std::filesystem::path& root,const GroundSource& ground,const it::Request& request,
-          const std::vector<it::Protocol>& protocols,
+          const it::Request& excited_request,const std::vector<it::Protocol>& protocols,
           const std::vector<TaskSpec>& definitions,
           it::TimingCollector<> timing,it::Verbosity verbosity,
           SessionScope scope={})
-      : world_(world),root_(std::filesystem::absolute(root)),ground_(ground),request_(request),protocols_(protocols),scope_(scope),
+      : world_(world),root_(std::filesystem::absolute(root)),ground_(ground),request_(request),excited_request_(excited_request),protocols_(protocols),scope_(scope),
         final_(protocols.back()),
         timing_(std::move(timing)),verbosity_(verbosity) {
     timing_.end(); // reference/input setup began before loading the ground state
@@ -140,7 +141,7 @@ public:
       if(task.settings.contains("excited_model")) {
         cp::records::require(scope_.group<0,"excited-state sets are not solved in subworlds");
         excited.emplace(task.id,std::make_unique<ExcitedSet>(world,root_,ground,
-            task.checkpoint_id.empty()?task.id:task.checkpoint_id,task.settings,request,protocols,task.definition,verbosity_));
+            task.checkpoint_id.empty()?task.id:task.checkpoint_id,task.settings,excited_request,protocols,task.definition,verbosity_));
         continue;
       }
       specifications_[task.id]=task;
@@ -352,7 +353,7 @@ public:
     timing.begin("subworld_work",{{"clock_scope","subworld_driver_rank"},{"subworld_id",group},
         {"mpi_ranks",world.size()},{"threads_per_rank",madness::ThreadPool::size()+1}});
     timing.begin("response");timing.begin("binding_setup");
-    return std::make_shared<Session>(world,root_,ground_,request_,protocols_,definitions,std::move(timing),verbosity_,
+    return std::make_shared<Session>(world,root_,ground_,request_,excited_request_,protocols_,definitions,std::move(timing),verbosity_,
         SessionScope{group});
   }
   void collect_subworlds() {
@@ -410,7 +411,7 @@ public:
     }
     if(!excited.empty()) {
       const auto& definition=excited.begin()->second->definition();
-      kinds["excited_states"]=it::results_targets(it::resolve(request_,definition.model(final_),final_,true,definition.application));
+      kinds["excited_states"]=it::results_targets(it::resolve(excited_request_,definition.model(final_),final_,true,definition.application));
     }
     if(kinds.empty()) return json::object();
     const auto& first=kinds.begin().value();

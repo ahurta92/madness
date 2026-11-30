@@ -10,11 +10,11 @@ dft
     xc "hf"
 end
 response
-    kain true
     dipole true
     dipole.directions z
     quadratic false
     dipole.frequencies [0, 0.02]
+    freq.maxiter       30
 end
 molecule
     eprec 1e-6

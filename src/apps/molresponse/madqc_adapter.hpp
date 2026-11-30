@@ -342,7 +342,7 @@ struct molresponse_v3_lib {
             "shared response fixed order differs from its scheduler representation");
         previous=threshold;
       }
-      (void)madness::iteration::resolve(*shared_request,response_shared::model(),
+      (void)madness::iteration::resolve(shared_request->driven,response_shared::model(),
           {protocol.back(),default_k_for_thresh(protocol.back())},true,"driven response");
     }
 
@@ -569,7 +569,7 @@ struct molresponse_v3_lib {
     // above to resolve the ground archive relative to this cwd.)
     in.settings.calc_dir = reference_prefix.empty() ? "." : outdir.string();
     in.settings.state_plans = state_plans;
-    // excited.maxiter / guess_max_iter / maxsub (review C2), when the deck sets them.
+    // The excited-state solver's own iteration settings (excited.*, step 6.4).
     apply_deck_es_knobs(rp, in.settings);
     // Deck `subworlds N` -> the F2 state-parallel fan-out (same path as the
     // standalone --fd-subworlds flag; archive_file above makes it live).
@@ -608,22 +608,15 @@ struct molresponse_v3_lib {
               "sidesteps the question entirely on multi-node runs.");
     }
     in.settings.policy.dconv_user = rp.dconv();
-    // Deck overrides for the iteration policy (2026-09-10), applied only when
-    // the deck SETS them: the deck default kain=false predates the solvers'
-    // KAIN-on default, so honouring it unconditionally would switch KAIN off
-    // for every run. This policy is the FD solves' as is. The ES executors
-    // build their own from it (es_iteration_policies): kain.min_residual and
-    // the stall detector carry over, while kain / maxrotn reach ES through
-    // apply_deck_es_knobs above.
-    if (rp.is_user_defined("kain"))    in.settings.policy.kain    = rp.kain();
-    // freq.maxsub is the FD solves' KAIN history (default 5, the policy's
-    // own); es_iteration_policies replaces it with excited.maxsub for ES.
-    in.settings.policy.kain_maxsub = static_cast<int>(rp.freq_maxsub());
-    if (rp.is_user_defined("maxrotn")) in.settings.policy.maxrotn = rp.maxrotn();
-    if (rp.is_user_defined("kain.min_residual")) {
-      in.settings.policy.kain_min_residual = rp.kain_min_residual();
-      in.settings.es_kain_min_residual_written = true;  // D-122: it wins
-    }
+    // The frequency response's iteration settings (freq.*, step 6.4). This
+    // policy is the FD solves' as is. The ES executors build their own
+    // (es_iteration_policies) and replace every KAIN and step setting with the
+    // excited.* values from apply_deck_es_knobs, so nothing set here reaches
+    // the excited states. The registered defaults are the policy's own.
+    in.settings.policy.kain              = rp.solver_kain("freq");
+    in.settings.policy.kain_maxsub       = static_cast<int>(rp.freq_maxsub());
+    in.settings.policy.maxrotn           = rp.solver_maxrotn("freq");
+    in.settings.policy.kain_min_residual = rp.solver_kain_start_residual("freq");
     in.settings.verbosity = params.get<IOParameters>().verbosity();
     in.settings.print_level = engine_print_level(in.settings.verbosity);
     // ES initial-guess knobs (deck: response { excited.guess virtual_ao,
@@ -702,7 +695,7 @@ struct molresponse_v3_lib {
           response_shared::excited_task(bundle.n_roots),"es:"+model});
       }
       in.settings.shared_response=std::make_shared<response_shared::Session>(world,shared_root,*shared_source,
-          *shared_request,ladder,definitions,std::move(response_timing),
+          shared_request->driven,shared_request->excited,ladder,definitions,std::move(response_timing),
           in.settings.verbosity);
       // Direct sources run once at the final protocol, after B/C qualify.
       // The binding then checks exact inputs instead of legacy convergence flags.

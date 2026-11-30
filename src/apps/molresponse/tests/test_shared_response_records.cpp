@@ -302,7 +302,7 @@ int main(int argc, char** argv) {
             // node is reused, and a further move starts from the nearest node.
             it::TimingCollector<> recovery_timing;
             recovery_timing.begin("run"); recovery_timing.begin("response"); recovery_timing.begin("setup");
-            rs::Session recovered(world,root,ground,request,ladder,{},std::move(recovery_timing),it::Verbosity::detail);
+            rs::Session recovered(world,root,ground,request,request,ladder,{},std::move(recovery_timing),it::Verbosity::detail);
             auto& recovered_leg=recovered.bind_derived("new-leg",refined_settings);
             require(recovered_leg.reusable() && recovered_leg.description()==refined.description());
             auto moved_settings=refined_settings;moved_settings["frequency"]=0.12;

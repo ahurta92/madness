@@ -65,6 +65,9 @@ if(BUILD_TESTING)
   #   test_shared_response_defaults.py (both registrations),
   #   test_shared_excited_response.py, test_shared_response_variants.py,
   #   test_scf_final_evidence.py, test_response_seed_source.py
+  # Step 6.4 also retired the response block's `maxiter`, `kain`,
+  # `kain.min_residual` and `maxrotn` (now `freq.*` / `excited.*`); the decks of
+  # several tests above still write them and need that edit when ported.
   # and (step 6.2, it expects `seed.start_rung` and
   # `diagnostic.iterations_per_rung` to be rejected as retired, and both keys
   # are now removed):
