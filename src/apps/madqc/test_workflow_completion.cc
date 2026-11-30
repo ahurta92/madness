@@ -28,10 +28,20 @@ public:
     [[nodiscard]] std::optional<std::pair<std::string, std::string>> results_entry() const override {
         return entry_;
     }
-    void run(const fs::path&) override {
+    void run(const fs::path& dir) override {
         ++runs;
+        if (recorded_) {
+            // As the response does at its iteration limit: write the whole
+            // entry, then fail.
+            madness::iteration::write_results_entry(
+                World::get_default(), dir.parent_path(),
+                {{"calculation_id", "response"}, {"application", "molresponse"},
+                 {"run", {{"stop_reason", "unconverged"}, {"unconverged", {"dipole_z-f0.00000"}}}}});
+            throw madness::iteration::ResultsRecorded("response convergence criteria unmet");
+        }
         if (fail_) throw std::runtime_error("numerical failure");
     }
+    bool recorded_ = false;  // run() writes its own entry, then throws ResultsRecorded
     void publish_to_context(StepContext& ctx) override {
         ++publications;
         ctx.blob["qualified"] = true;
@@ -84,6 +94,32 @@ void workflow_case(World& world, const fs::path& root, bool complete, bool failu
 // with status "failed" and the error, and no calc_info.json; one with no
 // results.json entry (another application) leaves nothing in results.json and
 // the failure in calc_info.json.
+// An application that wrote its own entry and then throws ResultsRecorded
+// keeps that entry: the run is still an error, but the record is not replaced.
+void recorded_failure_case(World& world, const fs::path& root) {
+    auto app = std::make_shared<TestApplication>(
+        CalculationOutcome{false, "iteration_limit"}, false, false,
+        std::optional<std::pair<std::string, std::string>>({"response", "molresponse"}));
+    app->recorded_ = true;
+    qcapp::Workflow workflow;
+    workflow.addDriver(std::make_unique<qcapp::SinglePointDriver>(app));
+    bool failed = false;
+    try { workflow.run(root.string(), true); }
+    catch (const std::runtime_error&) { failed = true; }
+    check(failed, "an unconverged response is still an error");
+    world.gop.fence();
+    const auto results_path = root / "results.json";
+    check(fs::exists(results_path), "the application's entry is in results.json");
+    if (!fs::exists(results_path)) return;
+    const auto results = read(results_path);
+    const auto& entry = results.at("calculations").at(0);
+    check(!entry.contains("error") && entry.value("status", std::string()) != "failed",
+          "the entry the application wrote is not replaced by a failure record");
+    check(entry.at("run").at("stop_reason") == "unconverged" &&
+              entry.at("run").at("unconverged").at(0) == "dipole_z-f0.00000",
+          "run.stop_reason and run.unconverged survive");
+}
+
 void failure_record_case(World& world, const fs::path& root, bool has_entry) {
     auto first = std::make_shared<TestApplication>(
         CalculationOutcome{true, "final_criteria_met"}, true, false,
@@ -266,6 +302,7 @@ int main(int argc, char** argv) {
             report_failure_case(world, fs::path(path) / "write-failed");
             report_failure_case(world, fs::path(path) / "serialization-failed", true);
             failure_record_case(world, fs::path(path) / "failed-shared", true);
+            recorded_failure_case(world, fs::path(path) / "recorded-shared");
             failure_record_case(world, fs::path(path) / "failed-shared-none", false);
             calc_info_rule_case(world, fs::path(path) / "rule-results-only", false);
             calc_info_rule_case(world, fs::path(path) / "rule-mixed", true);

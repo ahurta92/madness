@@ -18,10 +18,20 @@
 #include <ctime>
 #include <filesystem>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace madness::iteration {
+
+/// Thrown by an application that has already written its complete results.json
+/// entry for this launch and still fails (for example a response that ended at
+/// its iteration limit: its states, metrics and `run` are in the entry). The
+/// workflow still records the task failure and exits non-zero, but it must not
+/// replace that entry with a bare failure record.
+struct ResultsRecorded : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
 
 /// When this process started, as UTC text. A launch is identified by it.
 inline const std::chrono::system_clock::time_point launch_clock = std::chrono::system_clock::now();

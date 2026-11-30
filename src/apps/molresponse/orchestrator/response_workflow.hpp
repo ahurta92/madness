@@ -251,8 +251,11 @@ run_response_with_ground_impl(madness::World &world, GroundState &gs, double L,
     session.timing().end(); // run
     session.publish_timings();
   }
+  // The entry (states, metrics, run.unconverged) is already in results.json:
+  // ResultsRecorded tells the workflow not to overwrite it.
   if (!in.settings.shared_response->complete())
-    throw std::runtime_error("response convergence criteria unmet; native endpoint and unavailable property recorded");
+    throw madness::iteration::ResultsRecorded(
+        "response convergence criteria unmet; native endpoint and unavailable property recorded");
 
   // 4. The Output: the stage times and the scheduler's verdict. The values
   // are in results.json; the archive I/O backend is its provenance.archive_io.
