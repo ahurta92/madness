@@ -248,6 +248,23 @@ The plain `maxiter`, `kain`, `kain.min_residual` and `maxrotn` of the response
 block are retired with a message naming both replacements. The response no
 longer copies the dft block's `maxiter`.
 
+The convergence targets are shared: `convergence.bsh_residual`,
+`convergence.density_change`, `convergence.kinetic_change` and
+`convergence.floor_factor` apply to both solvers, and `convergence.energy_change`
+to the excited states only (the frequency response cannot judge an energy
+change). A solver can override any of them for itself:
+
+```text
+response
+    convergence.bsh_residual    5e-4    # both solvers
+    convergence.density_change  5e-4    # both solvers
+    excited.convergence.density_change  1e-4    # excited states only
+end
+```
+
+`freq.convergence.energy_change` is an input error. The listing shows an
+unwritten target as `unset`; its help says what the solver uses then.
+
 Keys that nothing read, or whose value had no effect, are retired and give a
 message naming the replacement: in `dft`, `molecular_structure`, `smear`,
 `psp_calc` and `pure_ae` (set the last two in the molecule block) and

@@ -3,8 +3,9 @@
 
 namespace molresponse_v3 {
 /// The two response solvers' requests (step 6.4). They share the written
-/// convergence targets, the floor and the checkpoint cadence; each has its own
-/// iteration limit (`freq.maxiter`, `excited.maxiter`).
+/// convergence targets, the floor and the checkpoint cadence, each of which a
+/// solver may override (`freq.convergence.*`, `excited.convergence.*`), and
+/// each has its own iteration limit (`freq.maxiter`, `excited.maxiter`).
 struct SharedRequests {
   madness::iteration::Request driven;   // the frequency response
   madness::iteration::Request excited;  // the excited states
@@ -48,6 +49,26 @@ shared_response_request(const ResponseParameters &parameters) {
     throw std::invalid_argument("negative checkpoint cadence");
   request.checkpoint_interval = static_cast<std::size_t>(interval);
   SharedRequests requests{request, request};
+  const auto apply_overrides = [&](const std::string &solver, it::Request &own) {
+    for (const auto &key : ResponseParameters::override_keys(solver)) {
+      if (!parameters.is_user_defined(key))
+        continue;
+      const auto value = parameters.get<double>(key);
+      if (!it::finite_nonnegative(value))
+        throw std::invalid_argument("invalid convergence target: " + key);
+      const auto name = key.substr(key.rfind('.') + 1);
+      if (name == "floor_factor") {
+        own.floor_factor = value;
+        continue;
+      }
+      for (auto metric : {it::Metric::bsh_residual, it::Metric::density_change,
+                          it::Metric::energy_change, it::Metric::kinetic_change})
+        if (name == it::metric_name(metric))
+          own.targets[metric] = value;
+    }
+  };
+  apply_overrides("freq", requests.driven);
+  apply_overrides("excited", requests.excited);
   requests.driven.max_updates = parameters.solver_maxiter("freq");
   requests.excited.max_updates = parameters.solver_maxiter("excited");
   return requests;

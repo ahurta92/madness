@@ -30,15 +30,17 @@ bool is_missing_datagroup_exception(const std::exception& ex) {
 
 
 
-std::string QCParameter::print_line(const std::string& key, int key_width, int value_width) const {
+std::string QCParameter::print_line(const std::string& key, int key_width, int value_width,
+                                    const std::string& shown) const {
     const int comment_column = key_width + 2 + value_width + 1;
     const std::string continuation = std::string(comment_column, ' ') + "# " + std::string(10, ' ');
     std::ostringstream output;
+    const std::string value = shown.empty() ? get_value() : shown;
     output << std::right << std::setw(key_width) << key << "  "
-           << std::left << std::setw(value_width) << get_value();
+           << std::left << std::setw(value_width) << value;
     // Values remain on one line so a printed deck is valid input. Long values
     // put their explanation on the next line instead of shifting the table.
-    if (get_value().size() > static_cast<std::size_t>(value_width))
+    if (value.size() > static_cast<std::size_t>(value_width))
         output << '\n' << std::string(comment_column, ' ');
     else output << ' ';
     output << "# " << std::setw(10) << print_precedence();
@@ -105,7 +107,8 @@ std::string QCCalculationParametersBase::print_to_string(const std::list<std::st
 		if (print_all) skip=false;
 		if (skip) continue;
 		if ((counter++)>0) ss << std::endl; // no newline at the very end
-        const auto row = param.print_line(std::get<1>(p), key_width);
+        const auto row = param.print_line(std::get<1>(p), key_width, 12,
+            param.precedence == QCParameter::def ? listed_value(std::get<1>(p)) : std::string());
         // A full listing documents defaults/derived settings without turning
         // them into explicit requests when copied into an input deck. Callers
         // explicitly selecting a precedence retain their serialization mode.

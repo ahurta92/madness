@@ -86,6 +86,11 @@ struct CalculationParameters : public QCCalculationParametersBase {
       if (scf_input_owner) return !retired_scf_input(key) && !iteration::retired_convergence_input(key);
       return key != "checkpoint.every_iterations" && !key.starts_with("convergence.");
   }
+  /// An unwritten target is the SCF model's: the listing says "unset", not
+  /// the -1 placeholder.
+  [[nodiscard]] std::string listed_value(const std::string& key) const override {
+      return convergence_number(key) ? "unset" : std::string();
+  }
   static bool convergence_number(const std::string& key) {
       return key == "convergence.floor_factor" || key == "convergence.bsh_residual" ||
           key == "convergence.density_change" || key == "convergence.energy_change" ||

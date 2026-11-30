@@ -213,6 +213,53 @@ void solver_settings_cases(World& world, const fs::path& dir) {
     }
 }
 
+/// Step 6.4: per-solver convergence overrides, and unwritten targets listed as "unset".
+void convergence_override_cases(World& world, const fs::path& dir) {
+    const auto response = [](const std::string& lines) { return cat({"response\n", lines, "end\n", molecule_block}); };
+    {
+        const auto pm = read_deck(world, dir,
+                                  response("  convergence.bsh_residual 5e-4\n  excited.convergence.density_change 1e-4\n"
+                                           "  freq.convergence.kinetic_change 1e-3\n  excited.convergence.energy_change 1e-5\n"),
+                                  "response");
+        const auto& rp = pm.get<ResponseParameters>();
+        check(rp.is_user_defined("excited.convergence.density_change") &&
+                  rp.get<double>("excited.convergence.density_change") == 1e-4 &&
+                  rp.get<double>("freq.convergence.kinetic_change") == 1e-3,
+              "per-solver overrides read");
+    }
+    const auto energy = read_error(world, dir, response("  freq.convergence.energy_change 1e-5\n"), "response");
+    check(contains(energy, "cannot judge an energy change"), cat({"freq.convergence.energy_change is refused; got: ", energy}));
+    for (const auto* key : {"freq.convergence.bsh_residual", "excited.convergence.floor_factor"})
+        check(contains(read_error(world, dir, response(cat({"  ", key, " -1\n"})), "response"), "invalid nonnegative"),
+              cat({key, " -1 is refused"}));
+    // The listing: "unset" in the value column of every unwritten target.
+    const auto row = [](const std::string& listing, const std::string& key) {
+        const auto at = listing.find(" " + key + "  ");
+        return at == std::string::npos ? std::string() : listing.substr(at, listing.find('\n', at) - at);
+    };
+    {
+        const ResponseParameters rp;
+        const auto listing = rp.print_to_string();
+        for (const auto* key : {"convergence.bsh_residual", "convergence.energy_change", "convergence.kinetic_change",
+                                "convergence.floor_factor", "freq.convergence.bsh_residual",
+                                "excited.convergence.energy_change"})
+            check(contains(row(listing, key), "unset"), cat({"response listing shows ", key, " unset; got: ", row(listing, key)}));
+        check(row(listing, "freq.convergence.energy_change").empty(), "freq.convergence.energy_change is not listed");
+        check(!contains(row(listing, "freq.maxiter"), "unset"), "other keys show their value");
+    }
+    {
+        CalculationParameters cp;
+        cp.enable_scf_inputs();
+        auto listing = cp.print_to_string();
+        check(contains(row(listing, "convergence.bsh_residual"), "unset") &&
+                  !contains(row(listing, "convergence.bsh_residual"), "-1"),
+              cat({"dft listing shows an unwritten target unset; got: ", row(listing, "convergence.bsh_residual")}));
+        cp.set_user_defined_value("convergence.bsh_residual", 1e-5);
+        listing = cp.print_to_string();
+        check(!contains(row(listing, "convergence.bsh_residual"), "unset"), "a written target shows its value");
+    }
+}
+
 void unknown_key_cases(World& world, const fs::path& dir) {
     // Every block: the error names the key and the block.
     for (const auto* block : {"dft", "response", "nemo", "oep", "cc2", "tdhf", "pcm", "optimization", "io"})
@@ -445,6 +492,7 @@ int main(int argc, char** argv) {
         retired_print_level_cases(world, path);
         retired_key_cases(world, path);
         solver_settings_cases(world, path);
+        convergence_override_cases(world, path);
         unknown_key_cases(world, path);
         response_protocol_cases(world, path);
         pseudopotential_cases(world, path);

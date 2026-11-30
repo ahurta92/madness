@@ -31,6 +31,31 @@ int main() {
     }
     require(ResponseParameters::removed_input("kain.min_residual").find("kain_start_residual")!=std::string::npos);
   }
+  {
+    // Per-solver overrides replace the shared value for that solver only.
+    ResponseParameters targets;
+    targets.set_user_defined_value<double>("convergence.bsh_residual",5e-4);
+    targets.set_user_defined_value<double>("convergence.density_change",5e-4);
+    targets.set_user_defined_value<double>("excited.convergence.density_change",1e-4);
+    targets.set_user_defined_value<double>("freq.convergence.bsh_residual",2e-4);
+    targets.set_user_defined_value<double>("excited.convergence.floor_factor",3.0);
+    const auto split=molresponse_v3::shared_response_request(targets);
+    require(split->driven.targets.at(it::Metric::bsh_residual)==2e-4 &&
+            split->driven.targets.at(it::Metric::density_change)==5e-4);
+    require(split->excited.targets.at(it::Metric::bsh_residual)==5e-4 &&
+            split->excited.targets.at(it::Metric::density_change)==1e-4);
+    require(!split->driven.floor_factor && split->excited.floor_factor==3.0);
+    targets.set_user_defined_value<double>("excited.convergence.energy_change",1e-5);
+    const auto energy=molresponse_v3::shared_response_request(targets);
+    require(energy->excited.targets.at(it::Metric::energy_change)==1e-5 &&
+            !energy->driven.targets.contains(it::Metric::energy_change));
+    // No override written: both requests carry the shared targets.
+    ResponseParameters plain;
+    plain.set_user_defined_value<double>("convergence.bsh_residual",5e-4);
+    const auto same=molresponse_v3::shared_response_request(plain);
+    require(same->driven.targets==same->excited.targets);
+    require(ResponseParameters::override_keys("freq").size()==4 && ResponseParameters::override_keys("excited").size()==5);
+  }
   require(default_controls.criteria.size()==2 && default_controls.not_applicable.empty());
   require(default_controls.criteria[0].effective==5e-4 && default_controls.criteria[1].effective==5e-4);
   require(ResponseParameters::retired_input("dconv"));

@@ -177,8 +177,10 @@ namespace madness {
 
         int get_print_order() const { return print_order; }
 
+        /// `shown`, when not empty, replaces the value in the value column
+        /// (QCCalculationParametersBase::listed_value).
         std::string print_line(const std::string& key, int key_width = 20,
-                               int value_width = 12) const;
+                               int value_width = 12, const std::string& shown = {}) const;
 
         template <typename Archive>
         void serialize(Archive& ar) {
@@ -303,6 +305,11 @@ namespace madness {
         /// Hide retired or engine-inapplicable keys from human-readable decks.
         /// Storage remains available to engines that have not migrated yet.
         virtual bool visible_input(const std::string&) const { return true; }
+
+        /// What the listing shows in the value column of an unwritten key, when
+        /// its stored default is a placeholder rather than the value used (for
+        /// example a convergence target the solver supplies). Empty: the value.
+        [[nodiscard]] virtual std::string listed_value(const std::string&) const { return {}; }
 
         std::string print_to_string(const std::list<std::string> precedences={"all"}) const;
 

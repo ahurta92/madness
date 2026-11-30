@@ -6,8 +6,37 @@ using namespace madness;
 
 struct ResponseParameters : public QCCalculationParametersBase {
     static constexpr char const* tag = "response";
+    /// The convergence keys a response solver may override (step 6.4). The
+    /// frequency response cannot judge an energy change.
+    static std::vector<std::string> override_keys(const std::string& solver) {
+        std::vector<std::string> keys;
+        for (const auto* name : {"bsh_residual", "density_change", "energy_change", "kinetic_change", "floor_factor"})
+            if (solver != "freq" || std::string(name) != "energy_change")
+                keys.push_back(solver + ".convergence." + name);
+        return keys;
+    }
+    /// Every convergence target or floor, shared or per solver.
+    static bool convergence_key(const std::string& key) {
+        for (const auto* prefix : {"convergence.", "freq.convergence.", "excited.convergence."})
+            if (key.starts_with(prefix)) {
+                const auto name = key.substr(std::string(prefix).size());
+                return name == "bsh_residual" || name == "density_change" || name == "energy_change" ||
+                       name == "kinetic_change" || name == "floor_factor";
+            }
+        return false;
+    }
+    /// An unwritten target is the solver's default (shared keys) or the shared
+    /// value (overrides): the listing says "unset".
+    [[nodiscard]] std::string listed_value(const std::string& key) const override {
+        return convergence_key(key) ? "unset" : std::string();
+    }
     [[nodiscard]] std::set<std::string> full_precision_keys() const override {
-        return {"accuracy.bsh_residual", "accuracy.kinetic_trace_change",
+        return {"freq.convergence.bsh_residual", "freq.convergence.density_change",
+                "freq.convergence.kinetic_change", "freq.convergence.floor_factor",
+                "excited.convergence.bsh_residual", "excited.convergence.density_change",
+                "excited.convergence.energy_change", "excited.convergence.kinetic_change",
+                "excited.convergence.floor_factor",
+                "accuracy.bsh_residual", "accuracy.kinetic_trace_change",
                 "progress.minimum_relative_improvement",
                 "convergence.bsh_residual", "convergence.bsh_residual.relative",
                 "convergence.density_change", "convergence.density_change.relative",
@@ -50,11 +79,15 @@ struct ResponseParameters : public QCCalculationParametersBase {
         return {};
     }
     bool visible_input(const std::string& key) const override {
-        return key != "print_level" && removed_input(key).empty() && !retired_input(key) && !iteration::retired_convergence_input(key);
+        return key != "print_level" && key != "freq.convergence.energy_change" && removed_input(key).empty() && !retired_input(key) && !iteration::retired_convergence_input(key);
     }
     void validate_input_value(const std::string& key, const std::string& value) const override {
         if (auto removed = removed_input(key); !removed.empty()) throw std::invalid_argument(removed);
         if (retired_input(key)) throw std::invalid_argument("unknown input: " + key);
+        if (key == "freq.convergence.energy_change")
+            throw std::invalid_argument("freq.convergence.energy_change: the frequency response cannot judge an "
+                                        "energy change (its frequency is fixed); excited.convergence.energy_change "
+                                        "or the shared convergence.energy_change set the excited states' target");
         if ((key == "freq.maxsub" || key == "excited.maxsub") && std::stol(value) < 1)
             throw std::invalid_argument(key + " must be at least 1");
         if ((key == "freq.maxiter" || key == "excited.maxiter") && std::stol(value) < 1)
@@ -63,6 +96,7 @@ struct ResponseParameters : public QCCalculationParametersBase {
         if (key == "checkpoint.every_iterations" || key == "freq.maxiter" || key == "excited.maxiter" ||
             key == "freq.maxrotn" || key == "excited.maxrotn" || key == "freq.kain_start_residual" ||
             key == "excited.kain_start_residual" || key == "convergence.floor_factor" ||
+            ((key.starts_with("freq.convergence.") || key.starts_with("excited.convergence.")) && convergence_key(key)) ||
             key.starts_with("convergence.bsh_residual") || key.starts_with("convergence.density_change") ||
             key.starts_with("convergence.energy_change") || key.starts_with("convergence.kinetic_change")) {
             std::size_t used=0;
@@ -84,11 +118,28 @@ struct ResponseParameters : public QCCalculationParametersBase {
         for (const auto* metric : {"bsh_residual", "density_change", "energy_change", "kinetic_change"}) {
             initialize<double>(std::string("convergence.")+metric,
                 std::string(metric)=="kinetic_change" ? -1.0 : 5e-4,
-                std::string(metric)=="kinetic_change" ? "Convergence target; writing it makes the metric a criterion"
-                                                      : "Convergence target; the solver default when omitted");
+                std::string(metric)=="kinetic_change"
+                    ? "Convergence target for both solvers; unset: not a criterion, writing it makes it one"
+                    : std::string(metric)=="energy_change"
+                    ? "Convergence target; only the excited states judge it (the frequency is fixed input). "
+                      "Unset: 5e-4"
+                    : "Convergence target for both solvers; unset: 5e-4");
             initialize<double>(std::string("convergence.")+metric+".relative", 0.0, "retired: the limit rule belongs to the application");
         }
-        initialize<double>("convergence.floor_factor", -1.0, "floor = factor * protocol threshold; omitted uses 5");
+        initialize<double>("convergence.floor_factor", -1.0,
+                           "floor = factor * protocol threshold, for both solvers; unset: 5");
+        // Per-solver overrides (step 6.4): each replaces the shared value for
+        // that metric and that solver only.
+        for (const auto* solver : {"freq", "excited"})
+            for (const auto& key : override_keys(solver)) {
+                const auto shared = key.substr(key.find(".convergence.") + 1);
+                initialize<double>(key, -1.0,
+                                   std::string(std::string(solver) == "freq" ? "frequency response" : "excited states") +
+                                       " only: replaces `" + shared + "`; unset: the shared value");
+            }
+        // Registered so a deck that writes it gets the reason, not "unknown key".
+        initialize<double>("freq.convergence.energy_change", -1.0,
+                           "not an input: the frequency response cannot judge an energy change");
         initialize<int>("checkpoint.every_iterations", 0, "Shared checkpoint interval; zero saves endpoints only");
         initialize<std::string>("prefix", "response", "prefixes your output/restart/json/plot/etc files");
         initialize<std::string>("fock_json_file", "moldft.fock.json", "data file for fock matrix");
