@@ -48,10 +48,10 @@ namespace molresponse_v3 {
 /// moved over the window, e.g. "3.100e+00 (rising from 2.400e+00)". The test
 /// fires on anything that did not fall by stall_ratio, which includes a rise.
 inline std::string stall_change(double now, double then) {
-  const char* how = !std::isfinite(now) || !std::isfinite(then) ? "unmeasured"
-                    : now > then                                ? "rising"
-                    : now < then                                ? "falling slowly"
-                                                                : "flat";
+  const char* how = !madness::is_finite(now) || !madness::is_finite(then) ? "unmeasured"
+                    : now > then                                          ? "rising"
+                    : now < then                                          ? "falling slowly"
+                                                                          : "flat";
   std::ostringstream os;
   os << std::scientific << std::setprecision(3) << now << " (" << how
      << " from " << then << ")";
@@ -395,7 +395,7 @@ bundle_protocol_level_sample(bool engine_check_passed, bool stalled, int iterati
 /// The FD explosion guard, relative to the leg: ||dx|| > guard * max(1, ||x||).
 /// For a leg of norm <= 1 it is the absolute guard as before.
 inline bool fd_exploded(double bsh, double x_norm, double guard) {
-  return !std::isfinite(bsh) || !std::isfinite(x_norm) || bsh < 0.0 || x_norm < 0.0 ||
+  return !madness::is_finite(bsh) || !madness::is_finite(x_norm) || bsh < 0.0 || x_norm < 0.0 ||
          bsh > guard * std::max(1.0, x_norm);
 }
 
