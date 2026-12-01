@@ -1,0 +1,15 @@
+# Step 2 of scf_ne_psatom_after_ae_refused: the same neon written psNe (one
+# pseudo-atom, Zeff = 8), under the same prefix as the all-electron step 1.
+# The saved all-electron ground state is a different SCF model (the atom's
+# pseudo-atom flag and charge differ), so madqc must refuse to restart from it
+# rather than reuse its energy.
+
+dft
+    xc        hf
+    protocol  [1e-4]
+end
+
+molecule
+    units     atomic
+    psNe  0.0  0.0  0.0
+end

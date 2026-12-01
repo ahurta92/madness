@@ -1,0 +1,13 @@
+# Step 1 of scf_ne_psatom_after_ae_refused: all-electron Hartree-Fock on neon.
+# run.sh runs it first, under the prefix scf_ne_psatom_after_ae_refused, so its
+# ground state is saved in states/ground_state of that folder.
+
+dft
+    xc        hf
+    protocol  [1e-4]
+end
+
+molecule
+    units     atomic
+    Ne  0.0  0.0  0.0
+end

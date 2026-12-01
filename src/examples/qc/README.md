@@ -99,7 +99,9 @@ DALTON's numbers with MADNESS's own. They were timed on the same Neoverse-N1 hos
 | `nemo_he_tpss` | `nemo` | He | meta-GGA on the nemo path — tau from the nemos via the psi = R F product rule, and the non-multiplicative term with the R factors cancelled analytically | 24 s | medium |
 | `nemo_lih_pbe_weak` | `nemo` | LiH | the weak form of the semilocal xc potential (`xc_weak_gga`) — the divergence moved onto the Green's function via a per-orbital flux, cross-checked against the multiplicative form | 23 s | medium |
 | `scf_li_tpss` | `scf` | Li | the only open-shell meta-GGA — unequal spin densities, hence the spin-polarized sigma matrix and the cross-spin flux term | 15 s | medium |
-| `scf_ne_psp` | `scf` | Ne | the only pseudopotential deck: `psp_calc true` (GTH, valence only, 8 electrons); its reference is validated against the `pure_ae false` route of the pre-6.3 build | 13 s‡ | medium |
+| `scf_ne_psp` | `scf` | Ne | pseudopotentials with `psp_calc true` (GTH, valence only, 8 electrons); its reference is validated against the `pure_ae false` route of the pre-6.3 build | 13 s‡ | medium |
+| `scf_ne_psatom` | `scf` | Ne | the same atom written `psNe` (one pseudo-atom, no `psp_calc`); same energy as `scf_ne_psp` | 13 s‡ | medium |
+| `scf_ne_psatom_after_ae_refused` | `scf` | Ne | refusal: an all-electron ground state is saved, then a `psNe` run under the same prefix must be refused ("SCF model differs"), not reuse it | 23 s‡ | medium |
 | `scf_he_pbe0` | `scf` | He | the only hybrid — exact exchange plus a semilocal functional | 9 s | medium |
 | `scf_he_tpss` | `scf` | He | the only meta-GGA — the non-multiplicative kinetic-energy-density term | 17 s | medium |
 | `oep_be_oaep` | `oep` | Be | optimized effective potential, OAEP model; virial diagnostics | 28 s | medium |
@@ -134,12 +136,18 @@ DALTON's numbers with MADNESS's own. They were timed on the same Neoverse-N1 hos
 
 ‡ measured on dd (aarch64) at `MAD_NUM_THREADS=16`, not on node26.
 
-`scf_ne_psp` is the only check that pseudopotentials work. Its reference was
+`scf_ne_psp` checks pseudopotentials with `psp_calc true`. Its reference was
 produced by this case's own run and then validated by a second route: the same
 deck with `pure_ae false` written by hand, run by the madqc built before the
 pseudopotential fix (`1edc3f8ad`, which needed `gth.xml` in its working
 folders), gave −34.6948983727 Eh against the reference's −34.6948982540 Eh
-(1.2e-7, inside the case's 1e-5). Only `--wf=scf` runs on pseudopotentials;
+(1.2e-7, inside the case's 1e-5). `scf_ne_psatom` writes the same atom as
+`psNe` and has its own reference, −34.6948983726 Eh, 1.2e-7 from
+`scf_ne_psp`'s. Before step 6.5 that deck ran all-electron (−128.5468 Eh, 5
+orbitals): madqc writes the SCF input it hands the engine with
+`Molecule::print`, which dropped the `ps` prefix, so a lone pseudo-atom lost
+its flag, and after an all-electron save it reused that state.
+`scf_ne_psatom_after_ae_refused` pins the second half. Only `--wf=scf` runs on pseudopotentials;
 everything else is refused (see the madqc README and `KNOWN_ISSUES.md`).
 
 The three `nemo_h2o_*` cases are one test split three ways: localization is a

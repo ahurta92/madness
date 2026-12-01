@@ -1,0 +1,5 @@
+{
+  "description": "A psNe ground state after an all-electron one under the same prefix: the saved all-electron state is a different SCF model (pseudo-atom flag and charge), so the restart is refused instead of reusing its energy. Before step 6.5 the psNe atom lost its flag in the SCF input madqc writes (Molecule::print) and the all-electron state was reused.",
+  "expect_error": "SCF model differs from the saved state",
+  "file": "results"
+}

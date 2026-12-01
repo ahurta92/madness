@@ -658,7 +658,8 @@ void Molecule::print(std::ostream& os, const bool defined_only) const {
   sstream << p << std::endl;
   //sstream << "geometry" << std::endl;
   for (size_t i = 0; i < natom(); ++i) {
-    sstream << std::setw(5) << get_atomic_data(atoms[i].atomic_number).symbol << "  ";
+    std::string sym = (atoms[i].pseudo_atom ? "ps" : "") + std::string(get_atomic_data(atoms[i].atomic_number).symbol);
+    sstream << std::setw(5) << sym << "  ";
     sstream << std::setw(20) << std::setprecision(8) << atoms[i].x << std::setw(20) << atoms[i].y << std::setw(20)
             << atoms[i].z;
     if (atoms[i].atomic_number == 0)

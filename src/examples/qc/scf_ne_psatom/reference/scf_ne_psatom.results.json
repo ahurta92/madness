@@ -1,0 +1,97 @@
+{
+  "calculations": [
+    {
+      "application": "moldft",
+      "calculation_id": "ground_state",
+      "citations": {
+        "dftd3": false,
+        "libxc": false,
+        "pcm": false
+      },
+      "convergence": {
+        "bsh_residual": 2.47e-05,
+        "density_change": 1.81e-05,
+        "energy_change": 5.36e-08
+      },
+      "model": "hf",
+      "properties": {
+        "energy_components": {
+          "status": "complete",
+          "units": "hartree",
+          "value": {
+            "coulomb": 31.411718991847163,
+            "exchange_correlation": -5.716052182470294,
+            "kinetic": 28.3742795226864,
+            "nuclear_attraction": -90.99265084248586,
+            "nuclear_repulsion": 0.0
+          },
+          "value_type": "real"
+        },
+        "orbital_energies": {
+          "occupied": {
+            "alpha": 4
+          },
+          "orbitals": "localized",
+          "status": "complete",
+          "units": "hartree",
+          "value": {
+            "alpha": [
+              -1.946143983620809,
+              -0.8511503799927436,
+              -0.8511503807714886,
+              -0.8511501202610914
+            ]
+          },
+          "value_type": "real"
+        },
+        "total_energy": {
+          "status": "complete",
+          "units": "hartree",
+          "value": -34.69489837258766,
+          "value_type": "real"
+        }
+      },
+      "protocol": {
+        "k": 6,
+        "threshold": 0.0001
+      },
+      "start": {
+        "from": "guess"
+      },
+      "state_metrics": {
+        "ground_state": {
+          "protocol": {
+            "k": 6,
+            "threshold": 0.0001
+          },
+          "status": "complete",
+          "subjects": {
+            "ground": {
+              "availability": {},
+              "values": {
+                "bsh_residual": 2.4665449014014794e-05,
+                "density_change": 1.8112302169724994e-05,
+                "energy_change": 5.36338546908155e-08,
+                "kinetic_change": 0.0004482273792021374
+              }
+            }
+          },
+          "updates": 6
+        }
+      },
+      "targets": {
+        "bsh_residual": 0.0001,
+        "density_change": 0.0001,
+        "energy_change": 1e-05
+      }
+    }
+  ],
+  "provenance": {
+    "archive_io": "native",
+    "code_version": "86571b3092518168d074d4943af1485f47e7945a-dirty",
+    "launched_at": "2026-12-01T00:07:07.701Z",
+    "mpi_processes": 1,
+    "threads_per_process": 16
+  },
+  "version": 6
+}

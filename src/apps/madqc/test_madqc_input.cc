@@ -454,6 +454,20 @@ void pseudopotential_cases(World& world, const fs::path& dir) {
             same = back.get_pseudo_atom(i) == molecule.get_pseudo_atom(i) &&
                    back.get_atom_charge(i) == molecule.get_atom_charge(i);
         check(same && !back.parameters.pure_ae(), "one psNe: from_json reads the same flags and charges back");
+        // ... and through the printed form: madqc writes the SCF input it hands
+        // the engine with Molecule::print (Applications.hpp, moldft_lib). Without
+        // the `ps` prefix there, the atom ran all-electron (step 6.5).
+        std::ostringstream printed;
+        molecule.print_defined_only(printed);
+        check(printed.str().find("psNe") != std::string::npos, "one psNe: Molecule::print writes psNe");
+        const auto reread = read_deck(world, dir, "dft\n  xc hf\nend\n" + printed.str());
+        const auto& again = reread.get<Molecule>();
+        same = again.natom() == molecule.natom();
+        for (std::size_t i = 0; same && i < again.natom(); ++i)
+            same = again.get_pseudo_atom(i) == molecule.get_pseudo_atom(i) &&
+                   again.get_atom_charge(i) == molecule.get_atom_charge(i);
+        check(same && !again.parameters.pure_ae() && reread.get<CalculationParameters>().nalpha() == 5,
+              "one psNe: the printed molecule reads back with the same flags, charges and electrons");
     }
     // Plain all-electron: nothing is derived.
     {
