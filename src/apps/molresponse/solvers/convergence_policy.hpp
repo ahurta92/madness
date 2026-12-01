@@ -36,6 +36,7 @@
 #include <iomanip>
 #include <limits>
 #include <madness/chem/ConvergenceSettings.h>
+#include <madness/misc/misc.h>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
@@ -199,7 +200,7 @@ struct ConvergencePolicy {
     for (const auto &h : tracks) {
       if (h.size() <= w) return false;                    // not enough history yet
       const double now = h[h.size() - 1], then = h[h.size() - 1 - w];
-      if (!std::isfinite(now) || !std::isfinite(then)) return false;  // inconclusive
+      if (!madness::is_finite(now) || !madness::is_finite(then)) return false;  // inconclusive
       if (!(now > 1.0)) return false;                     // this one has met its target
       if (now <= (1.0 - stall_ratio) * then) return false;  // this one is still improving
     }
@@ -222,9 +223,9 @@ struct ConvergencePolicy {
     for (const auto &h : tracks) {
       if (h.size() <= w) return false;                    // not enough history yet
       const double now = h[h.size() - 1], then = h[h.size() - 1 - w];
-      if (!std::isfinite(now)) return false;              // inconclusive
+      if (!madness::is_finite(now)) return false;         // inconclusive
       if (now <= 1.0) continue;                           // met: need not improve
-      if (!std::isfinite(then)) return false;             // inconclusive
+      if (!madness::is_finite(then)) return false;        // inconclusive
       if (now <= (1.0 - stall_ratio) * then) return false;  // still improving
       unmet = true;
     }

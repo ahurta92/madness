@@ -23,6 +23,8 @@ set(MADCHEM_HEADERS
     distpm.h
     electronic_correlation_factor.h
     ESInterface.h
+    exchange_commutator.h
+    operator_diagnostics.h
     exchangeoperator.h
     gaussian.h
     gth_pseudopotential.h
@@ -122,6 +124,9 @@ set(MADCHEM_SOURCES
     diamagneticpotentialfactor.cc
     dispersion.cc
     distpm.cc
+    electronic_correlation_factor.cc
+    exchange_commutator.cc
+    operator_diagnostics.cc
     exchangeoperator.cc
     gaussian.cc
     gth_pseudopotential.cc
@@ -224,9 +229,12 @@ if(BUILD_TESTING)
       test_exchange_asymmetric.cc
   test_qc.cc test_MolecularOrbitals.cc test_BSHApply.cc test_projector.cc
   test_results_summary.cc test_run_summary.cc test_derived_quantities.cc
+  test_nuclear_charge_density.cc
   test_exchange_owner_assign.cc test_exchange_batch_cache.cc test_restart.cc
-  test_population.cc)
-  set(CHEM_TEST_SOURCES_LONG test_localizer.cc test_ccpairfunction.cc test_low_rank_function.cc test_scf_evaluation.cc test_scf_iteration.cc test_scf_defaults.cc test_scf_frozen_iteration.cc test_scf_checkpoint.cc)
+  test_population.cc test_nuclear_density_functor.cc test_molopt.cc)
+  set(CHEM_TEST_SOURCES_LONG test_localizer.cc test_ccpairfunction.cc test_low_rank_function.cc
+  test_operator_diagnostics.cc
+  test_scf_evaluation.cc test_scf_iteration.cc test_scf_defaults.cc test_scf_frozen_iteration.cc test_scf_checkpoint.cc)
   if (TARGET Libxc::xc)
     list(APPEND CHEM_TEST_SOURCES_SHORT test_dft.cc )
     list(APPEND CHEM_TEST_SOURCES_LONG test_SCFOperators.cc)
@@ -326,7 +334,7 @@ add_unittests(chem "test_scf_run.cc" "MADchem" "unittests;long")
 
   # Create other test executables not included in the unit tests ... consider these executables (unlike unit tests)
   if (NOT MADNESS_BUILD_LIBRARIES_ONLY)
-    set(CHEM_OTHER_TESTS testxc benchmark_exchange_operator)
+    set(CHEM_OTHER_TESTS testxc benchmark_exchange_operator benchmark_exchange_commutator)
     foreach(_test ${CHEM_OTHER_TESTS})
       add_mad_executable(${_test} "${_test}.cc" "MADchem")
     endforeach()

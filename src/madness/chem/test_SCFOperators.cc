@@ -371,22 +371,22 @@ int test_coulomb(World& world) {
     Vector<double,3> origin(0.0);
 
     // compute a trial density and the reference potential
-    real_function_3d density=real_factory_3d(world).truncate_on_project()
+    Function<T,3> density=FunctionFactory<T,3>(world).truncate_on_project()
                 .functor(GaussianGuess<double,3>(origin,alpha)).thresh(thresh*0.1);
-    real_function_3d refpot=real_factory_3d(world).truncate_on_project()
+    Function<T,3> refpot=FunctionFactory<T,3>(world).truncate_on_project()
             .functor(refpotfunctor(alpha)).thresh(thresh*0.1);
     double refpotnorm=refpot.norm2();
     print("refpotnorm",refpotnorm);
 
     // compute the potential from the trial density
-    Coulomb<double,3> J(world);
+    Coulomb<T,3> J(world);
     J.reset_poisson_operator_ptr(1.e-5,FunctionDefaults<3>::get_thresh());
     J.potential()=J.compute_potential(density);
     double Jpotnorm=J.potential().norm2();
     print("Jpotnorm  ",Jpotnorm);
 
     // compare potentials
-    real_function_3d diffdensity=J.potential()-refpot;
+    Function<T,3> diffdensity=J.potential()-refpot;
     double err=diffdensity.norm2()/Jpotnorm;
     print("relative error in the densities: ",err);
     if (check_err(err,thresh,"Coulomb density error")) return 1;
@@ -403,10 +403,10 @@ int test_coulomb(World& world) {
 
 
     // test hermiticity of the T operator
-    int success=test_hermiticity<T,Coulomb<double,3>,3>(world, J, thresh);
+    int success=test_hermiticity<T,Coulomb<T,3>,3>(world, J, thresh);
     if (success>0) return 1;
 
-    success=test_asymmetric<T,Coulomb<double,3>,3>(world, J, thresh);
+    success=test_asymmetric<T,Coulomb<T,3>,3>(world, J, thresh);
     if (err>thresh) return 1;
 
     return 0;
@@ -477,16 +477,17 @@ int exchange_anchor_test(World& world, Exchange<T,3>& K, const double thresh) {
 }
 
 template<typename T>
-int test_exchange(World& world) {
+int test_exchange(World& world, const bool apply_screen=false) {
 
     FunctionDefaults<3>::set_thresh(1.e-5);
     double thresh=FunctionDefaults<3>::get_thresh();
-    if (world.rank()==0) print("\nentering test_exchange",thresh,typeid(T).name());
+    if (world.rank()==0) print("\nentering test_exchange",thresh,typeid(T).name(),"apply screen",apply_screen);
     FunctionDefaults<3>::set_cubic_cell(-10, 10);
 
     // construct exchange operator
     double lo=1.e-4;
     Exchange<T,3> K(world,lo);
+    K.set_apply_screen(apply_screen);
 
     const int nmo=2;
     Tensor<double> alpha(nmo);
@@ -569,7 +570,7 @@ int test_XCOperator(World& world) {
         if (smalltest && xcfunc=="bp") break;
         
         /// custom ctor with information about the XC functional
-        XCOperator<double,3> xc(world,xcfunc,false,arho,arho);
+        XCOperator<T,3> xc(world,xcfunc,false,arho,arho);
         double tol = 1e-6;
         if (xcfunc=="bp") tol = 2e-6;
         // tolerance for density-weighted potential comparisons
@@ -666,6 +667,7 @@ int nuclear_anchor_test(World& world) {
     param.set_user_defined_value<std::vector<double>>("protocol",{1.e-5});
     param.set_user_defined_value("k",8);
     write_test_input test_input(param);
+    world.gop.fence();   // every rank writes the file; none may read it before all have written
     commandlineparser parser;
     parser.set_keyval("input",test_input.filename());
     SCF calc(world,parser);
@@ -739,6 +741,7 @@ int dnuclear_anchor_test(World& world) {
     param.set_user_defined_value("k",8);
     // param.set_user_defined_value<std::pair<std::string,double>>("ncf",{"slater",2.0});
     write_test_input test_input(param,"hf");
+    world.gop.fence();   // every rank writes the file; none may read it before all have written
     commandlineparser parser;
     parser.set_keyval("input",test_input.filename());
     SCF calc(world,parser);
@@ -902,6 +905,7 @@ int test_nemo(World& world) {
     param.set_user_defined_value<std::vector<double>>("protocol",{1.e-5});
     param.set_user_defined_value("k",8);
     write_test_input test_input(param);
+    world.gop.fence();   // every rank writes the file; none may read it before all have written
     commandlineparser parser;
     parser.set_keyval("input",test_input.filename());
     Nemo nemo(world,parser);
@@ -934,6 +938,7 @@ int test_fock(World& world) {
     param.set_user_defined_value<std::vector<double>>("protocol",{1.e-5});
     param.set_user_defined_value("k",8);
     write_test_input test_input(param);
+    world.gop.fence();   // every rank writes the file; none may read it before all have written
     commandlineparser parser;
     parser.set_keyval("input",test_input.filename());
     Nemo nemo(world,parser);
@@ -1015,6 +1020,7 @@ int test_XCOperator_matrix(World& world) {
     param.set_user_defined_value<std::vector<double>>("protocol",{1.e-6});
     param.set_user_defined_value("k",8);
     write_test_input test_input(param);
+    world.gop.fence();   // every rank writes the file; none may read it before all have written
     commandlineparser parser;
     parser.set_keyval("input",test_input.filename());
     SCF calc(world,parser);
@@ -1181,7 +1187,7 @@ int main(int argc, char** argv) {
     result+=test_kinetic<double,1>(world);
     result+=test_kinetic<double,2>(world);
     result+=test_kinetic<double,3>(world);
-#ifndef HAVE_GENTENSOR
+#ifndef ENABLE_GENTENSOR
     result+=test_kinetic<double_complex,1>(world);
     result+=test_kinetic<double_complex,2>(world);
     result+=test_kinetic<double_complex,3>(world);
@@ -1191,16 +1197,18 @@ int main(int argc, char** argv) {
 //    result+=test_kinetic<double_complex,4>(world);
 
     result+=test_coulomb<double>(world);
-#ifndef HAVE_GENTENSOR
+#ifndef ENABLE_GENTENSOR
     result+=test_coulomb<double_complex>(world);
 #endif
     if (!smalltest) {
     	result+=test_exchange<double>(world);
-#ifndef HAVE_GENTENSOR
+        result+=test_exchange<double>(world,true);      // with the destination screen of the Poisson apply
+#ifndef ENABLE_GENTENSOR
     	result+=test_exchange<double_complex>(world);
+        result+=test_exchange<double_complex>(world,true);
 #endif
     	result+=test_XCOperator<double>(world);
-#ifndef HAVE_GENTENSOR
+#ifndef ENABLE_GENTENSOR
     	result+=test_XCOperator<double_complex>(world);
 #endif
     	result+=test_nuclear(world);

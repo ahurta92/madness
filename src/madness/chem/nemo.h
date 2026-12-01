@@ -51,6 +51,7 @@
 #include<madness/chem/SCFProtocol.h>
 #include<madness/chem/correlationfactor.h>
 #include<madness/chem/molecular_optimizer.h>
+#include<madness/chem/MolecularOrbitals.h>
 #include <madness/mra/nonlinsol.h>
 #include <madness/mra/vmra.h>
 #include<madness/chem/pcm.h>
@@ -60,6 +61,7 @@
 #include"madness/mra/commandlineparser.h"
 #include<madness/chem/QCPropertyInterface.h>
 #include <madness/world/timing_utilities.h>
+
 
 namespace madness {
 

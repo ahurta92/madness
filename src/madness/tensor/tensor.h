@@ -62,11 +62,6 @@
 #include <madness/tensor/tensorexcept.h>
 #include <madness/tensor/tensoriter.h>
 
-#ifdef ENABLE_GENTENSOR
-#define HAVE_GENTENSOR 1
-#else
-#define HAVE_GENTENSOR 0
-#endif
 
 
 /*!
@@ -458,6 +453,16 @@ MADNESS_PRAGMA_GCC(diagnostic pop)
             return *this;
         }
 
+        /// convenience for testing if tensor is empty (i.e., has no data)
+        explicit operator bool() const noexcept {
+            return this->size() > 0;
+        }
+
+        /// convenience for testing if tensor is empty (i.e., has no data)
+        bool operator!() const noexcept {
+            return !static_cast<bool>(*this);
+        }
+
 
         /// Type conversion makes a deep copy
         template <class Q> operator Tensor<Q>() const { // type conv => deep copy
@@ -465,7 +470,6 @@ MADNESS_PRAGMA_GCC(diagnostic pop)
             BINARY_OPTIMIZED_ITERATOR(Q, result, const T, (*this), *_p0 = (Q)(*_p1));
             return result;
         }
-
 
         /// Create and zero new 1-d tensor
 
@@ -2079,11 +2083,16 @@ MADNESS_PRAGMA_GCC(diagnostic pop)
                 //i, start, end, step);
                 if (start < 0) start += this->_dim[i];
                 if (end < 0) end += this->_dim[i];
-                long len = end-start+1;
-                if (step) len /= step;	// Rounds len towards zero
+                // number of i visited by for (i=start; i<=end; i+=step), or i>=end for step<0;
+                // zero if end lies on the wrong side of start. step==0 eliminates the dimension.
+                long len;
+                if (step == 0) len = end-start+1;
+                else if ((end-start)*step < 0) len = 0;
+                else len = (end-start)/step + 1;	// Rounds towards start
 
                 // if input length is not exact multiple of step, round end towards start
                 // for the same behaviour of for (i=start; i<=end; i+=step);
+                const long requested_end = end;
                 end = start + (len-1)*step;
 
                 //std::printf("%ld munged start=%ld end=%ld step=%ld len=%ld _dim=%ld\n",
@@ -2092,6 +2101,12 @@ MADNESS_PRAGMA_GCC(diagnostic pop)
                 TENSOR_ASSERT(start>=0 && start<this->_dim[i],"slice start invalid",start,this);
                 TENSOR_ASSERT(end>=0 && end<this->_dim[i],"slice end invalid",end,this);
                 TENSOR_ASSERT(len>0,"slice length must be non-zero",len,this);
+                // The view must hold exactly the indices the loops in slice.h generate: its last
+                // index is at or before the requested end and less than one step from it. A step
+                // of 0 requires start==end (slice.h: "runtime error detected when slice is used").
+                TENSOR_ASSERT(step ? ((requested_end-end)*step >= 0 && (requested_end-end)*step < step*step)
+                                   : (requested_end == start),
+                              "slice does not match the elements its start, end and step define",requested_end,this);
 
                 this->_p += start * t._stride[i];
 
@@ -2792,6 +2807,17 @@ MADNESS_PRAGMA_GCC(diagnostic pop)
         BINARY_OPTIMIZED_ITERATOR(T,result,const T,t,*_p0 = conditional_conj(*_p1));
         return result;
     }
+
+    /// Returns the identity matrix of the specified size
+
+    /// \ingroup tensor
+    template <class T>
+    Tensor<T> identity_matrix(long n) {
+        Tensor<T> result(n,n);
+        for (long i=0; i<n; ++i) result(i,i) = T(1);
+        return result;
+    }
+
 }
 
 #undef TENSOR_SHARED_PTR

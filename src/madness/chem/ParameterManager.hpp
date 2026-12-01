@@ -10,6 +10,7 @@
 #include <madness/chem/pcm.h>
 #include <madness/mra/QCCalculationParametersBase.h>
 
+#include <madness/chem/lowrankfunction.h>
 #include <cmath>
 #include <iomanip>
 #include <sstream>
@@ -520,8 +521,14 @@ private:
 };
 
 // Define a concrete aliased ParameterManager type
-using Params =
-    ParameterManager<CalculationParameters, ResponseParameters,
-                     Nemo::NemoCalculationParameters, OptimizationParameters,
-                     OEP_Parameters, CCParameters, TDHFParameters, PCMParameters,
-                     Molecule, IOParameters>;
+using Params = ParameterManager<CalculationParameters,
+                                ResponseParameters,
+                                Nemo::NemoCalculationParameters,
+                                OptimizationParameters,
+                                OEP_Parameters,
+                                TDHFParameters,
+                                CCParameters,
+                                PCMParameters,
+                                LowRankFunctionParameters,
+                                Molecule,
+                                IOParameters>;

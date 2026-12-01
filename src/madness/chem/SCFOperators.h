@@ -178,6 +178,11 @@ public:
 
     bool is_symmetric() const;
 
+    /// Whether the exchange matrix may be computed by its triangle (the `multiworld` algorithm).
+
+    /// The triangle needs bra_i f_j = bra_j f_i for the set f the operator is applied to, i.e. the
+    /// bra a common weight of f (f itself, or R^2 f); the ket is free. Only the caller knows this,
+    /// so the flag asserts it; the operator checks no more than that f and the ket have one size.
     Exchange& set_symmetric(const bool flag);
 
     Exchange& set_algorithm(const ExchangeAlgorithm& alg);
@@ -200,6 +205,13 @@ public:
 
     /// place tasks by their measured cost rather than by counting them
     Exchange& set_cost_aware_assignment(const bool flag);
+
+    /// the order of the orbitals in the exchange batches: as_is, shuffle or balanced (hfexalg=multiworld)
+    Exchange& set_mo_order(const std::string& order);
+
+    /// skip the Poisson apply where the multiplier is negligible in the destination box (hfexalg multiworld
+    /// only; applyscreen.h). Off unless set.
+    Exchange& set_apply_screen(bool flag);
 
     Exchange& set_taskq(std::shared_ptr<MacroTaskQ> taskq1) {
         this->taskq=taskq1;
@@ -398,7 +410,7 @@ public:
     class MacroTaskCoulomb : public MacroTaskOperationBase {
     public:
         // you need to define the exact argument(s) of operator() as tuple
-        typedef std::tuple<const Function<double,NDIM>&, const std::vector<Function<T,NDIM>> &> argtupleT;
+        typedef std::tuple<const Function<T,NDIM>&, const std::vector<Function<T,NDIM>> &> argtupleT;
 
         using resultT = std::vector<Function<T,NDIM>>;
 
@@ -425,7 +437,7 @@ public:
             return result;
         }
 
-        resultT operator()(const Function<double,NDIM>& vcoul, const std::vector<Function<T,NDIM>> &arg) const {
+        resultT operator()(const Function<T,NDIM>& vcoul, const std::vector<Function<T,NDIM>> &arg) const {
             // vcoul spans the molecule, each ket is local: screen like SCF's V*psi
             const double vtol = FunctionDefaults<NDIM>::get_thresh() * 0.1;
             return truncate(mul_sparse(vcoul.world(), vcoul, arg, vtol));
@@ -483,17 +495,18 @@ public:
     }
 
     /// getter for the Coulomb potential
-    const real_function_3d& potential() const {return vcoul;}
+    const Function<T,NDIM>& potential() const {return vcoul;}
 
     /// setter for the Coulomb potential
-    real_function_3d& potential() {return vcoul;}
+    Function<T,NDIM>& potential() {return vcoul;}
 
-    real_function_3d compute_density(const SCF* calc) const;
+    Function<T,NDIM> compute_density(const SCF* calc) const;
 
     /// given a density compute the Coulomb potential
 
     /// this function uses a newly constructed Poisson operator. Note that
     /// the accuracy parameters must be consistent with the exchange operator.
+    /// density can be complex, e.g. for excitation energies
     Function<T,NDIM> compute_potential(const Function<T,NDIM>& density) const {
     	return (*poisson)(density).truncate();
     }
@@ -501,18 +514,18 @@ public:
     /// given a set of MOs in an SCF calculation, compute the Coulomb potential
 
     /// this function uses the Poisson operator of the SCF calculation
-    real_function_3d compute_potential(const SCF* calc) const;
+    Function<T,NDIM> compute_potential(const SCF* calc) const;
 
     /// given a set of MOs in an SCF calculation, compute the Coulomb potential
 
     /// this function uses the Poisson operator of the SCF calculation
-    real_function_3d compute_potential(const Nemo* nemo) const;
+    Function<T,NDIM> compute_potential(const Nemo* nemo) const;
 
 private:
     World& world;
     std::shared_ptr<real_convolution_3d> poisson;
     double lo=1.e-4;
-    real_function_3d vcoul; ///< the coulomb potential
+    Function<T,NDIM> vcoul; ///< the coulomb potential, can be complex for excited states using complex orbitals
 };
 
 
