@@ -15,7 +15,7 @@
 
 namespace madness {
 namespace {
-namespace cp = checkpoint;
+namespace cp = saved_state;
 namespace it = iteration;
 using json = cp::json;
 

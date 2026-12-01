@@ -383,7 +383,7 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
   GroundState &gs = ctx.gs;
   {
     auto& timing=ctx.shared_response->timing();
-    timing.begin("protocol",{{"protocol",checkpoint::records::protocol_record({thresh,default_k_for_thresh(thresh)})}});
+    timing.begin("protocol",{{"protocol",saved_state::records::protocol_record({thresh,default_k_for_thresh(thresh)})}});
     timing.begin("task",{{"task_id",fd_node_id(pert,freq)}});
     timing.begin("prepare");
   }
@@ -545,7 +545,7 @@ NodeResult solve_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) 
   auto& world=ctx.world;auto& gs=ctx.gs;auto& session=*ctx.shared_response;
   auto& binding=session.excited_at(es_node_id(std::is_same_v<Type,TDA>,n_roots));
   auto& timing=session.timing();
-  timing.begin("protocol",{{"protocol",checkpoint::records::protocol_record({thresh,default_k_for_thresh(thresh)})}});
+  timing.begin("protocol",{{"protocol",saved_state::records::protocol_record({thresh,default_k_for_thresh(thresh)})}});
   timing.begin("task",{{"task_id",binding.info().task_id}});timing.begin("prepare");
   set_response_protocol(world,ctx.L,thresh);
   binding.activate({thresh,FunctionDefaults<3>::get_k()});
@@ -755,7 +755,7 @@ void assemble_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) {
     if(ctx.print_level>=PrintLevel::Normal)
       print_es_analysis(ctx.world,analysis,std::is_same_v<Type,TDA>,y_norms,
                         madness::iteration::prints(ctx.verbosity,madness::iteration::needed::assembled_values));
-    checkpoint::detail::on_root(ctx.world,[&] {
+    saved_state::detail::on_root(ctx.world,[&] {
       std::ofstream output(ctx.calc_dir+"/es_analysis__"+protocol_key()+".json");
       output.exceptions(std::ios::failbit|std::ios::badbit);
       output<<es_analysis_to_json(analysis,std::is_same_v<Type,TDA>,y_norms,state.stable_index).dump(2)<<'\n';
@@ -807,7 +807,7 @@ inline std::optional<ResponseStateXY<ClosedShell>> qualified_fd_as_xy(
   const auto found=session.states.find(fd_node_id(perturbation,frequency));
   if(found==session.states.end() || !found->second->complete()) return std::nullopt;
   auto& binding=*found->second;
-  madness::checkpoint::records::require(binding.scientific_settings().at("frequency")==frequency &&
+  madness::saved_state::records::require(binding.scientific_settings().at("frequency")==frequency &&
       binding.scientific_settings().at("perturbation")==perturbation.description(),
       "distinct requested frequencies share a response task identity");
   session.timing().begin("load",{{"task_id",binding.info().task_id}});
@@ -824,7 +824,7 @@ inline ResponseStateXY<ClosedShell> load_shared_vbc(ExecutorContext& ctx,
   timing.begin("load",{{"task_id",binding.id()}});
   auto source=binding.load([&](const auto& directory,const auto& description) {
     const madness::iteration::Protocol current{madness::FunctionDefaults<3>::get_thresh(),madness::FunctionDefaults<3>::get_k()};
-    madness::checkpoint::records::require(description.protocol==current &&
+    madness::saved_state::records::require(description.protocol==current &&
         description.details.at("archives")==nlohmann::json::array({"response"}),
         "VBC node representation or payload differs");
     return ResponseStateXY<ClosedShell>::load(ctx.world,
@@ -1432,7 +1432,7 @@ private:
         c.id         = fd_node_id(c.pert, fd_freq);  // id keys on the node's TRUE freq (ωₙ/2), not ωₙ
         const auto physical=std::make_pair(c.freq,c.pert.description());
         if(const auto existing=have.find(c.id);existing!=have.end()) {
-          madness::checkpoint::records::require(existing->second==physical,
+          madness::saved_state::records::require(existing->second==physical,
               "distinct requested frequencies share a response task identity");
           continue;
         }

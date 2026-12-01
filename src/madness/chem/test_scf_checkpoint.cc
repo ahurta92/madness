@@ -5,7 +5,7 @@
 
 using namespace madness;
 namespace it = madness::iteration;
-namespace cp = madness::checkpoint;
+namespace cp = madness::saved_state;
 namespace {
 int failures = 0;
 void check(bool ok, const char* message) {

@@ -12,7 +12,7 @@
 #include <madness/misc/info.h>
 
 namespace molresponse_v3::response_shared {
-namespace cp = madness::checkpoint;
+namespace cp = madness::saved_state;
 namespace it = madness::iteration;
 using json = nlohmann::json;
 // The ground state as response sees it: where its orbitals are, the level they

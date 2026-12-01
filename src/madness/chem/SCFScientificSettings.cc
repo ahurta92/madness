@@ -64,7 +64,7 @@ nlohmann::json scf_scientific_settings(const SCF& scf) {
     for (const auto& atom : scf.molecule.get_atoms()) {
         if (!atom.pseudo_atom || !recorded.insert(atom.atomic_number).second) continue;
         const auto number = atom.atomic_number;
-        checkpoint::records::require(number > 0 && number <= 118, "invalid GTH atomic number");
+        saved_state::records::require(number > 0 && number <= 118, "invalid GTH atomic number");
         if (!scf.gthpseudopotential || scf.gthpseudopotential->localp[number - 1].size() != 6) {
             unavailable.push_back("unloaded_gth_data_" + std::to_string(number));
             continue;
@@ -97,12 +97,12 @@ nlohmann::json scf_scientific_settings(const SCF& scf) {
 #else
     result["xc"]["backend"] = "ldaonly";
 #endif
-    checkpoint::records::finite_numbers(result);
+    saved_state::records::finite_numbers(result);
     return result;
 }
 
 nlohmann::json scf_model_settings(const nlohmann::json& settings) {
-    checkpoint::records::require(settings.at("version") == 1,
+    saved_state::records::require(settings.at("version") == 1,
                                  "unsupported SCF scientific settings snapshot");
     auto model = settings;
     auto& dft = model.at("dft");
@@ -123,7 +123,7 @@ nlohmann::json scf_model_settings(const nlohmann::json& settings) {
             for (auto& c : token) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
             if (token == "RHOMIN" || token == "RHOTOL" || token == "TAUTOL") {
                 std::string value;
-                checkpoint::records::require(bool(in >> value), "missing XC screening value");
+                saved_state::records::require(bool(in >> value), "missing XC screening value");
                 continue;
             }
             if (!result.empty()) result += ' ';
@@ -137,7 +137,7 @@ nlohmann::json scf_model_settings(const nlohmann::json& settings) {
 }
 
 bool scf_settings_allow_reuse(const nlohmann::json& settings) {
-    checkpoint::records::require(settings.at("version") == 1 && settings.at("unavailable").is_array(),
+    saved_state::records::require(settings.at("version") == 1 && settings.at("unavailable").is_array(),
                                  "unsupported SCF scientific settings snapshot");
     return settings.at("unavailable").empty();
 }

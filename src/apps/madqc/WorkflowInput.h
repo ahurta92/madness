@@ -14,7 +14,7 @@ namespace madqc {
 // parameter syntax, values, precedence and engine-specific validation.
 inline void validate_workflow_input(madness::World &world,
                                     const madness::commandlineparser &parser) {
-  madness::checkpoint::detail::on_root(world, [&] {
+  madness::saved_state::detail::on_root(world, [&] {
     for (const auto *key : {"stage", "from-store", "from_store"})
       if (parser.key_exists(key))
         throw std::runtime_error(std::string("unknown input option: --") + key);

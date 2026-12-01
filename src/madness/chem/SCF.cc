@@ -346,14 +346,14 @@ std::string SCF::write_mos(World& world, const std::string& basename,
         ar & beps & bocc & bset;
         for (const auto& orbital : bmo) ar & orbital;
     }
-    return checkpoint::close_archive(ar);
+    return saved_state::close_archive(ar);
 }
 
 void SCF::save_mos(World& world) {
     PROFILE_MEMBER_FUNC(SCF);
     const auto error = write_mos(world, param.prefix()+".restartdata", orbital_metadata());
     // The legacy writer also checks buffered write failures before proceeding.
-    checkpoint::detail::collective_error(world, error);
+    saved_state::detail::collective_error(world, error);
 
     // Do not make a restartaodata file if nwchem orbitals used,
     // as no aoamo/aobmo overlap matrix can be computed

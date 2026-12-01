@@ -8,7 +8,7 @@
 #include <limits>
 #include <set>
 
-namespace madness::checkpoint::records {
+namespace madness::saved_state::records {
 using json = nlohmann::json;
 namespace it = madness::iteration;
 inline void require(bool valid, const std::string &why) {
@@ -145,4 +145,4 @@ inline json measurements(const it::IterationMetrics &metrics,
     }
   return entries;
 }
-} // namespace madness::checkpoint::records
+} // namespace madness::saved_state::records

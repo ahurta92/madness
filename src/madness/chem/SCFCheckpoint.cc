@@ -10,7 +10,7 @@
 #include <iomanip>
 
 namespace madness {
-namespace cp = checkpoint;
+namespace cp = saved_state;
 namespace it = iteration;
 using json = nlohmann::json;
 namespace {

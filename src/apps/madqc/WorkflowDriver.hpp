@@ -77,7 +77,7 @@ inline void print_run_summary(madness::World &world,
     return;
   try {
     std::cout << "\n"
-              << it::results_summary(madness::checkpoint::detail::read_json(path))
+              << it::results_summary(madness::saved_state::detail::read_json(path))
               << target->wall_time_and_citations << std::flush;
   } catch (const std::exception &e) {
     madness::print("summary not printed:", e.what());

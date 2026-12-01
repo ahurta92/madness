@@ -62,7 +62,7 @@ inline nlohmann::json check_record(const MetricCheck& check) {
 inline nlohmann::json history_row(const IterationMetrics& metrics, const Decision& decision,
                                   const std::map<Metric, std::string>& definitions,
                                   const std::vector<Diagnostic>& diagnostics = {}) {
-    namespace records = madness::checkpoint::records;
+    namespace records = madness::saved_state::records;
     nlohmann::json row{{"task_id", metrics.info.task_id},
                        {"protocol", records::protocol_record(metrics.info.protocol)},
                        {"iteration", metrics.info.iteration},

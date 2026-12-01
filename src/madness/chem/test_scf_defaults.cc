@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
                     evidence["history"].push_back({{"threshold", metrics.info.protocol.thresh},
                         {"k", metrics.info.protocol.k}, {"iteration", metrics.info.iteration},
                         {"reason", decision.reason},
-                        {"metrics", checkpoint::records::measurements(metrics, SCF::iteration_metric_set())}});
+                        {"metrics", saved_state::records::measurements(metrics, SCF::iteration_metric_set())}});
                 };
                 last = scf.solve(world, control);
                 total_updates += last.info.iteration;

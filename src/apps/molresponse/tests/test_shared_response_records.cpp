@@ -3,7 +3,7 @@
 #include <madness/world/MADworld.h>
 #include <iostream>
 namespace rs = molresponse_v3::response_shared;
-namespace cp = madness::checkpoint;
+namespace cp = madness::saved_state;
 namespace it = madness::iteration;
 using namespace madness;
 void require(bool ok) { if (!ok) throw std::runtime_error("shared response record contract failed"); }

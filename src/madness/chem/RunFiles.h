@@ -50,7 +50,7 @@ inline std::string launch_started_at() {
 /// Collective. A run folder written before the states moved to node folders
 /// has a checkpoints/ folder; it is refused, never read.
 inline void require_current_run_folder(World& world, const std::filesystem::path& root) {
-    madness::checkpoint::detail::on_root(world, [&] {
+    madness::saved_state::detail::on_root(world, [&] {
         if (std::filesystem::exists(std::filesystem::symlink_status(root / "checkpoints")))
             throw std::runtime_error("the run folder " + root.string() +
                                      " was written by an older version of madqc; use a new output prefix");
@@ -79,7 +79,7 @@ inline constexpr int results_version = 6;
 /// (add_derived_quantities), to results.json and its text summary to
 /// summary.txt beside it, so the two never disagree.
 inline void replace_results_files(const std::filesystem::path& root, nlohmann::json results) {
-    namespace cp = madness::checkpoint;
+    namespace cp = madness::saved_state;
     add_derived_quantities(results);
     cp::detail::replace_json(root / "results.json", results);
     const auto path = root / "summary.txt";
@@ -233,7 +233,7 @@ inline nlohmann::json finish_results_properties(nlohmann::json properties, const
 /// metric that has a target. Convergence and targets are written to three
 /// significant figures.
 inline void write_results_entry(World& world, const std::filesystem::path& root, nlohmann::json entry) {
-    namespace cp = madness::checkpoint;
+    namespace cp = madness::saved_state;
     const auto provenance = results_provenance(world);
     const auto state_metrics = entry.value("state_metrics", nlohmann::json::object());
     const auto metrics = results_convergence_metrics(entry.value("targets", nlohmann::json::object()));
@@ -274,7 +274,7 @@ inline void write_results_entry(World& world, const std::filesystem::path& root,
 /// for all its values.
 inline void add_results_properties(World& world, const std::filesystem::path& root, const std::string& id,
                                    const nlohmann::json& properties) {
-    namespace cp = madness::checkpoint;
+    namespace cp = madness::saved_state;
     cp::detail::on_root(world, [&] {
         const auto path = root / "results.json";
         auto results = cp::detail::read_json(path);
@@ -303,7 +303,7 @@ inline void add_results_properties(World& world, const std::filesystem::path& ro
 /// launch start to this write; a failure is kept on the entry.
 inline std::size_t write_timing_entry(World& world, const std::filesystem::path& root, const nlohmann::json& entry,
                                       std::optional<std::size_t> part = std::nullopt) {
-    namespace cp = madness::checkpoint;
+    namespace cp = madness::saved_state;
     using json = nlohmann::json;
     const auto written = cp::detail::on_root(world, [&] {
         cp::records::require(entry.at("started_at").is_string() && entry.at("execution").is_object() &&

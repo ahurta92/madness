@@ -143,10 +143,10 @@ inline IoBackend save_state(World &world, const std::string &filename,
     archive::ParallelOutputArchive<archive::BinaryFstreamOutputArchive> ar(
         world, (filename + ".tmp").c_str(), 1);
     cb(ar);
-    checkpoint::detail::collective_error(world, checkpoint::close_archive(ar));
+    saved_state::detail::collective_error(world, saved_state::close_archive(ar));
   }
   world.gop.fence();
-  checkpoint::detail::on_root(world, [&] {
+  saved_state::detail::on_root(world, [&] {
     namespace fs = std::filesystem;
     const fs::path fp(filename);
     const fs::path dir = fp.has_parent_path() ? fp.parent_path() : fs::path(".");

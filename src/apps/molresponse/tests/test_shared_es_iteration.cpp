@@ -72,7 +72,7 @@ void exercise(World& world,bool stream,bool batch) {
   it::Request request;request.max_updates=0;
   request.targets[it::Metric::bsh_residual]=1e6;
   it::ModelMetrics model{{it::Metric::bsh_residual,{it::Support::supported,false,{},it::LimitRule::plain,{}}}};
-  namespace cp=madness::checkpoint;
+  namespace cp=madness::saved_state;
   namespace shared=molresponse_v3::response_shared;
   const auto directory=cp::detail::on_root(world,[] {
     char path[]="/tmp/shared-es-native-XXXXXX";

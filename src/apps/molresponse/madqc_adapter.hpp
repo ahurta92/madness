@@ -166,7 +166,7 @@ inline void seed_gs_from_dalton_dir(World &world, const Params &params,
   // Written collectively into a staging folder, then rank 0's one Node::save
   // replaces the seed, as every node save does.
   const fs::path staging = folder / "archive.staging";
-  madness::checkpoint::detail::on_root(world, [&] {
+  madness::saved_state::detail::on_root(world, [&] {
     fs::remove_all(staging);
     fs::create_directories(staging);
     return std::string{};
@@ -175,7 +175,7 @@ inline void seed_gs_from_dalton_dir(World &world, const Params &params,
   const auto rep = write_gs_seed_from_molden(world, molden, static_cast<int>(ne / 2),
                                              (staging / "scf").string(), opt);
   world.gop.fence();
-  madness::checkpoint::detail::on_root(world, [&] {
+  madness::saved_state::detail::on_root(world, [&] {
     madness::archive::BinaryFstreamInputArchive header((staging / "scf.restartdata.00000").string());
     int writers = 0;
     header & writers;

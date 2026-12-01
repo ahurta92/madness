@@ -74,7 +74,7 @@ int main() {
     check(row.at("task_id") == "task", "task_id");
     check(row.at("protocol") == json{{"threshold", 1e-4}, {"k", 6}}, "protocol");
     check(row.at("iteration") == 3, "iteration");
-    check(row.at("metrics") == madness::checkpoint::records::measurements(metrics, definitions),
+    check(row.at("metrics") == madness::saved_state::records::measurements(metrics, definitions),
           "metrics in the form measurements writes");
     // A change names the earlier state it was measured against: its task,
     // level, update number and subject, and no launch.

@@ -20,7 +20,7 @@
 namespace molresponse_v3::saved_states {
 namespace fs = std::filesystem;
 namespace it = madness::iteration;
-namespace cp = madness::checkpoint;
+namespace cp = madness::saved_state;
 using json = nlohmann::json;
 
 // One saved node (or seed) and its description.

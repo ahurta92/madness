@@ -231,7 +231,7 @@ inline void assemble_raman_spectrum(ExecutorContext &ctx, const ResponsePlan &pl
         {"raman_spectrum",{{"value_type","real"},{"values",spectra}}}});
     return;
   }
-  madness::checkpoint::detail::on_root(world,[&] {
+  madness::saved_state::detail::on_root(world,[&] {
   // The remaining local tensor algebra and JSON publication run on rank zero;
   // every rank receives any failure before returning to the workflow.
 

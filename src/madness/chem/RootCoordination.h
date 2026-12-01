@@ -18,7 +18,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-namespace madness::checkpoint {
+namespace madness::saved_state {
 using json = nlohmann::json;
 
 namespace detail {
@@ -94,4 +94,4 @@ template <class F> inline std::string on_root(World& world, F&& function) {
     }
     return {};
 }
-} // namespace madness::checkpoint
+} // namespace madness::saved_state

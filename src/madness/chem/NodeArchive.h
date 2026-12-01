@@ -44,7 +44,7 @@ inline bool node_kind(const std::string& kind) {
 }
 
 inline nlohmann::json description_record(const NodeDescription& d) {
-    return {{"kind", d.kind}, {"protocol", madness::checkpoint::records::protocol_record(d.protocol)},
+    return {{"kind", d.kind}, {"protocol", madness::saved_state::records::protocol_record(d.protocol)},
             {"updates_at_protocol", d.updates_at_protocol}, {"settings", d.settings}, {"metrics", d.metrics},
             {"lineage", d.lineage}, {"saved_at", d.saved_at}, {"code_version", d.code_version},
             {"level_finished", d.level_finished}, {"details", d.details}};
@@ -52,7 +52,7 @@ inline nlohmann::json description_record(const NodeDescription& d) {
 
 // Throws on a malformed record.
 inline NodeDescription read_description(const nlohmann::json& r) {
-    namespace records = madness::checkpoint::records;
+    namespace records = madness::saved_state::records;
     NodeDescription d{r.at("kind"), records::read_protocol(r.at("protocol")),
                       records::count(r.at("updates_at_protocol")), r.at("settings"), r.at("metrics"),
                       r.at("lineage"), r.at("saved_at"), r.at("code_version"), r.at("level_finished"),
@@ -67,7 +67,7 @@ inline NodeDescription read_description(const nlohmann::json& r) {
 // came from is not stored, and stored_metrics rebinds it.
 inline nlohmann::json node_metrics(const IterationMetrics& metrics,
                                    const std::map<Metric, std::string>& definitions) {
-    auto entries = madness::checkpoint::records::measurements(metrics, definitions);
+    auto entries = madness::saved_state::records::measurements(metrics, definitions);
     for (auto& entry : entries)
         if (entry.contains("comparison")) {
             const auto& c = entry.at("comparison");
@@ -81,7 +81,7 @@ inline nlohmann::json node_metrics(const IterationMetrics& metrics,
 // comparison at the same level is taken as the update before; with no update
 // at the level it cannot be, and the change check then finds no comparison.
 inline IterationMetrics stored_metrics(const NodeDescription& description, const IterationInfo& as_task) {
-    namespace records = madness::checkpoint::records;
+    namespace records = madness::saved_state::records;
     IterationMetrics result;
     result.info = {as_task.task_id, description.protocol, description.updates_at_protocol, as_task.context_id};
     const auto& info = result.info;
@@ -162,7 +162,7 @@ public:
     void save(NodeDescription description,
               const std::function<void(const std::filesystem::path&)>& write_archive) {
         namespace fs = std::filesystem;
-        madness::checkpoint::records::require(node_kind(description.kind), "unknown node kind: " + description.kind);
+        madness::saved_state::records::require(node_kind(description.kind), "unknown node kind: " + description.kind);
         if (description.saved_at.empty()) description.saved_at = utc_now();
         fs::create_directories(folder_);
         recover();

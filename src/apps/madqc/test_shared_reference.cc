@@ -12,7 +12,7 @@ int main(int argc, char** argv) {
         World world(SafeMPI::COMM_WORLD);
         startup(world, argc, argv, true);
         try {
-            const auto scratch = checkpoint::detail::on_root(world, [] {
+            const auto scratch = saved_state::detail::on_root(world, [] {
                 char pattern[] = "/tmp/shared-reference-XXXXXX";
                 const auto directory = mkdtemp(pattern);
                 if (!directory) throw std::runtime_error("cannot create reference test directory");

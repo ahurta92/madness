@@ -22,7 +22,7 @@
 namespace molresponse_v3::response_seed {
 namespace fs = std::filesystem;
 namespace it = madness::iteration;
-namespace cp = madness::checkpoint;
+namespace cp = madness::saved_state;
 using json = nlohmann::json;
 
 // The seed folder for node `name`, relative to the run folder.

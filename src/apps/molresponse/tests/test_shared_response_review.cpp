@@ -2,7 +2,7 @@
 #include <iostream>
 using namespace madness;
 using namespace molresponse_v3;
-namespace cp=madness::checkpoint;
+namespace cp=madness::saved_state;
 namespace shared_review=molresponse_v3::response_shared;
 using json=nlohmann::json;
 void require(bool value) {if(!value) throw std::runtime_error("response review regression failed");}
