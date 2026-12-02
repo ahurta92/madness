@@ -105,15 +105,14 @@ provably ran, unlike prose documentation of parameter knobs.
 
 The `response_*` cases are the `madqc --wf=response` regression suite. Every
 commit runs α (He) and excited states (H₂, TDA and RPA) — those three are
-`medium` or below. The nightly set is β (LiH, `long`) and the water
-Raman/excited-state/2PA case (`verylong`); all five cases run at
-`protocol [1e-4]`. Nightly:
+`medium` or below. The nightly set is β (LiH, `long`), full Raman (LiH,
+`verylong`) and the water excited-state/2PA pair, cold and DALTON-seeded
+(`verylong`); all run at `protocol [1e-4]`. Nightly:
 `ctest -L qctest -R "madness/test/qc/response_" -LE "short|medium"`. The
 README's "Response cases" section documents the `results.json` key paths.
-Two nightly cases (`response_f_doublet_beta`, `response_c_triplet_beta`) are
-open-shell and deliberately pin a gap: the solver is shell-generic but the
-quadratic source is closed-shell only, so they assert converged legs plus the
-recorded drop rather than a β value.
+One nightly case (`response_f_doublet_beta`) is open-shell and deliberately
+pins a gap: the solver is shell-generic but the quadratic source is closed-shell
+only, so it asserts converged legs plus the recorded drop rather than a β value.
 
 ```
 ctest -L qctest                                   # all cases

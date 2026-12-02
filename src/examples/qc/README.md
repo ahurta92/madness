@@ -70,20 +70,18 @@ no simple-dftd3 to register it with. That laptop is not uniformly slower: it ran
 so treat the 12 s as an upper bound of the same order, and re-measure it on
 node26 once simple-dftd3 is available there.
 
-The seven `response_*` cases were measured on a Seawulf Milan node at
+The five `response_*` cases were measured on a Seawulf Milan node at
 `MAD_NUM_THREADS=7` (the thread count their `CMakeLists.txt` comments
 record), not on node26: `response_he_alpha` just over the `short` boundary at
 10 s and so registered `medium`, `response_h2_es_tda` and `response_h2_es_rpa`
-a handful of seconds inside `medium`, `response_lih_beta` well inside `long`, and
-`response_h2o_raman_tpa` — the nightly case — `verylong` at 1951 s, well
-inside the 7200 s ctest timeout; re-measure before leaning on those tiers.
+a handful of seconds inside `medium`, and `response_lih_beta` well inside `long`; re-measure before leaning on those tiers.
 † `response_h2_es_rpa_nokain` was measured on a Neoverse-N1 host, where
 `response_h2_es_rpa` itself takes 32 s, so it costs the same as its parent and
 is registered `medium` with it.
 `response_h2o_tpa` and `response_h2o_tpa_seeded` were measured on the same
 host, concurrently with each other and with a CI runner; treat those times as
 upper bounds.
-The four `response_*_alpha` DFT cases compare against DALTON, not against a
+The two `response_*_alpha` DFT cases compare against DALTON, not against a
 MADNESS reference: each `reference/*.results.json` carries only the checked
 keys, filled with DALTON t-aug-cc-pVQZ values, and says so in its
 `reference_source` field, with the DALTON inputs and output in
@@ -112,16 +110,12 @@ DALTON's numbers with MADNESS's own. They were timed on the same Neoverse-N1 hos
 | `response_h2_es_rpa_nokain` | `response` | H₂ | the RPA deck with `freq.kain false` and `excited.kain false`: the excited states' own KAIN switch reaches the ES solve (review C3), and the looser FD stop without KAIN shows in α | 31 s† | medium |
 | `response_h2_es_rpa_capped` | `response` | H₂ | the RPA deck stopped at `freq.maxiter 2` and `excited.maxiter 3`: the run must exit non-zero and still report `run.stop_reason unconverged`, both states in `run.unconverged`, and each state's status, update count and residuals (`expect_exit nonzero`; no reference) | 12 s‡ | medium |
 | `response_lih_beta` | `response` | LiH | static β_zzz (`properties [polarizability, hyperpolarizability]`) plus α_zz, one protocol level | 42 s | long |
-| `response_h2o_raman_tpa` | `response` | H₂O | at the HF/aug-cc-pVQZ optimized geometry: α(0) xyz, one Raman component, two RPA excited states and their 2PA — the nightly case | 1951 s | verylong |
 | `response_lih_raman_full` | `response` | LiH | **full vibrational Raman** (both raman lists empty): all six polarizability-gradient coordinates, the Hessian from the same nuclear response states, the stretch frequency, Raman activity and depolarization ratio | 257 s† | verylong |
 | `response_h2o_tpa` | `response` | H₂O | two RPA roots + their 2PA from the cold guess; the unseeded half of a pair | 3319 s† | verylong |
 | `response_h2o_tpa_seeded` | `response` | H₂O | the same seeded from DALTON (`seed dalton` with `io.dalton.dir`, a committed HF/aug-cc-pVDZ `.TWO-PHOTON` run): SCF, ES and the 2PA legs all start from the seed; iteration caps below the cold counts and seed-guard overlaps | 2621–3320 s† | verylong |
 | `response_f_doublet_beta` | `response` | F | **open shell**, doublet (`nopen 1`): static + dynamic β requested; pins that the legs converge and the quadratic source is refused | 287 s | verylong |
-| `response_c_triplet_beta` | `response` | C | **open shell**, triplet (`nopen 2`): the same, with two unpaired electrons | 305 s | verylong |
 | `response_he_lda_alpha` | `response` | He | LDA α(0), α(0.05) **against DALTON** (t-aug-cc-pVQZ): `reference/` holds DALTON's numbers, not a MADNESS run | 22 s† | medium |
 | `response_he_pbe0_alpha` | `response` | He | the same with PBE0 (hybrid: f_xc plus exact exchange in the response) | 52 s† | long |
-| `response_h2o_lda_alpha` | `response` | H₂O | LDA α diagonal at 0 and 0.05 **against DALTON** t-aug-cc-pVQZ | 512 s† | verylong |
-| `response_h2o_pbe0_alpha` | `response` | H₂O | the same with PBE0 | 4581 s† | verylong |
 | `scf_lih_pbe_d3` | `scf` | LiH | Grimme D3 dispersion in the energy *and* the single-point gradient (needs simple-dftd3 + libxc) | 12 s | medium |
 | `scf_h2o_hf` | `scf` | H₂O | `protocol` ladder 1e-4 → 1e-6 | 38 s | long |
 | `scf_lih_optimize_tight` | `scf` + `--optimize` | LiH | optimizer thresholds pinned explicitly in the `optimization` group | 38 s | long |
@@ -330,10 +324,6 @@ checked to `1e-3` is just as empty. Compare a key that carries a value, or set
 `"allow_zero": true` where the near-zero is the physics (a symmetry-vanishing
 dipole component, a gradient at a stationary point).
 
-The [shared response ladder example](response_shared_ladder/README.md) exercises
-per-state restart through `madqc`'s chained regression harness, including tighter
-tolerances and added frequencies. It uses the unchanged helium alpha reference.
-
 ## Response cases
 
 The `response_*` cases are the regression suite for `madqc --wf=response`
@@ -341,7 +331,7 @@ The `response_*` cases are the regression suite for `madqc --wf=response`
 number it gave last time. Every case is one protocol level (`protocol [1e-4]`, `k 6`,
 `xc hf`); nothing here is a converged number — the converged numbers live in
 the response benchmarks (DALTON comparisons at `1e-6`/`1e-8`), not in CI. The
-nightly water case runs at the same HF/aug-cc-pVQZ optimized geometry those
+nightly water cases run at the same HF/aug-cc-pVQZ optimized geometry those
 benchmarks use, so its numbers can be read against DALTON to about a percent.
 
 Three things every response `check.json` asserts:
@@ -355,8 +345,7 @@ Three things every response `check.json` asserts:
    α `tol 1e-3` (absolute, au), β `rtol 0.01`, excitation energies `tol 1e-3`,
    2PA `rtol 0.05`, Raman `rtol 0.02`. Every case sets its response-block
    `dconv` explicitly — `1e-4` for `response_he_alpha`, `response_h2_es_tda`,
-   `response_h2_es_rpa` and `response_lih_beta`, `1e-3` for
-   `response_h2o_raman_tpa` (see the gate note below) — so none of them falls
+   `response_h2_es_rpa` and `response_lih_beta` — so none of them falls
    back on the derived `100 × thresh`. Repeating a case against a reference
    generated from the same build moves the asserted numbers by ~1e-15
    (measured: 5e-15 on He's α_zz, 1e-15 on both H₂ roots), i.e. floating-point
@@ -372,13 +361,12 @@ Wall time is recorded in the reference (`provenance.wall_s`,
 `run_info.timing`) and never asserted: a wall-time gate on a shared node is
 noise.
 
-`response_h2o_raman_tpa` pins the FD relative gate. Its Raman leg's
-nuclear-displacement response is ~10³ larger than a dipole leg's; under the old
-absolute gate (`bsh < 5*dconv`) that leg plateaued near 4e-3 at `dconv 1e-4`
-and Raman was dropped, so the deck ran `dconv 1e-3`. The gate is now
+`response_lih_raman_full` pins the FD relative gate. Its
+nuclear-displacement responses are ~10³ larger than a dipole leg's; under the old
+absolute gate (`bsh < 5*dconv`) those legs needed `dconv 1e-3`. The gate is now
 `bsh <= 5 dconv (1 + ||x||)` (and likewise for the density), and the deck runs
 `dconv 1e-4`. A red on that case's `convergence.status` therefore most likely
-means the Raman leg stalled again (`stop_reason complete_with_dropped_beta`) —
+means a nuclear leg stalled again (`stop_reason complete_with_dropped_beta`) —
 a real signal about the solver, not scheduling noise. The Raman value it pins
 is a regression baseline, not a converged Raman intensity; the converged
 number was validated separately at `1e-6`/`k8`.
@@ -407,18 +395,18 @@ is a tier, not a schedule: until a scheduled runner exists, those cases run only
 when someone invokes them — `cm_qctest nightly` in the author's harness, or the
 ctest line above.
 
-**Two cases pin a gap, not a number.** `response_f_doublet_beta` and
-`response_c_triplet_beta` run an unrestricted (open-shell) reference and request
+**One case pins a gap, not a number.** `response_f_doublet_beta` runs an
+unrestricted (open-shell) reference and requests
 static and dynamic β. The response *solver* is shell-generic and every
-finite-difference leg in both cases converges, but the quadratic source is
+finite-difference leg converges, but the quadratic source is
 closed-shell only, so the scheduler declines the β (VBC) nodes as out of scope
 for an open-shell ground state, records them as dropped with that reason, and
 no property row is assembled — no polarizability or hyperpolarizability value
 comes back and the run still exits 0. Open-shell α assembly is refused for the same reason
 (`calc_executor.hpp:2323`): the assembly readers are hardcoded to the
-closed-shell archive layout. These two cases therefore assert the unrestricted
+closed-shell archive layout. This case therefore asserts the unrestricted
 reference (the α and β eigenvalue sets differ in size), the converged legs, and
-the recorded drop (`stop_reason`, `dropped_work`). A red on either one means that
+the recorded drop (`stop_reason`, `dropped_work`). A red on it means that
 behaviour changed, which is the point. When open-shell quadratic response lands,
 replace those assertions with β values and regenerate.
 
