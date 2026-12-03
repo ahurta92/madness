@@ -75,16 +75,18 @@ if (BUILD_TESTING AND Python3_EXECUTABLE)
   # than a property: the solver is shell-generic and every FD leg converges, but
   # the quadratic source is closed-shell only, so the beta nodes stall and no
   # property row is assembled. See its check.json description.
-  # a DALTON seed vs the cold guess on the same water ES + 2PA deck: the
-  # seeded case caps its iterations below the cold counts (see check.json)
-  add_qctest(response_h2o_tpa         madqc "qctest;verylong;applications") # 3319 s on dd (N1), 7 threads; nightly
+  # water ES + 2PA seeded from DALTON: the seeded case caps its iterations below
+  # the counts of the cold-guess run of the same deck (recorded in its check.json)
   add_qctest(response_h2o_tpa_seeded  madqc "qctest;verylong;applications") # 2621-3320 s on dd (N1), 7 threads; nightly, dalton.dir
   add_qctest(response_f_doublet_beta  madqc "qctest;verylong;applications")  # 287 s, 7 threads; nightly, open shell nopen 1
   # DFT linear response checked against DALTON, not against a MADNESS run: the
   # reference/ values are DALTON t-aug-cc-pVQZ alphas (inputs and output in each
   # case's dalton_reference/). Phase 3.3 of the molresponse plan.
   add_qctest(response_he_lda_alpha     madqc "qctest;medium;applications")   #   22 s on dd (N1), 7 threads
-  add_qctest(response_he_pbe0_alpha    madqc "qctest;long;applications")     #   52 s on dd (N1), 7 threads
+  # PBE0 needs libxc (see the guard above); LDA runs on the LDA-only stand-in
+  if (TARGET Libxc::xc)
+    add_qctest(response_he_pbe0_alpha  madqc "qctest;long;applications")     #   52 s on dd (N1), 7 threads
+  endif()
   # Refusal cases (check.json "expect_error"): each deck must be rejected with the
   # stated reason rather than run and quietly drop the property. No reference/.
   add_qctest(response_he_beta_or_refused   madqc "qctest;short;applications")

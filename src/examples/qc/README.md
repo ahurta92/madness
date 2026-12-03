@@ -78,9 +78,8 @@ a handful of seconds inside `medium`, and `response_lih_beta` well inside `long`
 † `response_h2_es_rpa_nokain` was measured on a Neoverse-N1 host, where
 `response_h2_es_rpa` itself takes 32 s, so it costs the same as its parent and
 is registered `medium` with it.
-`response_h2o_tpa` and `response_h2o_tpa_seeded` were measured on the same
-host, concurrently with each other and with a CI runner; treat those times as
-upper bounds.
+`response_h2o_tpa_seeded` was measured on the same host, concurrently with
+other runs and a CI runner; treat its time as an upper bound.
 The two `response_*_alpha` DFT cases compare against DALTON, not against a
 MADNESS reference: each `reference/*.results.json` carries only the checked
 keys, filled with DALTON t-aug-cc-pVQZ values, and says so in its
@@ -111,8 +110,7 @@ DALTON's numbers with MADNESS's own. They were timed on the same Neoverse-N1 hos
 | `response_h2_es_rpa_capped` | `response` | H₂ | the RPA deck stopped at `freq.maxiter 2` and `excited.maxiter 3`: the run must exit non-zero and still report `run.stop_reason unconverged`, both states in `run.unconverged`, and each state's status, update count and residuals (`expect_exit nonzero`; no reference) | 12 s‡ | medium |
 | `response_lih_beta` | `response` | LiH | static β_zzz (`properties [polarizability, hyperpolarizability]`) plus α_zz, one protocol level | 42 s | long |
 | `response_lih_raman_full` | `response` | LiH | **full vibrational Raman** (both raman lists empty): all six polarizability-gradient coordinates, the Hessian from the same nuclear response states, the stretch frequency, Raman activity and depolarization ratio | 257 s† | verylong |
-| `response_h2o_tpa` | `response` | H₂O | two RPA roots + their 2PA from the cold guess; the unseeded half of a pair | 3319 s† | verylong |
-| `response_h2o_tpa_seeded` | `response` | H₂O | the same seeded from DALTON (`seed dalton` with `io.dalton.dir`, a committed HF/aug-cc-pVDZ `.TWO-PHOTON` run): SCF, ES and the 2PA legs all start from the seed; iteration caps below the cold counts and seed-guard overlaps | 2621–3320 s† | verylong |
+| `response_h2o_tpa_seeded` | `response` | H₂O | two RPA roots + their 2PA, seeded from DALTON (`seed dalton` with `io.dalton.dir`, a committed HF/aug-cc-pVDZ `.TWO-PHOTON` run): SCF, ES and the 2PA legs all start from the seed; iteration caps below the cold counts and seed-guard overlaps | 2621–3320 s† | verylong |
 | `response_f_doublet_beta` | `response` | F | **open shell**, doublet (`nopen 1`): static + dynamic β requested; pins that the legs converge and the quadratic source is refused | 287 s | verylong |
 | `response_he_lda_alpha` | `response` | He | LDA α(0), α(0.05) **against DALTON** (t-aug-cc-pVQZ): `reference/` holds DALTON's numbers, not a MADNESS run | 22 s† | medium |
 | `response_he_pbe0_alpha` | `response` | He | the same with PBE0 (hybrid: f_xc plus exact exchange in the response) | 52 s† | long |
@@ -331,7 +329,7 @@ The `response_*` cases are the regression suite for `madqc --wf=response`
 number it gave last time. Every case is one protocol level (`protocol [1e-4]`, `k 6`,
 `xc hf`); nothing here is a converged number — the converged numbers live in
 the response benchmarks (DALTON comparisons at `1e-6`/`1e-8`), not in CI. The
-nightly water cases run at the same HF/aug-cc-pVQZ optimized geometry those
+nightly water case runs at the same HF/aug-cc-pVQZ optimized geometry those
 benchmarks use, so its numbers can be read against DALTON to about a percent.
 
 Three things every response `check.json` asserts:

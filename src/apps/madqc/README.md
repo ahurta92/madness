@@ -443,8 +443,8 @@ Independent frequencies must have distinct task identities. Refined 2PA frequenc
 reuse functions only through their explicit root provenance, with fresh checks
 and recorded replacement of the old task.
 
-See the [runnable helium example](../../examples/qc/response_shared_ladder/README.md)
-for frequency scans, full tensors, tighter requests and adding states on restart.
+Runnable response decks, with the `results.json` key paths they check, are the
+`response_*` cases in [the example suite](../../examples/qc/README.md#response-cases).
 Polarizability `values` is an array grouped by frequency, with `components` and
 `availability` maps; each state's metrics appear once alongside these tensors.
 
