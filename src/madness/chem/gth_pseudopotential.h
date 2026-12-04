@@ -17,6 +17,11 @@ namespace madness {
 typedef Tensor<double> tensorT;
 
 std::string resolve_gth_filename(const std::string& filename);
+
+/// The functional the data in a GTH file were fitted for: the `functional`
+/// attribute of its <name> element (`<name functional="LDA">`). Empty when the
+/// file does not record one or cannot be read.
+std::string gth_file_functional(const std::string& resolved_filename);
 double get_charge_from_file(const std::string filename, unsigned int atype);
 
 /*template <typename Q, int NDIM>

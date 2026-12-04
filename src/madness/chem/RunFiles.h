@@ -65,15 +65,27 @@ inline std::string& archive_io_backend() {
     return backend;
 }
 
+/// The GTH pseudopotential data file this launch read, for the provenance in
+/// results.json: `pseudopotential_file` (the resolved path) and
+/// `pseudopotential_functional` (what the file says it was fitted for, or
+/// "not recorded"). Empty when no pseudopotential was used. The SCF sets it
+/// when it builds the pseudopotential (SCF::make_nuclear_potential).
+inline nlohmann::json& pseudopotential_provenance() {
+    static nlohmann::json data = nlohmann::json::object();
+    return data;
+}
+
 /// Who wrote results.json and how it ran: replaced on each write, so it
 /// describes the launch that wrote the file last.
 inline nlohmann::json results_provenance(World& world) {
-    return {{"code_version", madness::info::git_commit()}, {"launched_at", launch_started_at()},
-            {"mpi_processes", world.size()}, {"threads_per_process", ThreadPool::size() + 1},
-            {"archive_io", archive_io_backend()}};
+    nlohmann::json provenance{{"code_version", madness::info::git_commit()}, {"launched_at", launch_started_at()},
+                              {"mpi_processes", world.size()}, {"threads_per_process", ThreadPool::size() + 1},
+                              {"archive_io", archive_io_backend()}};
+    provenance.update(pseudopotential_provenance());
+    return provenance;
 }
 
-inline constexpr int results_version = 6;
+inline constexpr int results_version = 7;
 
 /// Rank zero. Write `results`, with its derived quantities computed afresh
 /// (add_derived_quantities), to results.json and its text summary to

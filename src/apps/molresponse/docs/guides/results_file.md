@@ -11,13 +11,15 @@ replaced, not merged.
 
 ```json
 {
-  "version": 6,
+  "version": 7,
   "provenance": {
     "code_version": "<git commit the program was built from>",
     "launched_at": "2026-11-25T09:12:03.512Z",
     "mpi_processes": 1,
     "threads_per_process": 16,
-    "archive_io": "native"
+    "archive_io": "native",
+    "pseudopotential_file": "/path/to/src/madness/chem/gth.xml",
+    "pseudopotential_functional": "LDA"
   },
   "calculations": [ <entry>, ... ]
 }
@@ -29,6 +31,11 @@ recorded when the program is built, so it names the commit of the last build
 uncommitted changes.
 `threads_per_process` counts the pool threads and the main thread, as
 `timings.json` does. `archive_io` is `native` or `hdf5`.
+`pseudopotential_file` and `pseudopotential_functional` are present only when
+the ground state used GTH pseudopotentials: the data file read (its resolved
+path) and the functional the file says it was fitted for (the `functional`
+attribute of its `<name>` element), or `not recorded` when the file does not
+say. Version 7 added these two keys.
 
 ## One entry
 

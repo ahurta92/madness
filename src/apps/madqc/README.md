@@ -40,16 +40,21 @@ GTH pseudopotentials are asked for in the molecule block, in one of two ways:
 - an atom written `ps<symbol>`, for example `psNe 0 0 0`: that atom only; the
   others stay all-electron.
 
-When the molecule holds a pseudo-atom, `pure_ae` is derived false (do not write
-it; `pure_ae true` together with pseudo-atoms is an input error), and each
-pseudo-atom carries its valence charge Zeff from the GTH data, so a GTH neon
-treats 8 electrons, not 10. A molecule without pseudo-atoms is read exactly as
-before. The GTH data are read from `gth.xml` in the chemistry data directory,
-like the basis sets: the directory in the environment variable
-`MRA_CHEMDATA_DIR` when it is set, otherwise the one compiled in
-(`src/madness/chem`; installed beside the basis sets). The working directory
-is not searched. A missing file stops the run at input time with the path
-searched.
+When the molecule holds a pseudo-atom, `pure_ae` is set false (do not write
+it; `pure_ae true` together with a pseudo-atom is an input error that names
+the atom), and each pseudo-atom carries its valence charge Zeff from the GTH
+data, so a GTH neon treats 8 electrons, not 10. A molecule without pseudo-atoms
+is read exactly as before.
+
+The GTH data come from one of two files in the chemistry data directory
+(`src/madness/chem`, installed beside the basis sets): `gth_pbe.xml` when the
+dft block's `xc` names PBE, `gth.xml` (fitted for LDA) otherwise. `psp_file` in
+the molecule block names another file. A file is looked for as given (so a
+relative name is first tried in the working directory), then in the directory
+in the environment variable `MRA_CHEMDATA_DIR`, then in the one compiled in.
+The run prints the file it read and the functional the file says it was fitted
+for, and warns once when that is not the run's `xc` (or when the file does not
+say); `results.json` records both under `provenance`.
 
 Only the ground state, `madqc --wf=scf`, runs with pseudopotentials. `--wf=response`,
 `nemo`, `cis`, `cc2`, `mp2`, `oep` and `--optimize` on a pseudopotential ground

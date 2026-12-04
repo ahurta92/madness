@@ -791,12 +791,16 @@ Tensor<double> Molecule::nuclear_dipole_derivative(const int atom, const int axi
 
 double Molecule::nuclear_repulsion_derivative(size_t i, int axis) const {
     double sum = 0.0;
+    // core_pot is keyed by atomic number; a pseudo-atom's charge is its valence
+    // charge and it carries no core potential of its own.
     unsigned int z1 = atoms[i].pseudo_atom ? atoms[i].q : atoms[i].atomic_number;
-    if (core_pot.is_defined(z1)) z1 -= core_pot.n_core_orb(z1) * 2;
+    if (!atoms[i].pseudo_atom && core_pot.is_defined(atoms[i].atomic_number))
+        z1 -= core_pot.n_core_orb(atoms[i].atomic_number) * 2;
     for (size_t j=0; j<atoms.size(); ++j) {
         if (j != i) {
             size_t z2 = atoms[j].pseudo_atom ? atoms[j].q : atoms[j].atomic_number;
-            if (core_pot.is_defined(z2)) z2 -= core_pot.n_core_orb(z2) * 2;
+            if (!atoms[j].pseudo_atom && core_pot.is_defined(atoms[j].atomic_number))
+                z2 -= core_pot.n_core_orb(atoms[j].atomic_number) * 2;
             double r = inter_atomic_distance(i,j);
             double xx;
             if (axis == 0) xx = atoms[i].x - atoms[j].x;
@@ -844,8 +848,11 @@ double Molecule::nuclear_repulsion_second_derivative(int iatom, int jatom,
     RA(0l)=atoms[iatom].x; RA(1)=atoms[iatom].y; RA(2)=atoms[iatom].z;
     RB(0l)=atoms[jatom].x; RB(1)=atoms[jatom].y; RB(2)=atoms[jatom].z;
 
-    if (core_pot.is_defined(ZA)) MADNESS_EXCEPTION("no core potentials in the hessian",1);
-    if (core_pot.is_defined(ZB)) MADNESS_EXCEPTION("no core potentials in the hessian",1);
+    // core_pot is keyed by atomic number, not by a pseudo-atom's valence charge
+    if (!atoms[iatom].pseudo_atom && core_pot.is_defined(atoms[iatom].atomic_number))
+        MADNESS_EXCEPTION("no core potentials in the hessian",1);
+    if (!atoms[jatom].pseudo_atom && core_pot.is_defined(atoms[jatom].atomic_number))
+        MADNESS_EXCEPTION("no core potentials in the hessian",1);
 
     // first term is (for A\neq B, i.e. iatom/=jatom):
     // \frac{\partial^2}{\partial X_A\partial Y_B}\frac{Z_AZ_B}{R_{AB}}

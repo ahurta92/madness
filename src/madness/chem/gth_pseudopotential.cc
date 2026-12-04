@@ -26,6 +26,17 @@ namespace madness {
         return filename;
     }
 
+    std::string gth_file_functional(const std::string& resolved_filename) {
+        TiXmlDocument doc(resolved_filename);
+        if (!doc.LoadFile()) return "";
+        for (TiXmlElement* node = doc.FirstChildElement(); node; node = node->NextSiblingElement()) {
+            if (strcmp(node->Value(), "name") != 0) continue;
+            const char* functional = node->Attribute("functional");
+            return functional ? functional : "";
+        }
+        return "";
+    }
+
     double get_charge_from_file(const std::string filename, unsigned int atype) {
         bool debug = false;
         std::string resolved = resolve_gth_filename(filename);

@@ -53,6 +53,8 @@
 #include <madness/chem/Restart.h>
 #include <madness/chem/RootCoordination.h>
 #include <madness/chem/population.h>
+#include <madness/chem/RunFiles.h>
+#include <set>
 #include <madchem.h>
 
 #if defined(__has_include)
@@ -707,6 +709,35 @@ void SCF::project(World& world) {
     }
 }
 
+namespace {
+// Say which GTH data file the run reads and what it was fitted for, and
+// record both for results.json. One line, and at most one warning, per file
+// and functional in a launch (the potential is rebuilt at each protocol level).
+void note_pseudopotential_file(World& world, const std::string& filename, const std::string& xc) {
+    const std::string resolved = resolve_gth_filename(filename);
+    const std::string fitted = gth_file_functional(resolved);
+    madness::iteration::pseudopotential_provenance() = {
+        {"pseudopotential_file", resolved},
+        {"pseudopotential_functional", fitted.empty() ? std::string("not recorded") : fitted}};
+    static std::set<std::string> noted;
+    if (world.rank() != 0 || !noted.insert(resolved + '\n' + xc).second) return;
+    const auto lower = [](std::string text) {
+        for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return text;
+    };
+    std::cout << "GTH pseudopotential data: " << resolved << " (fitted for "
+              << (fitted.empty() ? std::string("not recorded") : fitted) << ")" << std::endl;
+    if (fitted.empty())
+        std::cout << "Warning: " << resolved << " does not record the functional it was fitted for, so its match "
+                  << "with this run's xc (" << xc << ") could not be checked; psp_file in the molecule block "
+                  << "names the file" << std::endl;
+    else if (lower(fitted) != lower(xc))
+        std::cout << "Warning: the GTH data in " << resolved << " were fitted for " << fitted
+                  << ", and this run's xc is " << xc << "; set psp_file in the molecule block to a file fitted for "
+                  << xc << " if one exists" << std::endl;
+}
+} // namespace
+
 void SCF::make_nuclear_potential(World& world) {
     PROFILE_MEMBER_FUNC(SCF);
     START_TIMER(world);
@@ -729,6 +760,7 @@ void SCF::make_nuclear_potential(World& world) {
         const std::string gth_file = CalculationParameters::select_gth_file(
             param.xc(), molecule.parameters.psp_file());
         gthpseudopotential->make_pseudo_potential(world, gth_file);
+        note_pseudopotential_file(world, gth_file, param.xc());
     }
     if (has_ae || (molecule.natom() == 0 && !molecule.parameters.psp_calc())) {
         potentialmanager->make_nuclear_potential(world);
