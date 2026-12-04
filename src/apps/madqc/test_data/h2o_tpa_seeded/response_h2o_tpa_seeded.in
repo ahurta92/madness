@@ -1,5 +1,5 @@
 # Water, two RPA excited states and their two-photon absorption, SEEDED from
-# DALTON. Test data for test_workflow_seed.py and test_shared_response_seed.py;
+# DALTON. Test data for test_workflow_seed.py;
 # until step 7.4 it was the example case response_h2o_tpa_seeded (its check.json
 # and reference are at tag response-cases-last). `seed dalton` in the dft and response blocks names the seed, and
 # io.dalton.dir points at it: dalton/, a DALTON (master 984913d) HF/aug-cc-pVDZ

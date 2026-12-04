@@ -90,6 +90,19 @@ if(BUILD_TESTING)
     endif()
   endif()
 
+  # Upstream's pseudopotential suite (PR 793): restarts, model-mismatch stops and
+  # nuclear forces, AE and GTH, ported to results.json. NWChem comparisons that
+  # run NWChem take it from the environment variable NWCHEM and are skipped
+  # without it.
+  if(Python3_EXECUTABLE)
+    add_test(NAME madness/test/madqc/test_e2e_restart_and_forces/run
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_e2e_restart_and_forces.py
+        --binary $<TARGET_FILE:madqc>)
+    set_tests_properties(madness/test/madqc/test_e2e_restart_and_forces/run PROPERTIES
+      LABELS "madqc;applications;verylong" TIMEOUT 7200
+      ENVIRONMENT "MAD_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;OMPI_MCA_hwloc_base_binding_policy=none")
+  endif()
+
   # These larger scientific comparisons retain their original references.
   add_scripted_tests(test_cis_symmetry_h2o.py madqc "verylong;applications")
 endif()

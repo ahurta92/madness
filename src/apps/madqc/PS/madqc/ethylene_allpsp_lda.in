@@ -1,15 +1,15 @@
 dft
   xc lda
-  psp_calc true
   L 30.0
   k 8
   protocol [1e-4, 1e-6]
-  dconv 1e-6
+  convergence.density_change 1e-6
   maxiter 30
 end
 
 geometry
   units bohr
+  psp_calc true
   no_orient true
   C  1.25925675384707  0.00000000000000  0.00000000000000
   C -1.25925675384707  0.00000000000000  0.00000000000000

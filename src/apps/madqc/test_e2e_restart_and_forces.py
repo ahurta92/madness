@@ -29,17 +29,12 @@ import sys
 import tempfile
 from typing import Any, Dict, List, Optional, Tuple
 
-DEFAULT_MADQC = "@BINARY@"
-if DEFAULT_MADQC.startswith("@") or not os.path.isabs(DEFAULT_MADQC):
-    candidate = os.path.abspath(DEFAULT_MADQC) if not DEFAULT_MADQC.startswith("@") else None
-    if candidate and os.path.isfile(candidate):
-        DEFAULT_MADQC = candidate
-    elif os.path.isfile("/tmp/madrel-build/src/apps/madqc/madqc"):
-        DEFAULT_MADQC = "/tmp/madrel-build/src/apps/madqc/madqc"
-    elif shutil.which("madqc"):
-        DEFAULT_MADQC = shutil.which("madqc")
-DEFAULT_NWCHEM = "/home/rjh/Devel/nwchem-7.3.1/bin/LINUX64/nwchem"
-DEFAULT_NWCHEM_BASIS = "/home/rjh/Devel/nwchem-7.3.1/src/basis/libraries/"
+# Binaries come from the command line or the environment only (no built-in
+# paths): --binary/--madqc or MADQC, --nwchem or NWCHEM, --nwchem-basis or
+# NWCHEM_BASIS_LIBRARY. Without NWChem, the comparisons that run it are skipped.
+MADQC_LAUNCH: List[str] = []  # mpiexec prefix for madqc runs (--ranks/--mpiexec)
+MADQC_BINARY: Optional[str] = None
+NWCHEM_BASIS: Optional[str] = None
 
 # Reference NWChem 7.3.1 DFT Gradients (Ha/Bohr)
 # All-electron evaluated with: xc slater vwn_5, basis spherical cc-pvqz, noautoz nocenter noautosym
@@ -94,11 +89,14 @@ REF_ENERGIES = {
 def get_environment() -> Dict[str, str]:
     """Return environment variables enforcing strict thread limits."""
     env = os.environ.copy()
-    env["MAD_NUM_THREADS"] = "4"
+    threads = int(env.get("MAD_NUM_THREADS", "4"))
+    env["MAD_NUM_THREADS"] = str(max(threads, 2))
     env["OMP_NUM_THREADS"] = "1"
     env["MKL_NUM_THREADS"] = "1"
-    if "NWCHEM_BASIS_LIBRARY" not in env and os.path.exists(DEFAULT_NWCHEM_BASIS):
-        env["NWCHEM_BASIS_LIBRARY"] = DEFAULT_NWCHEM_BASIS
+    env["OPENBLAS_NUM_THREADS"] = "1"
+    env.setdefault("OMPI_MCA_hwloc_base_binding_policy", "none")
+    if NWCHEM_BASIS:
+        env["NWCHEM_BASIS_LIBRARY"] = NWCHEM_BASIS
     return env
 
 
@@ -106,6 +104,8 @@ def run_command(
     cmd: List[str], cwd: str, timeout: int = 120, verbose: bool = False
 ) -> Tuple[int, str]:
     """Execute command in specified directory with thread safety."""
+    if cmd and MADQC_BINARY and cmd[0] == MADQC_BINARY:
+        cmd = MADQC_LAUNCH + cmd
     if verbose:
         print(f"\n[EXEC] (cwd={cwd}): {' '.join(cmd)}")
     try:
@@ -128,76 +128,78 @@ def run_command(
         return -2, f"Execution failed: {e}"
 
 
-def read_calc_info(dir_path: str, prefix: str) -> Optional[Dict[str, Any]]:
-    """Read the aggregated calc_info.json report."""
-    candidates = [
-        os.path.join(dir_path, f"{prefix}.calc_info.json"),
-        os.path.join(dir_path, f"{prefix.lower()}.calc_info.json"),
-        os.path.join(dir_path, "moldft.calc_info.json"),
-    ]
-    for json_path in candidates:
-        if os.path.exists(json_path):
-            try:
-                with open(json_path, "r", encoding="utf-8") as f:
-                    return json.load(f)
-            except Exception as e:
-                print(f"[WARN] Failed to parse {json_path}: {e}")
+def read_results(dir_path: str, prefix: str) -> Optional[Dict[str, Any]]:
+    """The ground-state entry of <dir>/<prefix>/results.json (madqc's run folder)."""
+    json_path = os.path.join(dir_path, prefix, "results.json")
+    if not os.path.exists(json_path):
+        return None
+    try:
+        with open(json_path, "r", encoding="utf-8") as f:
+            results = json.load(f)
+    except Exception as e:
+        print(f"[WARN] Failed to parse {json_path}: {e}")
+        return None
+    for entry in results.get("calculations", []):
+        if entry.get("calculation_id") == "ground_state":
+            return entry
     return None
 
 
-def get_task_energy(info: Optional[Dict[str, Any]], task_idx: int = 0) -> Optional[float]:
-    """Extract converged total SCF energy from calc_info JSON."""
-    if not info or "tasks" not in info or len(info["tasks"]) <= task_idx:
-        return None
-    task = info["tasks"][task_idx]
-    # Check properties.energy first
-    if "properties" in task and "energy" in task["properties"]:
-        return float(task["properties"]["energy"])
-    # Fallback to scf_total_energy
-    if "scf" in task and "scf_total_energy" in task["scf"]:
-        return float(task["scf"]["scf_total_energy"])
-    return None
+def complete_value(entry: Optional[Dict[str, Any]], name: str) -> Any:
+    """A property's value when the property is complete, else None."""
+    prop = (entry or {}).get("properties", {}).get(name, {})
+    return prop.get("value") if prop.get("status") == "complete" else None
 
 
-def get_task_gradient(
-    info: Optional[Dict[str, Any]], task_idx: int = 0
-) -> Optional[List[List[float]]]:
-    """Extract Cartesian nuclear gradients tensor (natoms x 3) from calc_info JSON."""
-    if not info or "tasks" not in info or len(info["tasks"]) <= task_idx:
-        return None
-    task = info["tasks"][task_idx]
-    grad_obj = task.get("properties", {}).get("gradient") or task.get("scf", {}).get(
-        "properties", {}
-    ).get("gradient")
-    if not grad_obj or "vals" not in grad_obj:
-        return None
-    vals = grad_obj["vals"]
-    if len(vals) % 3 != 0:
+def get_task_energy(entry: Optional[Dict[str, Any]]) -> Optional[float]:
+    """Converged total SCF energy from the ground-state entry of results.json."""
+    value = complete_value(entry, "total_energy")
+    return None if value is None else float(value)
+
+
+def get_task_gradient(entry: Optional[Dict[str, Any]]) -> Optional[List[List[float]]]:
+    """Cartesian nuclear gradient (natoms x 3) from the ground-state entry of results.json."""
+    vals = complete_value(entry, "gradient")
+    if not vals or len(vals) % 3 != 0:
         return None
     natoms = len(vals) // 3
     return [[vals[i * 3 + j] for j in range(3)] for i in range(natoms)]
 
 
-def parse_stdout_energies(stdout: str) -> Dict[str, float]:
-    """Parse energy components from madqc stdout table."""
-    data = {}
-    patterns = {
-        "kinetic": r"kinetic\s+([-0-9.]+)",
-        "nonlocal_psp": r"nonlocal psp\s+([-0-9.]+)",
-        "nuclear_attraction": r"nuclear attraction\s+([-0-9.]+)",
-        "coulomb": r"coulomb\s+([-0-9.]+)",
-        "xc": r"exchange-correlation\s+([-0-9.]+)",
-        "nuclear_repulsion": r"nuclear-repulsion\s+([-0-9.]+)",
-        "total": r"total\s+([-0-9.]+)",
-    }
-    for key, pat in patterns.items():
-        matches = re.findall(pat, stdout)
-        if matches:
-            try:
-                data[key] = float(matches[-1])
-            except ValueError:
-                pass
+def get_energy_components(entry: Optional[Dict[str, Any]]) -> Dict[str, float]:
+    """Energy components from results.json, under the names this file used for
+    the old stdout table. results.json has no separate nonlocal-psp term."""
+    names = {"kinetic": "kinetic", "nuclear_attraction": "nuclear_attraction", "coulomb": "coulomb",
+             "exchange_correlation": "xc", "nuclear_repulsion": "nuclear_repulsion"}
+    components = complete_value(entry, "energy_components") or {}
+    data = {names[k]: float(v) for k, v in components.items() if k in names}
+    total = get_task_energy(entry)
+    if total is not None:
+        data["total"] = total
     return data
+
+
+def started_from_restart(dir_path: str, prefix: str) -> bool:
+    """Whether the last run of <prefix> continued (or reused) its saved state."""
+    entry = read_results(dir_path, prefix)
+    return bool(entry) and entry.get("start", {}).get("from") == "restart"
+
+
+SCF_MODEL_STOP = "SCF model differs from the saved state"
+
+
+def expect_model_stop(res: "TestCaseResult", rc: int, out: str, what: str) -> bool:
+    """madqc stops, rather than starting afresh, when a run asks a run folder's
+    saved ground state for another SCF model (step 7.5). True when it did."""
+    res.expected["stop"] = SCF_MODEL_STOP
+    res.observed["exit_code"] = rc
+    if rc == 0 or SCF_MODEL_STOP not in out:
+        res.error_category = "MODEL_MISMATCH_NOT_STOPPED"
+        res.details = f"{what}: exit code {rc}, expected a non-zero exit with '{SCF_MODEL_STOP}'"
+        return False
+    res.passed = True
+    res.details = f"{what}: stopped with '{SCF_MODEL_STOP}' (exit code {rc})"
+    return True
 
 
 def parse_nwchem_ion_forces(stdout: str) -> Optional[List[List[float]]]:
@@ -254,11 +256,10 @@ def test_t1_1_restart_ae_clean(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc lda
   protocol [1e-3, 1e-5]
-  dconv 1e-5
+  convergence.density_change 1e-5
   k 6
   maxiter 25
   prefix he_cont
-  save 1
 end
 
 geometry
@@ -273,7 +274,7 @@ end
             res.error_category = "BASELINE_FAILURE"
             res.details = f"Continuous baseline failed with exit code {rc_c}"
             return res
-        info_c = read_calc_info(tmpdir, "he_cont")
+        info_c = read_results(tmpdir, "he_cont")
         e_cont = get_task_energy(info_c)
         if e_cont is None:
             res.error_category = "BASELINE_FAILURE"
@@ -287,11 +288,10 @@ end
                 """dft
   xc lda
   protocol [1e-3]
-  dconv 1e-4
+  convergence.density_change 1e-4
   k 6
   maxiter 25
   prefix he_stage
-  save 1
 end
 
 geometry
@@ -314,11 +314,10 @@ end
                 """dft
   xc lda
   protocol [1e-3, 1e-5]
-  dconv 1e-5
+  convergence.density_change 1e-5
   k 6
   maxiter 25
   prefix he_stage
-  save 1
 end
 
 geometry
@@ -334,7 +333,7 @@ end
             res.details = f"Stage 2 restart run failed with exit code {rc2}"
             return res
 
-        info_s2 = read_calc_info(tmpdir, "he_stage")
+        info_s2 = read_results(tmpdir, "he_stage")
         e_restarted = get_task_energy(info_s2)
         if e_restarted is None:
             res.error_category = "STAGE2_FAILURE"
@@ -346,14 +345,11 @@ end
         delta = abs(e_restarted - e_cont)
         res.observed["delta"] = delta
 
-        # Must reload from restartdata
-        reloaded = (
-            "reading initial orbitals from restartdata" in out2
-            or "from restartdata" in out2
-        )
+        # Must continue from the saved state (results.json start.from)
+        reloaded = started_from_restart(tmpdir, "he_stage")
         if not reloaded:
             res.error_category = "RELOAD_NOT_TRIGGERED"
-            res.details = "Did not reload MOs from restartdata"
+            res.details = "Did not reload MOs from the saved state"
             return res
 
         if delta > 1e-7:
@@ -380,16 +376,15 @@ def test_t1_2_restart_psp_clean(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc lda
   protocol [1e-3, 1e-5]
-  dconv 1e-5
+  convergence.density_change 1e-5
   k 6
   maxiter 25
-  psp_calc true
   prefix be_psp_cont
-  save 1
 end
 
 geometry
   units bohr
+  psp_calc true
   no_orient true
   Be 0.0 0.0 0.0
 end
@@ -400,7 +395,7 @@ end
             res.error_category = "BASELINE_FAILURE"
             res.details = f"Continuous PSP baseline failed with exit code {rc_c}"
             return res
-        info_c = read_calc_info(tmpdir, "be_psp_cont")
+        info_c = read_results(tmpdir, "be_psp_cont")
         e_cont = get_task_energy(info_c)
         if e_cont is None:
             res.error_category = "BASELINE_FAILURE"
@@ -414,16 +409,15 @@ end
                 """dft
   xc lda
   protocol [1e-3]
-  dconv 1e-4
+  convergence.density_change 1e-4
   k 6
   maxiter 25
-  psp_calc true
   prefix be_psp_stage
-  save 1
 end
 
 geometry
   units bohr
+  psp_calc true
   no_orient true
   Be 0.0 0.0 0.0
 end
@@ -442,16 +436,15 @@ end
                 """dft
   xc lda
   protocol [1e-3, 1e-5]
-  dconv 1e-5
+  convergence.density_change 1e-5
   k 6
   maxiter 25
-  psp_calc true
   prefix be_psp_stage
-  save 1
 end
 
 geometry
   units bohr
+  psp_calc true
   no_orient true
   Be 0.0 0.0 0.0
 end
@@ -463,7 +456,7 @@ end
             res.details = f"Stage 2 PSP restart run failed with exit code {rc2}"
             return res
 
-        info_s2 = read_calc_info(tmpdir, "be_psp_stage")
+        info_s2 = read_results(tmpdir, "be_psp_stage")
         e_restarted = get_task_energy(info_s2)
         if e_restarted is None:
             res.error_category = "STAGE2_FAILURE"
@@ -475,13 +468,10 @@ end
         delta = abs(e_restarted - e_cont)
         res.observed["delta"] = delta
 
-        reloaded = (
-            "reading initial orbitals from restartdata" in out2
-            or "from restartdata" in out2
-        )
+        reloaded = started_from_restart(tmpdir, "be_psp_stage")
         if not reloaded:
             res.error_category = "RELOAD_NOT_TRIGGERED"
-            res.details = "Did not reload PSP MOs from restartdata"
+            res.details = "Did not reload PSP MOs from the saved state"
             return res
 
         if delta > 1e-7:
@@ -507,10 +497,9 @@ def test_t1_3_protocol_reload(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc lda
   protocol [1e-3]
-  dconv 1e-4
+  convergence.density_change 1e-4
   k 7
   prefix h2o_proto
-  save 1
 end
 
 geometry
@@ -534,10 +523,9 @@ end
                 """dft
   xc lda
   protocol [1e-3, 1e-5]
-  dconv 1e-5
+  convergence.density_change 1e-5
   k 7
   prefix h2o_proto
-  save 1
 end
 
 geometry
@@ -555,16 +543,13 @@ end
             res.details = f"Stage 2 refined H2O run failed with exit code {rc2}"
             return res
 
-        reloaded = (
-            "reading initial orbitals from restartdata" in out2
-            or "from restartdata" in out2
-        )
+        reloaded = started_from_restart(tmpdir, "h2o_proto")
         if not reloaded:
             res.error_category = "RELOAD_NOT_TRIGGERED"
-            res.details = "Stage 2 did not reload from restartdata"
+            res.details = "Stage 2 did not reload from the saved state"
             return res
 
-        info = read_calc_info(tmpdir, "h2o_proto")
+        info = read_results(tmpdir, "h2o_proto")
         energy = get_task_energy(info)
         res.observed["energy"] = energy
         res.passed = True
@@ -583,7 +568,7 @@ def test_t1_4_fresh_baseline(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc lda
   protocol [1e-4]
-  dconv 1e-5
+  convergence.density_change 1e-5
   k 6
   prefix he_baseline
 end
@@ -600,7 +585,7 @@ end
             res.error_category = "HE_FAILED"
             res.details = "Fresh He calculation failed"
             return res
-        e_he = get_task_energy(read_calc_info(tmpdir, "he_baseline"))
+        e_he = get_task_energy(read_results(tmpdir, "he_baseline"))
 
         # Be GTH
         in_be = os.path.join(tmpdir, "be_base.in")
@@ -609,14 +594,14 @@ end
                 """dft
   xc lda
   protocol [1e-4]
-  dconv 1e-5
+  convergence.density_change 1e-5
   k 6
-  psp_calc true
   prefix be_baseline
 end
 
 geometry
   units bohr
+  psp_calc true
   no_orient true
   Be 0.0 0.0 0.0
 end
@@ -627,7 +612,7 @@ end
             res.error_category = "BE_FAILED"
             res.details = "Fresh Be GTH calculation failed"
             return res
-        e_be = get_task_energy(read_calc_info(tmpdir, "be_baseline"))
+        e_be = get_task_energy(read_results(tmpdir, "be_baseline"))
 
         res.observed["he_energy"] = e_he
         res.observed["be_energy"] = e_be
@@ -659,7 +644,7 @@ def test_t1_5_forces_ae_single_point(madqc: str, verbose: bool) -> TestCaseResul
                 """dft
   xc lda
   protocol [1e-4]
-  dconv 1e-6
+  convergence.density_change 1e-6
   k 8
   derivatives true
   prefix h2_force
@@ -679,7 +664,7 @@ end
             res.details = f"madqc failed with exit code {rc}"
             return res
 
-        info = read_calc_info(tmpdir, "h2_force")
+        info = read_results(tmpdir, "h2_force")
         grad = get_task_gradient(info)
         if not grad or len(grad) != 2:
             res.error_category = "GRADIENT_MISSING"
@@ -716,7 +701,7 @@ def test_t1_6_forces_mixed_ae_psp_single_point(
                 """dft
   xc lda
   protocol [1e-4]
-  dconv 1e-5
+  convergence.density_change 1e-5
   k 7
   derivatives true
   prefix water_mixed_force
@@ -737,7 +722,7 @@ end
             res.details = f"madqc failed with exit code {rc}"
             return res
 
-        info = read_calc_info(tmpdir, "water_mixed_force")
+        info = read_results(tmpdir, "water_mixed_force")
         grad = get_task_gradient(info)
         if not grad or len(grad) != 3:
             res.error_category = "GRADIENT_MISSING"
@@ -789,7 +774,7 @@ def test_t1_7_forces_pure_psp_single_point(
                 """dft
   xc lda
   protocol [1e-4]
-  dconv 1e-5
+  convergence.density_change 1e-5
   k 7
   derivatives true
   prefix h2_pure_psp
@@ -809,7 +794,7 @@ end
             res.details = f"madqc failed with exit code {rc}"
             return res
 
-        info = read_calc_info(tmpdir, "h2_pure_psp")
+        info = read_results(tmpdir, "h2_pure_psp")
         grad = get_task_gradient(info)
         if not grad or len(grad) != 2:
             res.error_category = "GRADIENT_MISSING"
@@ -845,7 +830,7 @@ end
 def test_t2_1_mismatch_ae_to_psp(madqc: str, verbose: bool) -> TestCaseResult:
     """T2.1: Mismatched Hamiltonian rejection (AE checkpoint -> PSP calculation)."""
     res = TestCaseResult(
-        "T2.1", 2, "Mismatched Hamiltonian rejection: AE checkpoint -> PSP run"
+        "T2.1", 2, "Mismatched Hamiltonian: AE saved state -> PSP run stops"
     )
     with tempfile.TemporaryDirectory(prefix="madqc_e2e_t2_1_") as tmpdir:
         prefix = "be_cross_ham"
@@ -856,11 +841,10 @@ def test_t2_1_mismatch_ae_to_psp(madqc: str, verbose: bool) -> TestCaseResult:
                 f"""dft
   xc lda
   protocol [1e-3]
-  dconv 1e-4
+  convergence.density_change 1e-4
   k 6
   maxiter 25
   prefix {prefix}
-  save 1
 end
 
 geometry
@@ -876,7 +860,7 @@ end
             res.details = f"Step 1 AE Be failed with exit code {rc1}"
             return res
 
-        info_ae = read_calc_info(tmpdir, prefix)
+        info_ae = read_results(tmpdir, prefix)
         e_ae = get_task_energy(info_ae)
         if e_ae is None or abs(e_ae - REF_ENERGIES["be_lda_ae"]) > 0.5:
             res.error_category = "AE_SETUP_FAILED"
@@ -890,59 +874,31 @@ end
                 f"""dft
   xc lda
   protocol [1e-3]
-  dconv 1e-4
+  convergence.density_change 1e-4
   k 6
   maxiter 25
-  psp_calc true
   prefix {prefix}
-  save 1
 end
 
 geometry
   units bohr
+  psp_calc true
   no_orient true
   Be 0.0 0.0 0.0
 end
 """
             )
         rc2, out2 = run_command([madqc, in_psp], tmpdir, verbose=verbose)
-        if rc2 != 0:
-            res.error_category = "PSP_RUN_FAILED"
-            res.details = f"Step 2 PSP Be failed with exit code {rc2}"
-            return res
-
-        info_psp = read_calc_info(tmpdir, prefix)
-        e_psp = get_task_energy(info_psp)
-        res.observed["e_reported"] = e_psp
-        res.expected["e_ae_stale"] = e_ae
-        res.expected["e_psp_true"] = REF_ENERGIES["be_lda_gth"]
-
-        # If madqc reused the stale AE energy:
-        if e_psp is not None and abs(e_psp - e_ae) < 0.1:
-            res.error_category = "RESTART_STALE_ENERGY_REUSED"
-            res.details = (
-                f"STALE ENERGY REUSED: madqc returned old AE energy {e_psp:.6f} Ha "
-                f"for PSP run (expected {REF_ENERGIES['be_lda_gth']:.6f} Ha)"
-            )
-            return res
-
-        # Must be close to true PSP energy
-        if e_psp is None or abs(e_psp - REF_ENERGIES["be_lda_gth"]) > 0.05:
-            res.error_category = "PSP_ENERGY_INCORRECT"
-            res.details = (
-                f"PSP energy {e_psp} differs from expected {REF_ENERGIES['be_lda_gth']}"
-            )
-            return res
-
-        res.passed = True
-        res.details = f"Successfully rejected AE checkpoint and converged to PSP ground state {e_psp:.6f} Ha"
+        # The AE state saved under the same prefix is another SCF model: madqc
+        # stops; it neither reuses the AE energy nor starts the PSP run afresh.
+        expect_model_stop(res, rc2, out2, "PSP run on the saved AE state")
         return res
 
 
 def test_t2_2_mismatch_functional(madqc: str, verbose: bool) -> TestCaseResult:
     """T2.2: Mismatched functional rejection (LDA -> PBE in same dir)."""
     res = TestCaseResult(
-        "T2.2", 2, "Mismatched functional rejection (LDA -> PBE restart)"
+        "T2.2", 2, "Mismatched functional: LDA saved state -> PBE run stops"
     )
     with tempfile.TemporaryDirectory(prefix="madqc_e2e_t2_2_") as tmpdir:
         prefix = "he_func_switch"
@@ -953,11 +909,10 @@ def test_t2_2_mismatch_functional(madqc: str, verbose: bool) -> TestCaseResult:
                 f"""dft
   xc lda
   protocol [1e-3]
-  dconv 1e-4
+  convergence.density_change 1e-4
   k 6
   maxiter 25
   prefix {prefix}
-  save 1
 end
 
 geometry
@@ -972,7 +927,7 @@ end
             res.error_category = "LDA_SETUP_FAILED"
             res.details = f"Step 1 LDA run failed with exit code {rc1}"
             return res
-        e_lda = get_task_energy(read_calc_info(tmpdir, prefix))
+        e_lda = get_task_energy(read_results(tmpdir, prefix))
 
         # Step 2: Run PBE in same dir
         in_pbe = os.path.join(tmpdir, "he_pbe.in")
@@ -981,11 +936,10 @@ end
                 f"""dft
   xc pbe
   protocol [1e-3]
-  dconv 1e-4
+  convergence.density_change 1e-4
   k 6
   maxiter 25
   prefix {prefix}
-  save 1
 end
 
 geometry
@@ -996,29 +950,9 @@ end
 """
             )
         rc2, out2 = run_command([madqc, in_pbe], tmpdir, verbose=verbose)
-        if rc2 != 0:
-            res.error_category = "PBE_RUN_FAILED"
-            res.details = f"Step 2 PBE run failed with exit code {rc2}"
-            return res
-        e_pbe = get_task_energy(read_calc_info(tmpdir, prefix))
-
         res.observed["e_lda"] = e_lda
-        res.observed["e_pbe"] = e_pbe
-
-        if e_lda is None or e_pbe is None:
-            res.error_category = "ENERGY_MISSING"
-            res.details = "Could not extract energies"
-            return res
-
-        # LDA and PBE on Helium differ by ~0.05 Ha. Stale energy reuse would yield delta < 1e-4.
-        delta = abs(e_pbe - e_lda)
-        if delta < 1e-3:
-            res.error_category = "FUNCTIONAL_NOT_RECOMPUTED"
-            res.details = f"PBE run reused LDA energy (delta={delta:.2e} Ha)"
-            return res
-
-        res.passed = True
-        res.details = f"Functional switch recomputed correctly: E_lda={e_lda:.4f}, E_pbe={e_pbe:.4f} (delta={delta:.4f} Ha)"
+        # PBE on the saved LDA state is another SCF model: madqc stops.
+        expect_model_stop(res, rc2, out2, "PBE run on the saved LDA state")
         return res
 
 
@@ -1034,14 +968,14 @@ def test_t2_3_imported_mol_potential(madqc: str, verbose: bool) -> TestCaseResul
                 """dft
   xc lda
   protocol [1e-3]
-  dconv 1e-4
+  convergence.density_change 1e-4
   k 6
-  psp_calc true
   prefix be_pot
 end
 
 geometry
   units bohr
+  psp_calc true
   no_orient true
   Be 0.0 0.0 0.0
 end
@@ -1053,7 +987,7 @@ end
             res.details = f"madqc exited with code {rc}"
             return res
 
-        energies = parse_stdout_energies(out)
+        energies = get_energy_components(read_results(tmpdir, "be_pot"))
         res.observed["energy_components"] = energies
 
         # If nuclear attraction was omitted, vnuc == 0
@@ -1080,14 +1014,14 @@ def test_t2_4_pbe_psp_parameters(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc pbe
   protocol [1e-3]
-  dconv 1e-4
+  convergence.density_change 1e-4
   k 6
-  psp_calc true
   prefix be_pbe
 end
 
 geometry
   units bohr
+  psp_calc true
   no_orient true
   Be 0.0 0.0 0.0
 end
@@ -1099,7 +1033,7 @@ end
             res.details = f"Be PBE PSP run crashed with exit code {rc}"
             return res
 
-        info = read_calc_info(tmpdir, "be_pbe")
+        info = read_results(tmpdir, "be_pbe")
         energy = get_task_energy(info)
         res.observed["energy"] = energy
         res.expected["ref_energy"] = REF_ENERGIES["be_pbe_gth"]
@@ -1130,7 +1064,7 @@ def test_t2_5_forces_nwchem_h2(
                 """dft
   xc lda
   protocol [1e-4, 1e-6]
-  dconv 1e-6
+  convergence.density_change 1e-6
   k 8
   derivatives true
   prefix h2_comp
@@ -1150,7 +1084,7 @@ end
             res.details = f"madqc failed with exit code {rc}"
             return res
 
-        info = read_calc_info(tmpdir, "h2_comp")
+        info = read_results(tmpdir, "h2_comp")
         grad = get_task_gradient(info)
         if not grad or len(grad) != 2:
             res.error_category = "GRADIENT_MISSING"
@@ -1196,7 +1130,7 @@ def test_t2_6_forces_nwchem_h2o(
                 """dft
   xc lda
   protocol [1e-4, 1e-6]
-  dconv 1e-6
+  convergence.density_change 1e-6
   k 8
   derivatives true
   prefix h2o_comp
@@ -1217,7 +1151,7 @@ end
             res.details = f"madqc failed with exit code {rc}"
             return res
 
-        info = read_calc_info(tmpdir, "h2o_comp")
+        info = read_results(tmpdir, "h2o_comp")
         grad = get_task_gradient(info)
         if not grad or len(grad) != 3:
             res.error_category = "GRADIENT_MISSING"
@@ -1277,7 +1211,7 @@ def test_t2_7_forces_mixed_vs_fd(madqc: str, verbose: bool) -> TestCaseResult:
                     f"""dft
   xc lda
   protocol [1e-4, 1e-6]
-  dconv 1e-6
+  convergence.density_change 1e-6
   k 8
   maxiter 30
   prefix {prefix_clean}
@@ -1295,10 +1229,10 @@ end
             rc, out = run_command([madqc, in_file], tmpdir, timeout=120, verbose=verbose)
             if rc != 0:
                 return None
-            info = read_calc_info(tmpdir, prefix_clean)
+            info = read_results(tmpdir, prefix_clean)
             e = get_task_energy(info)
             if e is None:
-                e = parse_stdout_energies(out).get("total")
+                e = get_energy_components(info).get("total")
             return e
 
         # 1. Analytical run at equilibrium
@@ -1308,7 +1242,7 @@ end
                 f"""dft
   xc lda
   protocol [1e-4, 1e-6]
-  dconv 1e-6
+  convergence.density_change 1e-6
   k 8
   maxiter 30
   derivatives true
@@ -1330,7 +1264,7 @@ end
             res.details = f"Analytical water calculation failed with code {rc_ana}"
             return res
 
-        grad_ana = get_task_gradient(read_calc_info(tmpdir, "water_ana"))
+        grad_ana = get_task_gradient(read_results(tmpdir, "water_ana"))
         if not grad_ana or len(grad_ana) != 3:
             res.error_category = "GRADIENT_MISSING"
             res.details = "Could not extract analytical gradient"
@@ -1395,7 +1329,7 @@ def test_t2_8_forces_pure_psp_vs_fd(madqc: str, verbose: bool) -> TestCaseResult
                     f"""dft
   xc lda
   protocol [1e-4, 1e-6]
-  dconv 1e-6
+  convergence.density_change 1e-6
   k 8
   maxiter 30
   prefix {prefix}
@@ -1412,7 +1346,7 @@ end
             rc, _ = run_command([madqc, in_file], tmpdir, timeout=60, verbose=verbose)
             if rc != 0:
                 return None
-            return get_task_energy(read_calc_info(tmpdir, prefix))
+            return get_task_energy(read_results(tmpdir, prefix))
 
         # 1. Analytical run
         in_ana = os.path.join(tmpdir, "h2_psp_ana.in")
@@ -1421,7 +1355,7 @@ end
                 f"""dft
   xc lda
   protocol [1e-4, 1e-6]
-  dconv 1e-6
+  convergence.density_change 1e-6
   k 8
   maxiter 30
   derivatives true
@@ -1442,7 +1376,7 @@ end
             res.details = f"Analytical GTH-H2 calculation failed with code {rc_ana}"
             return res
 
-        grad_ana = get_task_gradient(read_calc_info(tmpdir, "h2_psp_ana"))
+        grad_ana = get_task_gradient(read_results(tmpdir, "h2_psp_ana"))
         if not grad_ana or len(grad_ana) != 2:
             res.error_category = "GRADIENT_MISSING"
             res.details = "Could not extract analytical gradient"
@@ -1546,6 +1480,11 @@ task pspw gradient
                 res.details = "Could not parse Ion Forces from NWChem output"
                 return res
         else:
+            # The live NWChem run is skipped; the stored NWChem 7.3.1 pspw result
+            # (NWCHEM_REF_FORCES) needs no NWChem and is still compared.
+            print("  NWChem not given (--nwchem or NWCHEM): skipping the live NWChem pspw run; "
+                  "comparing with the stored NWChem 7.3.1 reference", flush=True)
+            res.observed["nwchem_live_run"] = "skipped: NWChem absent"
             nwc_grad = NWCHEM_REF_FORCES["h2_gth_lda_1.2bohr"]["gradients"]
 
         # Step 3: Run madqc analytical gradient on identical system
@@ -1555,7 +1494,7 @@ task pspw gradient
                 """dft
   xc lda
   protocol [1e-4, 1e-6]
-  dconv 1e-6
+  convergence.density_change 1e-6
   k 8
   derivatives true
   prefix h2_madqc
@@ -1575,7 +1514,7 @@ end
             res.details = f"madqc failed with exit code {rc_mad}"
             return res
 
-        mad_grad = get_task_gradient(read_calc_info(tmpdir, "h2_madqc"))
+        mad_grad = get_task_gradient(read_results(tmpdir, "h2_madqc"))
         if not mad_grad or len(mad_grad) != 2:
             res.error_category = "MADQC_GRADIENT_MISSING"
             res.details = "Could not extract madqc gradient"
@@ -1624,10 +1563,9 @@ def test_t3_1_mixed_ae_psp_restart(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc lda
   protocol [1e-3]
-  dconv 1e-4
+  convergence.density_change 1e-4
   k 7
   prefix water_mixed
-  save 1
 end
 
 geometry
@@ -1645,12 +1583,14 @@ end
             res.details = f"Stage 1 mixed water run failed with exit code {rc1}"
             return res
 
-        energies1 = parse_stdout_energies(out1)
+        energies1 = get_energy_components(read_results(tmpdir, "water_mixed"))
         res.observed["stage1_energies"] = energies1
 
-        # Both nonlocal PSP (from psO) and nuclear attraction (from AE H) must be present
+        # Both the GTH pseudopotential (from psO) and the nuclear attraction (from
+        # AE H) must be present. results.json has no separate nonlocal-psp term:
+        # the line madqc prints when it reads the GTH data stands for it.
         if (
-            energies1.get("nonlocal_psp") is None
+            "GTH pseudopotential data:" not in out1
             or energies1.get("nuclear_attraction") is None
         ):
             res.error_category = "POTENTIAL_MISSING"
@@ -1664,10 +1604,9 @@ end
                 """dft
   xc lda
   protocol [1e-3, 1e-5]
-  dconv 1e-5
+  convergence.density_change 1e-5
   k 7
   prefix water_mixed
-  save 1
 end
 
 geometry
@@ -1685,13 +1624,10 @@ end
             res.details = f"Stage 2 mixed water restart failed with exit code {rc2}"
             return res
 
-        reloaded = (
-            "reading initial orbitals from restartdata" in out2
-            or "from restartdata" in out2
-        )
+        reloaded = started_from_restart(tmpdir, "water_mixed")
         if not reloaded:
             res.error_category = "RELOAD_NOT_TRIGGERED"
-            res.details = "Mixed system did not reload from restartdata"
+            res.details = "Mixed system did not reload from the saved state"
             return res
 
         res.passed = True
@@ -1702,7 +1638,7 @@ end
 def test_t3_2_refine_cross_functional(madqc: str, verbose: bool) -> TestCaseResult:
     """T3.2: Protocol refinement combined with cross-functional restart."""
     res = TestCaseResult(
-        "T3.2", 3, "Refinement combined with functional mismatch detection"
+        "T3.2", 3, "Refinement with a functional change: the run stops"
     )
     with tempfile.TemporaryDirectory(prefix="madqc_e2e_t3_2_") as tmpdir:
         prefix = "h2_cross_refine"
@@ -1713,11 +1649,10 @@ def test_t3_2_refine_cross_functional(madqc: str, verbose: bool) -> TestCaseResu
                 f"""dft
   xc lda
   protocol [1e-3]
-  dconv 1e-4
+  convergence.density_change 1e-4
   k 6
   maxiter 25
   prefix {prefix}
-  save 1
 end
 
 geometry
@@ -1733,7 +1668,7 @@ end
             res.error_category = "RUN1_FAILED"
             res.details = f"Run 1 coarse LDA failed with exit code {rc1}"
             return res
-        e1 = get_task_energy(read_calc_info(tmpdir, prefix))
+        e1 = get_task_energy(read_results(tmpdir, prefix))
 
         # Run 2: Fine PBE in same directory
         in_2 = os.path.join(tmpdir, "h2_f_pbe.in")
@@ -1742,11 +1677,10 @@ end
                 f"""dft
   xc pbe
   protocol [1e-3, 1e-5]
-  dconv 1e-5
+  convergence.density_change 1e-5
   k 6
   maxiter 25
   prefix {prefix}
-  save 1
 end
 
 geometry
@@ -1758,22 +1692,10 @@ end
 """
             )
         rc2, out2 = run_command([madqc, in_2], tmpdir, verbose=verbose)
-        if rc2 != 0:
-            res.error_category = "RUN2_FAILED"
-            res.details = f"Run 2 fine PBE failed with exit code {rc2}"
-            return res
-        e2 = get_task_energy(read_calc_info(tmpdir, prefix))
-
         res.observed["e_lda_coarse"] = e1
-        res.observed["e_pbe_fine"] = e2
-
-        if e1 is None or e2 is None or abs(e1 - e2) < 1e-3:
-            res.error_category = "FUNCTIONAL_NOT_RECOMPUTED"
-            res.details = "Functional mismatch not respected across protocol change"
-            return res
-
-        res.passed = True
-        res.details = f"Successfully combined protocol refinement and functional switch: E_lda={e1:.4f}, E_pbe={e2:.4f}"
+        # A finer protocol does not make PBE on the saved LDA state the same
+        # model: madqc stops.
+        expect_model_stop(res, rc2, out2, "fine PBE run on the saved coarse LDA state")
         return res
 
 
@@ -1792,7 +1714,7 @@ def test_t3_3_forces_translational_invariance(
                 """dft
   xc lda
   protocol [1e-4]
-  dconv 1e-6
+  convergence.density_change 1e-6
   k 8
   derivatives true
   prefix h2_trans
@@ -1812,7 +1734,7 @@ end
             res.details = f"H2 calculation failed with code {rc_h2}"
             return res
 
-        info_h2 = read_calc_info(tmpdir, "h2_trans")
+        info_h2 = read_results(tmpdir, "h2_trans")
         grad_h2 = get_task_gradient(info_h2)
         if not grad_h2:
             res.error_category = "GRADIENT_MISSING"
@@ -1854,7 +1776,7 @@ def test_t3_4_forces_translational_invariance_psp(
                 """dft
   xc lda
   protocol [1e-4, 1e-6]
-  dconv 1e-6
+  convergence.density_change 1e-6
   k 8
   maxiter 30
   derivatives true
@@ -1876,7 +1798,7 @@ end
             res.details = f"water_lda calculation failed with code {rc_w}"
             return res
 
-        grad_w = get_task_gradient(read_calc_info(tmpdir, "water_trans"))
+        grad_w = get_task_gradient(read_results(tmpdir, "water_trans"))
         if not grad_w or len(grad_w) != 3:
             res.error_category = "GRADIENT_MISSING"
             res.details = "No gradient in water_lda calculation"
@@ -1892,11 +1814,10 @@ end
             f.write(
                 """dft
   xc lda
-  psp_calc true
   L 30.0
   k 7
   protocol [1e-4]
-  dconv 1e-5
+  convergence.density_change 1e-5
   maxiter 30
   derivatives true
   prefix eth_trans
@@ -1904,6 +1825,7 @@ end
 
 geometry
   units bohr
+  psp_calc true
   no_orient true
   C  1.25925675384707  0.00000000000000  0.00000000000000
   C -1.25925675384707  0.00000000000000  0.00000000000000
@@ -1920,7 +1842,7 @@ end
             res.details = f"ethylene_allpsp_lda calculation failed with code {rc_e}"
             return res
 
-        grad_e = get_task_gradient(read_calc_info(tmpdir, "eth_trans"))
+        grad_e = get_task_gradient(read_results(tmpdir, "eth_trans"))
         if not grad_e or len(grad_e) != 6:
             res.error_category = "GRADIENT_MISSING"
             res.details = "No gradient in ethylene calculation"
@@ -1970,10 +1892,9 @@ def test_t4_1_multi_atom_restart(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc lda
   protocol [1e-3]
-  dconv 1e-4
+  convergence.density_change 1e-4
   k 7
   prefix methane_chk
-  save 1
 end
 
 geometry
@@ -1999,10 +1920,9 @@ end
                 """dft
   xc lda
   protocol [1e-3, 1e-5]
-  dconv 1e-5
+  convergence.density_change 1e-5
   k 7
   prefix methane_chk
-  save 1
 end
 
 geometry
@@ -2022,18 +1942,15 @@ end
             res.details = f"Methane Stage 2 restart run failed with exit code {rc2}"
             return res
 
-        info2 = read_calc_info(tmpdir, "methane_chk")
+        info2 = read_results(tmpdir, "methane_chk")
         e2 = get_task_energy(info2)
         res.observed["energy"] = e2
         res.expected["ref_energy"] = REF_ENERGIES["methane_lda_gth"]
 
-        reloaded = (
-            "reading initial orbitals from restartdata" in out2
-            or "from restartdata" in out2
-        )
+        reloaded = started_from_restart(tmpdir, "methane_chk")
         if not reloaded:
             res.error_category = "RELOAD_NOT_TRIGGERED"
-            res.details = "Methane did not reload MOs from restartdata"
+            res.details = "Methane did not reload MOs from the saved state"
             return res
 
         if e2 is None or abs(e2 - REF_ENERGIES["methane_lda_gth"]) > 0.05:
@@ -2061,7 +1978,7 @@ def test_t4_2_forces_restoring_sign(madqc: str, verbose: bool) -> TestCaseResult
                 """dft
   xc lda
   protocol [1e-4]
-  dconv 1e-6
+  convergence.density_change 1e-6
   k 8
   derivatives true
   prefix h2_comp
@@ -2081,7 +1998,7 @@ end
             res.details = "Compressed H2 calculation failed"
             return res
 
-        grad_comp = get_task_gradient(read_calc_info(tmpdir, "h2_comp"))
+        grad_comp = get_task_gradient(read_results(tmpdir, "h2_comp"))
         if not grad_comp:
             res.error_category = "GRADIENT_MISSING"
             res.details = "No gradient in compressed calculation"
@@ -2094,7 +2011,7 @@ end
                 """dft
   xc lda
   protocol [1e-4]
-  dconv 1e-6
+  convergence.density_change 1e-6
   k 8
   derivatives true
   prefix h2_stretch
@@ -2114,7 +2031,7 @@ end
             res.details = "Stretched H2 calculation failed"
             return res
 
-        grad_stretch = get_task_gradient(read_calc_info(tmpdir, "h2_stretch"))
+        grad_stretch = get_task_gradient(read_results(tmpdir, "h2_stretch"))
         if not grad_stretch:
             res.error_category = "GRADIENT_MISSING"
             res.details = "No gradient in stretched calculation"
@@ -2166,7 +2083,7 @@ def test_t4_3_forces_gth_restoring_sign(
                 """dft
   xc lda
   protocol [1e-4]
-  dconv 1e-5
+  convergence.density_change 1e-5
   k 7
   derivatives true
   prefix h2_gth_comp
@@ -2186,7 +2103,7 @@ end
             res.details = f"Compressed GTH-H2 calculation failed with code {rc_c}"
             return res
 
-        grad_comp = get_task_gradient(read_calc_info(tmpdir, "h2_gth_comp"))
+        grad_comp = get_task_gradient(read_results(tmpdir, "h2_gth_comp"))
         if not grad_comp:
             res.error_category = "GRADIENT_MISSING"
             res.details = "No gradient in compressed calculation"
@@ -2199,7 +2116,7 @@ end
                 """dft
   xc lda
   protocol [1e-4]
-  dconv 1e-5
+  convergence.density_change 1e-5
   k 7
   derivatives true
   prefix h2_gth_stretch
@@ -2219,7 +2136,7 @@ end
             res.details = f"Stretched GTH-H2 calculation failed with code {rc_s}"
             return res
 
-        grad_stretch = get_task_gradient(read_calc_info(tmpdir, "h2_gth_stretch"))
+        grad_stretch = get_task_gradient(read_results(tmpdir, "h2_gth_stretch"))
         if not grad_stretch:
             res.error_category = "GRADIENT_MISSING"
             res.details = "No gradient in stretched calculation"
@@ -2266,11 +2183,11 @@ ALL_TESTS = [
     ("T2.2", test_t2_2_mismatch_functional),
     ("T2.3", test_t2_3_imported_mol_potential),
     ("T2.4", test_t2_4_pbe_psp_parameters),
-    ("T2.5", lambda m, v, nw=None: test_t2_5_forces_nwchem_h2(m, nw or DEFAULT_NWCHEM, v)),
-    ("T2.6", lambda m, v, nw=None: test_t2_6_forces_nwchem_h2o(m, nw or DEFAULT_NWCHEM, v)),
+    ("T2.5", lambda m, v, nw=None: test_t2_5_forces_nwchem_h2(m, nw, v)),
+    ("T2.6", lambda m, v, nw=None: test_t2_6_forces_nwchem_h2o(m, nw, v)),
     ("T2.7", test_t2_7_forces_mixed_vs_fd),
     ("T2.8", test_t2_8_forces_pure_psp_vs_fd),
-    ("T2.9", lambda m, v, nw=None: test_t2_9_forces_nwchem_pspw(m, nw or DEFAULT_NWCHEM, v)),
+    ("T2.9", lambda m, v, nw=None: test_t2_9_forces_nwchem_pspw(m, nw, v)),
     # Tier 3
     ("T3.1", test_t3_1_mixed_ae_psp_restart),
     ("T3.2", test_t3_2_refine_cross_functional),
@@ -2292,11 +2209,12 @@ def run_all_tests(
 ) -> List[TestCaseResult]:
     """Execute selected E2E tests and return results."""
     results = []
-    nwchem_bin = nwchem or DEFAULT_NWCHEM
+    nwchem_bin = nwchem if nwchem and os.path.isfile(nwchem) else None
     print("=" * 80)
     print("MADNESS madqc 4-Tier E2E Verification Suite")
     print(f"madqc binary:  {madqc}")
-    print(f"nwchem binary: {nwchem_bin or 'N/A'}")
+    print(f"launch:        {' '.join(MADQC_LAUNCH) or '(single process)'}")
+    print(f"nwchem binary: {nwchem_bin or 'absent: comparisons that run NWChem are skipped'}")
     print("=" * 80)
 
     for test_id, func in ALL_TESTS:
@@ -2328,9 +2246,9 @@ def run_all_tests(
     skipped = sum(1 for r in results if r.skipped)
 
     for r in results:
-        status_sym = "[OK]  " if r.passed else "[FAIL]"
+        status_sym = "[OK]  " if r.passed else ("[SKIP]" if r.skipped else "[FAIL]")
         print(f"  {status_sym} [{r.test_id}] (Tier {r.tier}): {r.description}")
-        if not r.passed:
+        if not r.passed and not r.skipped:
             print(f"         Reason: {r.error_category} - {r.details}")
 
     print("-" * 80)
@@ -2342,19 +2260,25 @@ def run_all_tests(
 
 
 def main():
+    global MADQC_BINARY, NWCHEM_BASIS
     parser = argparse.ArgumentParser(
         description="MADNESS madqc 4-Tier E2E Verification Suite"
     )
     parser.add_argument(
-        "--madqc",
-        default=DEFAULT_MADQC,
-        help="Path to madqc binary (default: %(default)s)",
+        "--binary", "--madqc", dest="madqc", default=os.environ.get("MADQC"),
+        help="Path to the madqc binary (default: the environment variable MADQC)",
     )
     parser.add_argument(
-        "--nwchem",
-        default=DEFAULT_NWCHEM,
-        help="Path to nwchem binary (default: %(default)s)",
+        "--nwchem", default=os.environ.get("NWCHEM"),
+        help="Path to the nwchem binary (default: the environment variable NWCHEM); "
+             "without it the comparisons that run NWChem are skipped",
     )
+    parser.add_argument(
+        "--nwchem-basis", default=os.environ.get("NWCHEM_BASIS_LIBRARY"),
+        help="NWChem basis library directory (default: the environment variable NWCHEM_BASIS_LIBRARY)",
+    )
+    parser.add_argument("--ranks", type=int, default=1, help="MPI processes per madqc run")
+    parser.add_argument("--mpiexec", default="mpiexec", help="MPI launcher used when --ranks > 1")
     parser.add_argument(
         "--tier", type=int, choices=[1, 2, 3, 4], help="Run only tests from specified tier"
     )
@@ -2367,18 +2291,21 @@ def main():
     parser.add_argument(
         "-v", "--verbose", action="store_true", help="Verbose command execution output"
     )
-    parser.add_argument(
-        "--reference_directory", help="Path to reference directory (provided by CTest)"
-    )
-    parser.add_argument(
-        "--reference_dir", help="Path to reference directory (alias)"
-    )
     args = parser.parse_args()
 
+    if not args.madqc:
+        print("Error: give the madqc binary with --binary or the environment variable MADQC")
+        sys.exit(2)
     args.madqc = os.path.abspath(args.madqc)
     if not os.path.isfile(args.madqc):
         print(f"Error: madqc binary not found at '{args.madqc}'")
         sys.exit(2)
+    MADQC_BINARY = args.madqc
+    NWCHEM_BASIS = args.nwchem_basis
+    if args.ranks > 1:
+        MADQC_LAUNCH[:] = [args.mpiexec, "-n", str(args.ranks)]
+    if args.nwchem and not os.path.isfile(args.nwchem):
+        print(f"NWChem not found at '{args.nwchem}': comparisons that run NWChem are skipped")
 
     if args.smoke:
         results = []
@@ -2400,7 +2327,7 @@ def main():
             verbose=args.verbose,
         )
 
-    all_passed = all(r.passed for r in results)
+    all_passed = all(r.passed or r.skipped for r in results)
     sys.exit(0 if all_passed else 1)
 
 

@@ -17,7 +17,7 @@ dft
   L 30.0
   k 8
   protocol [1e-4, 1e-6]
-  dconv 1e-6
+  convergence.density_change 1e-6
 end
 
 geometry
@@ -37,21 +37,21 @@ In this mode:
 ---
 
 ### Option B: All-Atom Pseudopotential Calculation (`psp_calc true`)
-To apply GTH pseudopotentials to **all** atoms in the molecule without modifying the atomic symbols in `geometry`, set `psp_calc true` inside the `dft` block (or inside the `geometry` block):
+To apply GTH pseudopotentials to **all** atoms in the molecule without modifying the atomic symbols in `geometry`, set `psp_calc true` inside the `geometry` block (madqc refuses the `dft` block's copy):
 
 ```text
 dft
   xc lda
-  psp_calc true
   L 30.0
   k 8
   protocol [1e-4, 1e-6]
-  dconv 1e-6
+  convergence.density_change 1e-6
 end
 
 geometry
   units bohr
   no_orient true
+  psp_calc true
   Be 0.0 0.0 0.0
 end
 ```
