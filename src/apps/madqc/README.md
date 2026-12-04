@@ -51,12 +51,7 @@ like the basis sets: the directory in the environment variable
 is not searched. A missing file stops the run at input time with the path
 searched.
 
-Only the ground state, `madqc --wf=scf`, runs with pseudopotentials; the cases
-[`scf_ne_psp`](../../examples/qc/scf_ne_psp) (`psp_calc true`) and
-[`scf_ne_psatom`](../../examples/qc/scf_ne_psatom) (one `psNe` atom) check it,
-and [`scf_ne_psatom_after_ae_refused`](../../examples/qc/scf_ne_psatom_after_ae_refused)
-checks that a pseudopotential run does not restart from a saved all-electron
-ground state. `--wf=response`,
+Only the ground state, `madqc --wf=scf`, runs with pseudopotentials. `--wf=response`,
 `nemo`, `cis`, `cc2`, `mp2`, `oep` and `--optimize` on a pseudopotential ground
 state have never been run and are not supported: madqc refuses them at input
 time, before any run folder is created. The population analysis (`population`

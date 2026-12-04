@@ -6,8 +6,8 @@ fails, why (with the place in the code), and what to try first.
 ## Pseudopotentials: only the ground state runs
 
 **What is refused.** A pseudopotential ground state (`psp_calc true`, or an atom
-written `ps<symbol>`) runs through `madqc --wf=scf` and is checked by the qctest
-cases `scf_ne_psp` and `scf_ne_psatom`. Everything else on a pseudopotential ground state is refused
+written `ps<symbol>`) runs through `madqc --wf=scf`; no example case checks it.
+Everything else on a pseudopotential ground state is refused
 at input time, before any run folder is created:
 
 - `--wf=response`, `nemo`, `cis`, `cc2`, `mp2` and `oep`;

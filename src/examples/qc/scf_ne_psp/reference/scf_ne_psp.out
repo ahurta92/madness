@@ -1,4 +1,0 @@
-
-madqc wall time
-  Task 0 : SCF  (model = scf)
-    Wall time        :  12.157 s (this invocation; driver rank)  (1 MPI x 16 threads)

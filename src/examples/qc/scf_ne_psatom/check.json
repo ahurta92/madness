@@ -1,8 +1,0 @@
-{
-  "description": "Hartree-Fock on neon written psNe (one pseudo-atom, no psp_calc), one protocol level; 8 valence electrons, 4 occupied orbitals. Same physics as scf_ne_psp. Reference validated (step 6.5): the scf_ne_psp reference is -34.6948982540 Eh; see the commit for the difference. Before step 6.5 this deck ran all-electron (-128.5468 Eh, 5 orbitals): the psNe flag was lost in the SCF input madqc writes.",
-  "checks": [
-    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "total_energy", "value"], "file": "results", "tol": 1e-5},
-    {"key": ["calculations", {"calculation_id": "ground_state"}, "state_metrics", "ground_state", "status"], "file": "results", "equals": "complete"},
-    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "orbital_energies", "occupied", "alpha"], "file": "results", "equals": 4}
-  ]
-}

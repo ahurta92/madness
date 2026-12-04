@@ -240,8 +240,7 @@ response_protocol_error(const std::vector<double> &ground,
 
 /// Why madqc refuses a run on a molecule with pseudopotentials, or empty.
 ///
-/// The ground state alone (`--wf=scf`, no `--optimize`) is supported and
-/// checked (qctest `scf_ne_psp`). Every other workflow, and a geometry
+/// The ground state alone (`--wf=scf`, no `--optimize`) is supported. Every other workflow, and a geometry
 /// optimization, on a pseudopotential ground state has never been run and is
 /// not a supported feature; madqc refuses it before any work.
 [[nodiscard]] inline std::string pseudopotential_workflow_error(const Molecule &molecule,

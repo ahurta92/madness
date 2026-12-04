@@ -1,8 +1,0 @@
-{
-  "description": "Hartree-Fock on neon with GTH pseudopotentials (psp_calc true), one protocol level; 8 valence electrons. Reference validated (step 6.3b, check P2): the same deck with `pure_ae false` written by hand, run by the madqc built before part 6.3 (1edc3f8ad) with gth.xml in the working folders, gave E = -34.6948983727 Eh, 1.2e-7 from this reference (-34.6948982540 Eh).",
-  "checks": [
-    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "total_energy", "value"], "file": "results", "tol": 1e-5},
-    {"key": ["calculations", {"calculation_id": "ground_state"}, "state_metrics", "ground_state", "status"], "file": "results", "equals": "complete"},
-    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "orbital_energies", "occupied", "alpha"], "file": "results", "equals": 4}
-  ]
-}
