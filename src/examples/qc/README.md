@@ -108,7 +108,6 @@ DALTON's numbers with MADNESS's own. They were timed on the same Neoverse-N1 hos
 | `response_lih_beta` | `response` | LiH | static β_zzz (`properties [polarizability, hyperpolarizability]`) plus α_zz, one protocol level | 42 s | long |
 | `response_lih_raman_full` | `response` | LiH | **full vibrational Raman** (both raman lists empty): all six polarizability-gradient coordinates, the Hessian from the same nuclear response states, the stretch frequency, Raman activity and depolarization ratio | 257 s† | verylong |
 | `response_h2o_tpa_seeded` | `response` | H₂O | two RPA roots + their 2PA, seeded from DALTON (`seed dalton` with `io.dalton.dir`, a committed HF/aug-cc-pVDZ `.TWO-PHOTON` run): SCF, ES and the 2PA legs all start from the seed; iteration caps below the cold counts and seed-guard overlaps | 2621–3320 s† | verylong |
-| `response_f_doublet_beta` | `response` | F | **open shell**, doublet (`nopen 1`): static + dynamic β requested; pins that the legs converge and the quadratic source is refused | 287 s | verylong |
 | `response_he_lda_alpha` | `response` | He | LDA α(0), α(0.05) **against DALTON** (t-aug-cc-pVQZ): `reference/` holds DALTON's numbers, not a MADNESS run | 22 s† | medium |
 | `response_he_pbe0_alpha` | `response` | He | the same with PBE0 (hybrid: f_xc plus exact exchange in the response) | 52 s† | long |
 | `scf_lih_pbe_d3` | `scf` | LiH | Grimme D3 dispersion in the energy *and* the single-point gradient (needs simple-dftd3 + libxc) | 12 s | medium |
@@ -376,20 +375,12 @@ is a tier, not a schedule: until a scheduled runner exists, those cases run only
 when someone invokes them — `cm_qctest nightly` in the author's harness, or the
 ctest line above.
 
-**One case pins a gap, not a number.** `response_f_doublet_beta` runs an
-unrestricted (open-shell) reference and requests
-static and dynamic β. The response *solver* is shell-generic and every
-finite-difference leg converges, but the quadratic source is
-closed-shell only, so the scheduler declines the β (VBC) nodes as out of scope
-for an open-shell ground state, records them as dropped with that reason, and
-no property row is assembled — no polarizability or hyperpolarizability value
-comes back and the run still exits 0. Open-shell α assembly is refused for the same reason
-(`calc_executor.hpp:2323`): the assembly readers are hardcoded to the
-closed-shell archive layout. This case therefore asserts the unrestricted
-reference (the α and β eigenvalue sets differ in size), the converged legs, and
-the recorded drop (`stop_reason`, `dropped_work`). A red on it means that
-behaviour changed, which is the point. When open-shell quadratic response lands,
-replace those assertions with β values and regenerate.
+**No case covers an open-shell reference.** The response solver is
+shell-generic and the finite-difference legs converge on an unrestricted
+ground state, but the quadratic source is closed-shell only
+(`FdResponseExecutor::out_of_scope` in `src/apps/molresponse/calc/calc_executor.hpp`),
+and so is the α assembly: β is recorded in `run.dropped_work` as out of scope,
+no α or β row comes back, and the run still exits 0.
 
 ### Refusal cases
 

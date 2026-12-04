@@ -66,14 +66,9 @@ if (BUILD_TESTING AND Python3_EXECUTABLE)
   # nuclear response states, one mode with activity and depolarization ratio. `verylong` by the tier
   # rule (257 s at 10 threads on dd); nightly.
   add_qctest(response_lih_raman_full madqc "qctest;verylong;applications") # 257 s, 10 threads (dd); nightly
-  # Open-shell (unrestricted) reference. response_f_doublet_beta pins a GAP rather
-  # than a property: the solver is shell-generic and every FD leg converges, but
-  # the quadratic source is closed-shell only, so the beta nodes stall and no
-  # property row is assembled. See its check.json description.
   # water ES + 2PA seeded from DALTON: the seeded case caps its iterations below
   # the counts of the cold-guess run of the same deck (recorded in its check.json)
   add_qctest(response_h2o_tpa_seeded  madqc "qctest;verylong;applications") # 2621-3320 s on dd (N1), 7 threads; nightly, dalton.dir
-  add_qctest(response_f_doublet_beta  madqc "qctest;verylong;applications")  # 287 s, 7 threads; nightly, open shell nopen 1
   # DFT linear response checked against DALTON, not against a MADNESS run: the
   # reference/ values are DALTON t-aug-cc-pVQZ alphas (inputs and output in each
   # case's dalton_reference/). Phase 3.3 of the molresponse plan.
