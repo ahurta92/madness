@@ -288,6 +288,7 @@ end
                 """dft
   xc lda
   protocol [1e-3]
+  convergence.bsh_residual 1e-3
   convergence.density_change 1e-4
   k 6
   maxiter 25
@@ -409,6 +410,7 @@ end
                 """dft
   xc lda
   protocol [1e-3]
+  convergence.bsh_residual 1e-3
   convergence.density_change 1e-4
   k 6
   maxiter 25
@@ -497,6 +499,7 @@ def test_t1_3_protocol_reload(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc lda
   protocol [1e-3]
+  convergence.bsh_residual 1e-3
   convergence.density_change 1e-4
   k 7
   prefix h2o_proto
@@ -841,6 +844,7 @@ def test_t2_1_mismatch_ae_to_psp(madqc: str, verbose: bool) -> TestCaseResult:
                 f"""dft
   xc lda
   protocol [1e-3]
+  convergence.bsh_residual 1e-3
   convergence.density_change 1e-4
   k 6
   maxiter 25
@@ -874,6 +878,7 @@ end
                 f"""dft
   xc lda
   protocol [1e-3]
+  convergence.bsh_residual 1e-3
   convergence.density_change 1e-4
   k 6
   maxiter 25
@@ -909,6 +914,7 @@ def test_t2_2_mismatch_functional(madqc: str, verbose: bool) -> TestCaseResult:
                 f"""dft
   xc lda
   protocol [1e-3]
+  convergence.bsh_residual 1e-3
   convergence.density_change 1e-4
   k 6
   maxiter 25
@@ -936,6 +942,7 @@ end
                 f"""dft
   xc pbe
   protocol [1e-3]
+  convergence.bsh_residual 1e-3
   convergence.density_change 1e-4
   k 6
   maxiter 25
@@ -968,6 +975,7 @@ def test_t2_3_imported_mol_potential(madqc: str, verbose: bool) -> TestCaseResul
                 """dft
   xc lda
   protocol [1e-3]
+  convergence.bsh_residual 1e-3
   convergence.density_change 1e-4
   k 6
   prefix be_pot
@@ -1014,6 +1022,7 @@ def test_t2_4_pbe_psp_parameters(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc pbe
   protocol [1e-3]
+  convergence.bsh_residual 1e-3
   convergence.density_change 1e-4
   k 6
   prefix be_pbe
@@ -1563,6 +1572,7 @@ def test_t3_1_mixed_ae_psp_restart(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc lda
   protocol [1e-3]
+  convergence.bsh_residual 1e-3
   convergence.density_change 1e-4
   k 7
   prefix water_mixed
@@ -1649,6 +1659,7 @@ def test_t3_2_refine_cross_functional(madqc: str, verbose: bool) -> TestCaseResu
                 f"""dft
   xc lda
   protocol [1e-3]
+  convergence.bsh_residual 1e-3
   convergence.density_change 1e-4
   k 6
   maxiter 25
@@ -1892,6 +1903,7 @@ def test_t4_1_multi_atom_restart(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc lda
   protocol [1e-3]
+  convergence.bsh_residual 1e-3
   convergence.density_change 1e-4
   k 7
   prefix methane_chk
