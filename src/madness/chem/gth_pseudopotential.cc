@@ -1,5 +1,6 @@
 
 #include<madness/chem/gth_pseudopotential.h>
+#include<stdexcept>
 #include<cstdlib>
 #include<fstream>
 
@@ -42,7 +43,9 @@ namespace madness {
         std::string resolved = resolve_gth_filename(filename);
         TiXmlDocument doc(resolved);
         if (!doc.LoadFile()) {
-            MADNESS_EXCEPTION(("Failed to load GTH pseudopotential file: " + resolved).c_str(), 0);
+            // a std::runtime_error owns its message; MadnessException would keep a
+            // pointer into a temporary string
+            throw std::runtime_error("Failed to load GTH pseudopotential file: " + resolved);
         }
 
         bool success = false;

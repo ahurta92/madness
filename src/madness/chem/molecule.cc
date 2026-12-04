@@ -736,16 +736,18 @@ double Molecule::nuclear_repulsion_energy() const {
     } else {
       z1 = atoms[i].atomic_number;
     }
-    if (core_pot.is_defined(z1))
-      z1 -= core_pot.n_core_orb(z1) * 2;
+    // core_pot is keyed by atomic number; a pseudo-atom's charge is its valence
+    // charge and it carries no core potential of its own.
+    if (!atoms[i].pseudo_atom && core_pot.is_defined(atoms[i].atomic_number))
+      z1 -= core_pot.n_core_orb(atoms[i].atomic_number) * 2;
     for (size_t j = i + 1; j < atoms.size(); ++j) {
       if (atoms[j].pseudo_atom) {
         z2 = atoms[j].q;
       } else {
         z2 = atoms[j].atomic_number;
       }
-      if (core_pot.is_defined(z2))
-        z2 -= core_pot.n_core_orb(z2) * 2;
+      if (!atoms[j].pseudo_atom && core_pot.is_defined(atoms[j].atomic_number))
+        z2 -= core_pot.n_core_orb(atoms[j].atomic_number) * 2;
       sum += z1 * z2 / inter_atomic_distance(i, j);
     }
   }
@@ -761,8 +763,9 @@ double Molecule::nuclear_dipole(int axis) const {
     } else {
       z = atoms[atom].atomic_number;
     }
-    if (core_pot.is_defined(z))
-      z -= core_pot.n_core_orb(z) * 2;
+    // core_pot is keyed by atomic number, not by a pseudo-atom's valence charge
+    if (!atoms[atom].pseudo_atom && core_pot.is_defined(atoms[atom].atomic_number))
+      z -= core_pot.n_core_orb(atoms[atom].atomic_number) * 2;
     double r;
     switch (axis) {
     case 0:
