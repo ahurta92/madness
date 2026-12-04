@@ -42,36 +42,8 @@ if(BUILD_TESTING)
     endforeach()
   endif()
 
-  # Scientific numbers live in src/examples/qc. These tests cover chained
-  # runs, checkpoint integrity and relationships between reported quantities.
-  # Unregistered (files kept) until they are ported to results.json (stage 5e):
-  #   test_workflow_completion.py           expects the retired checkpoints/ layout
-  #   test_shared_response_review.py        expects the retired checkpoints/ layout
-  #   test_workflow_response.py             reads calc_info tasks[1] 2PA rows and metadata.excited_states
-  #   test_shared_response.py               reads response_metadata.json counters and calc_info tasks[*].metadata
-  #   test_shared_response_ladder.py        reads/edits response_metadata.json and calc_info response_properties
-  #   test_shared_response_ladder_review.py reads/edits response_metadata.json and calc_info response_properties
-  #   test_shared_quadratic_response.py     reads calc_info response_properties beta/raman/tpa
-  #   test_shared_derived_response.py       reads calc_info response_properties beta/raman/tpa
-  #   test_shared_response_numerics.py      translates calc_info check keys and references into results.json
-  #   test_molresponse_h2o_alpha_beta_z.py  compares calc_info response_properties with a calc_info reference
-  #   test_molresponse_lih_alpha_raman_beta_xyz.py  compares calc_info response_properties with a calc_info reference
-  # and (stage 5f, scf runs write no moldft.calc_info.json):
-  #   test_workflow_requalification.py      reads moldft.calc_info.json outcomes; also the retired checkpoints/ layout
-  # and (step 6.2, their decks write `print_level`, which a madqc input now
-  # rejects in favour of the io block's `verbosity`):
-  #   test_shared_scf.py, test_scf_recovery.py, test_workflow_seed.py (both
-  #   registrations), test_shared_response_refinement.py,
-  #   test_shared_response_defaults.py (both registrations),
-  #   test_shared_excited_response.py, test_shared_response_variants.py,
-  #   test_scf_final_evidence.py, test_response_seed_source.py
-  # Step 6.4 also retired the response block's `maxiter`, `kain`,
-  # `kain.min_residual` and `maxrotn` (now `freq.*` / `excited.*`); the decks of
-  # several tests above still write them and need that edit when ported.
-  # and (step 6.2, it expects `seed.start_rung` and
-  # `diagnostic.iterations_per_rung` to be rejected as retired, and both keys
-  # are now removed):
-  #   test_stdio_review.py (both registrations)
+  # Scientific numbers live in src/examples/qc. These tests cover what one run
+  # cannot: chained runs over one run folder, reuse of saved states, and seeds.
   if(Python3_EXECUTABLE)
     foreach(test test_driver_contract)
       set(test_name ${test})
@@ -91,12 +63,31 @@ if(BUILD_TESTING)
           ENVIRONMENT "MAD_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;OMPI_MCA_hwloc_base_binding_policy=none")
       endforeach()
     endforeach()
-    add_test(NAME madness/test/madqc/test_shared_response_seed/run
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_shared_response_seed.py
-        --binary $<TARGET_FILE:madqc> --source ${PROJECT_SOURCE_DIR})
-    set_tests_properties(madness/test/madqc/test_shared_response_seed/run PROPERTIES
-      LABELS "madqc;applications;verylong" TIMEOUT 1800
-      ENVIRONMENT "MAD_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;OMPI_MCA_hwloc_base_binding_policy=none")
+    # An excited-state set over five launches: reuse, tighten, add a root, reuse.
+    # Measured 53 s (TDA) and 70 s (RPA) at 4 ranks x 10 threads on dd.
+    foreach(model tda full)
+      set(model_args)
+      if(model STREQUAL "full")
+        set(model_args --full)
+      endif()
+      add_test(NAME madness/test/madqc/test_shared_excited_response/${model}
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_shared_excited_response.py
+          --binary $<TARGET_FILE:madqc> ${model_args})
+      set_tests_properties(madness/test/madqc/test_shared_excited_response/${model} PROPERTIES
+        LABELS "madqc;applications;verylong" TIMEOUT 1800
+        ENVIRONMENT "MAD_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;OMPI_MCA_hwloc_base_binding_policy=none")
+    endforeach()
+    # DALTON seeds for the ground state and for excited states, over chained runs.
+    # Measured 114 s at 4 ranks x 10 threads on dd.
+    if(TARGET seed_from_dalton)
+      add_test(NAME madness/test/madqc/test_workflow_seed/run
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_workflow_seed.py
+          --binary $<TARGET_FILE:madqc> --tool $<TARGET_FILE:seed_from_dalton>
+          --source ${PROJECT_SOURCE_DIR})
+      set_tests_properties(madness/test/madqc/test_workflow_seed/run PROPERTIES
+        LABELS "madqc;applications;verylong" TIMEOUT 1800
+        ENVIRONMENT "MAD_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;OMPI_MCA_hwloc_base_binding_policy=none")
+    endif()
   endif()
 
   # These larger scientific comparisons retain their original references.

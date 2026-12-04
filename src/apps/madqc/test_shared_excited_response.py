@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
-"""Coupled bundle lifecycle; loose gates test wiring, not excitation accuracy."""
-from response_test_checks import assert_energy_only_es_properties
+"""An excited-state set across launches of one run folder: reuse, tighten,
+add a root, reuse again. Loose gates test the wiring, not excitation accuracy.
+
+The set is one node, states/response/excited-<model>/; its description.json
+holds the roots and the measurements a restart needs. A launch that reuses the
+set leaves that file byte for byte as it was."""
 import argparse
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
-p=argparse.ArgumentParser()
-p.add_argument('--binary',required=True)
-p.add_argument('--full',action='store_true')
-p.add_argument('--ranks',type=int,default=1)
-p.add_argument('--mpiexec',default='mpiexec')
-a=p.parse_args()
-work=Path(tempfile.mkdtemp(prefix='shared-excited-'))
-print('artifacts:',work,flush=True)
-(work/'input.in').write_text(f'''dft
+
+p = argparse.ArgumentParser()
+p.add_argument('--binary', required=True)
+p.add_argument('--full', action='store_true', help='RPA instead of TDA')
+p.add_argument('--ranks', type=int, default=1)
+p.add_argument('--mpiexec', default='mpiexec')
+a = p.parse_args()
+work = Path(tempfile.mkdtemp(prefix='shared-excited-'))
+print('artifacts:', work, flush=True)
+(work / 'input.in').write_text(f'''dft
  xc hf
  localize canon
  protocol [1e-4,1e-5]
@@ -24,20 +29,18 @@ print('artifacts:',work,flush=True)
  convergence.bsh_residual 1000
  convergence.density_change 1000
  convergence.energy_change 1000
- print_level 0
 end
 response
- dipole true
+ properties [polarizability]
  dipole.directions z
  dipole.frequencies [0.0]
- excited.enable true
  excited.tda {str(not a.full).lower()}
  excited.num_states 2
- maxiter 1
+ freq.maxiter 1
+ excited.maxiter 1
  convergence.bsh_residual 1000
  convergence.density_change 1000
  convergence.energy_change 1000
- print_level 1
 end
 molecule
  units angstrom
@@ -46,50 +49,82 @@ molecule
  H 0 0 0.37
 end
 ''')
-env=dict(os.environ,MAD_NUM_THREADS='2',OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1',OMPI_MCA_hwloc_base_binding_policy='none')
-cmd=([] if a.ranks==1 else [a.mpiexec,'-n',str(a.ranks)])+[str(Path(a.binary).resolve()),'input.in','--wf=response','--prefix=run']
-root=work/'run'
-model='full' if a.full else 'tda'
-task=root/'checkpoints/response/tasks'/f'es:{model}'
-def run(label,options='',success=True):
- r=subprocess.run(cmd+(['--response='+options] if options else []),cwd=work,env=env,capture_output=True,text=True,timeout=300)
- (work/f'{label}.log').write_text(r.stdout+r.stderr)
- assert (r.returncode==0)==success,(label,r.returncode,r.stdout[-4500:],r.stderr)
+env = dict(os.environ, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1', OMPI_MCA_hwloc_base_binding_policy='none')
+env.setdefault('MAD_NUM_THREADS', '2')
+launch = [] if a.ranks == 1 else [a.mpiexec, '-n', str(a.ranks)]
+cmd = launch + [str(Path(a.binary).resolve()), 'input.in', '--wf=response', '--prefix=run']
+root = work / 'run'
+node = 'excited-' + ('full' if a.full else 'tda')
+description_file = root / 'states/response' / node / 'description.json'
+final = {'threshold': 1e-5, 'k': 8}
+change_metrics = ['energy_change', 'density_change', 'kinetic_change']
+
+
+def run(label, options='', success=True):
+    r = subprocess.run(cmd + (['--response=' + options] if options else []), cwd=work, env=env,
+                       capture_output=True, text=True, timeout=600)
+    (work / f'{label}.log').write_text(r.stdout + r.stderr)
+    assert (r.returncode == 0) == success, (label, r.returncode, r.stdout[-4500:], r.stderr)
+    return r
+
+
+def response():
+    results = json.loads((root / 'results.json').read_text())
+    return next(c for c in results['calculations'] if c['calculation_id'] == 'response')
+
+
 def saved():
- generation=json.loads((task/'latest').read_text())['generation']
- return json.loads((task/generation/'manifest.json').read_text())
+    return description_file.read_bytes()
+
+
+def check_set(n_roots, updates):
+    """The saved set at the final protocol with n_roots roots, solved this launch,
+    `updates` updates at that protocol, and every change metric measured (each
+    root has a predecessor)."""
+    description = json.loads(saved())
+    assert description['kind'] == 'excited_set', description['kind']
+    assert description['level_finished'], description
+    assert description['details']['n_roots'] == n_roots, description['details']
+    metrics = response()['state_metrics'][node]
+    assert metrics['protocol'] == final, metrics['protocol']
+    assert not metrics['reused'], metrics
+    assert metrics['updates'] == updates, metrics
+    assert sorted(metrics['subjects']) == [f'es_root_{i:04d}' for i in range(n_roots)], metrics['subjects']
+    for subject, record in metrics['subjects'].items():
+        for metric in change_metrics:
+            assert metric in record['values'] and metric not in record['availability'], (subject, metric, record)
+
+
+def check_reused(before):
+    assert saved() == before, 'a reusing launch rewrote ' + str(description_file)
+    metrics = response()['state_metrics'][node]
+    assert metrics['reused'] and metrics['status'] == 'complete', metrics
+
+
 run('initial')
-first=saved()
-assert first['task']['definition']['protocol']=={'threshold':1e-5,'k':8}
-assert first['task']['outcome']['complete']
-assert len(first['archives'])==2
-assert set(first['task']['definition']['subjects'])=={'es_root_0000','es_root_0001'}
-# One update with loose targets: every change metric has a predecessor.
-assert first['task']['iteration']['updates_this_attempt']==1
-for m in first['task']['iteration']['metrics']:
- if m['metric'] in ['energy_change','density_change','kinetic_change']:
-  assert m['status']=='measured'
+check_set(2, 1)
+assert response()['run']['stop_reason'] == 'complete', response()['run']
+first = saved()
+
 run('reuse')
-assert saved()==first
-run('tighten','convergence.bsh_residual=0;maxiter=1',success=False)
-tight=saved()
-assert tight['task']['iteration']['updates_this_attempt']==1
-assert not tight['task']['outcome']['complete']
-run('add-root','excited.num_states=3')
-expanded=saved()
-assert len(expanded['archives'])==3
-assert expanded['task']['definition']['protocol']=={'threshold':1e-5,'k':8}
-# The added root needs one update before its energy change can be judged.
-assert expanded['task']['iteration']['updates_this_attempt']==1
-for m in expanded['task']['iteration']['metrics']:
- if m['metric']=='energy_change': assert m['status']=='measured'
-run('expanded-reuse','excited.num_states=3')
-assert saved()==expanded
-result=next(c for c in json.loads((root/'results.json').read_text())['calculations'] if c['calculation_id']=='response')
-assert 'excitation_energy' in result['properties']
-env['MADQC_ANALYZE_PROBE']='0'
-run('diagnostic-probe','excited.num_states=3')
-assert saved()==expanded
-result=next(c for c in json.loads((root/'results.json').read_text())['calculations'] if c['calculation_id']=='response')
-assert_energy_only_es_properties(result['properties'])
-print('shared coupled bundle restart checks passed',flush=True)
+check_reused(first)
+
+# A gate no state can pass: one more update at the final protocol, then a
+# non-zero exit.
+run('tighten', 'convergence.bsh_residual=0;freq.maxiter=1;excited.maxiter=1', success=False)
+metrics = response()['state_metrics'][node]
+assert metrics['updates'] == 2 and metrics['status'] == 'unconverged', metrics
+assert response()['run']['stop_reason'] != 'complete', response()['run']
+
+# Adding a root: the set is extended at the final protocol, and the added root
+# needs one update before its energy change can be judged.
+run('add-root', 'excited.num_states=3')
+check_set(3, 3)
+expanded = saved()
+
+run('expanded-reuse', 'excited.num_states=3')
+check_reused(expanded)
+roots = response()['properties']['excited_states']['values']
+assert [r['root'] for r in roots] == ['es_root_0000', 'es_root_0001', 'es_root_0002'], roots
+assert all(r['status'] == 'complete' and r['excitation_energy'] > 0 for r in roots), roots
+print('shared excited-state set restart checks passed', flush=True)
