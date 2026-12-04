@@ -215,7 +215,7 @@ SCFCheckpoint::Restart SCFCheckpoint::plan(const std::vector<it::Protocol>& prot
         const auto& d = *saved;
         cp::records::require(d.kind == kind(), "the SCF node holds another kind of state");
         cp::records::require(d.details.at("scf_node_version") == 1, "unsupported SCF node version");
-        cp::records::require(scf_model_settings(d.settings) == scf_model_settings(settings_),
+        cp::records::require(same_scf_model(d.settings, settings_),
                              "SCF model differs from the saved state; use a new output prefix or an explicit seed");
         cp::records::require(loadable(orbitals(d)), "unsupported SCF archive conversion");
         cp::records::require(!scf_.param.freeze_occupied() || same_occupation_request(d.settings, settings_),

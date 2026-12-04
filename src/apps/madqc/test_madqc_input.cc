@@ -412,8 +412,8 @@ void response_protocol_cases(World& world, const fs::path& dir) {
 /// Pseudopotentials through madqc (step 6.3b, check U1): the molecule's flags,
 /// charges and electron count for `psp_calc true`, one `ps<symbol>` atom, and a
 /// plain all-electron molecule; `psp_calc true` with `pure_ae true` is an input
-/// error; a missing gth.xml is named with the place searched; every workflow but
-/// the ground state is refused (check R1).
+/// error naming the pseudo-atom; every workflow but the ground state is refused
+/// (check R1). The data file is found by resolve_gth_filename (upstream PR 793).
 void pseudopotential_cases(World& world, const fs::path& dir) {
     // psp_calc true: every atom is a pseudo-atom with its valence charge (Ne: 8).
     {
@@ -421,8 +421,7 @@ void pseudopotential_cases(World& world, const fs::path& dir) {
         const auto& molecule = pm.get<Molecule>();
         check(molecule.natom() == 1 && molecule.get_pseudo_atom(0), "psp_calc true: the atom is a pseudo-atom");
         check(molecule.get_atom_charge(0) == 8.0, "psp_calc true: Ne carries Zeff 8");
-        check(!molecule.parameters.pure_ae() && !molecule.parameters.is_user_defined("pure_ae"),
-              "psp_calc true: pure_ae is derived false");
+        check(!molecule.parameters.pure_ae(), "psp_calc true: pure_ae is set false");
         check(!pm.get<CalculationParameters>().get<bool>("pure_ae"), "psp_calc true: the dft block's pure_ae follows");
         check(pm.get<CalculationParameters>().nalpha() == 4 && pm.get<CalculationParameters>().nbeta() == 4,
               "psp_calc true: 8 valence electrons");
@@ -442,7 +441,7 @@ void pseudopotential_cases(World& world, const fs::path& dir) {
                 check(molecule.get_atomic_number(i) == 1 && molecule.get_atom_charge(i) == 1.0,
                       "one psNe: the hydrogens stay all-electron");
         check(!molecule.parameters.psp_calc() && !molecule.parameters.pure_ae(),
-              "one psNe: psp_calc stays false, pure_ae is derived false");
+              "one psNe: psp_calc stays false, pure_ae is set false");
         check(pm.get<CalculationParameters>().nalpha() == 5, "one psNe: 8 + 1 + 1 electrons");
         // The atom keeps its flag through the JSON form (to_json, from_json).
         const auto json = molecule.to_json();
@@ -483,22 +482,8 @@ void pseudopotential_cases(World& world, const fs::path& dir) {
     // psp_calc true with pure_ae true: an input error.
     {
         const auto error = read_error(world, dir, "dft\n  xc hf\nend\nmolecule\n  psp_calc true\n  pure_ae true\n  units atomic\n  Ne 0 0 0\nend\n");
-        check(contains(error, "`pure_ae true` contradicts the pseudopotentials"),
-              "psp_calc true with pure_ae true is an input error: got `" + error + "`");
-    }
-    // A missing gth.xml is named, with the place searched.
-    {
-        const auto empty = dir / "no_chemdata";
-        if (world.rank() == 0) fs::create_directories(empty);
-        world.gop.fence();
-        const char* previous = std::getenv("MRA_CHEMDATA_DIR");
-        const std::optional<std::string> saved = previous ? std::optional<std::string>(previous) : std::nullopt;
-        setenv("MRA_CHEMDATA_DIR", empty.c_str(), 1);
-        const auto error = read_error(world, dir, "dft\n  xc hf\nend\nmolecule\n  psp_calc true\n  units atomic\n  Ne 0 0 0\nend\n");
-        if (saved) setenv("MRA_CHEMDATA_DIR", saved->c_str(), 1); else unsetenv("MRA_CHEMDATA_DIR");
-        check(contains(error, "gth.xml was not found") && contains(error, (empty / "gth.xml").string()) &&
-                  contains(error, "MRA_CHEMDATA_DIR"),
-              "a missing gth.xml is named with the place searched: got `" + error + "`");
+        check(contains(error, "`pure_ae true` contradicts the pseudopotentials") && contains(error, "psNe"),
+              "psp_calc true with pure_ae true is an input error naming both: got `" + error + "`");
     }
     // Every workflow but the ground state is refused on pseudopotentials (R1).
     {

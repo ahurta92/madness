@@ -184,12 +184,9 @@ class Molecule {
                          "distance threshold");
 
       initialize<std::string>("core_type", "none", "core potential type", {"none", "mcp"});
-      initialize<bool>("psp_calc", false,
-                       "GTH pseudopotentials on every atom (an atom written ps<symbol> gets one on its own); "
-                       "data from gth.xml in MRA_CHEMDATA_DIR");
-      initialize<bool>("pure_ae", true,
-                       "derived: false when any atom has a pseudopotential (psp_calc true or a ps<symbol> atom); "
-                       "do not write it, `pure_ae true` with pseudopotentials is an input error");
+      initialize<bool>("psp_calc", false, "pseudopotential calculation for all atoms");
+      initialize<bool>("pure_ae", true, "pure all electron calculation with no pseudo-atoms");
+      initialize<std::string>("psp_file", "none", "pseudopotential file name (default: auto-selected from xc)");
     }
 
     std::string get_tag() const override {
@@ -312,6 +309,7 @@ class Molecule {
     std::string core_type() const { return get<std::string>("core_type"); }
     bool psp_calc() const { return get<bool>("psp_calc"); }
     bool pure_ae() const { return get<bool>("pure_ae"); }
+    std::string psp_file() const { return get<std::string>("psp_file"); }
     bool no_orient() const { return get<bool>("no_orient"); }
     double symtol() const { return get<double>("symtol"); }
 
@@ -414,15 +412,6 @@ class Molecule {
 
   void get_structure();
 
-  /// The pseudopotential rule, applied once the atoms are read (get_structure,
-  /// from_json). `psp_calc true` makes every atom a pseudo-atom; an atom written
-  /// `ps<symbol>` is one by itself. When the molecule then holds a pseudo-atom,
-  /// `pure_ae` is derived false (writing `pure_ae true` as well is an input
-  /// error) and each pseudo-atom's charge becomes its valence charge Zeff from
-  /// the GTH data file (gth_potential_file()). A molecule without pseudo-atoms is
-  /// left exactly as read.
-  void apply_pseudopotential_rule();
-
   void read_structure_from_library(const std::string &name);
 
   static std::istream &position_stream_in_library(std::ifstream &f, const std::string &name);
@@ -484,6 +473,8 @@ class Molecule {
   void set_pseudo_atom(unsigned int i, bool psat);
 
   bool get_pseudo_atom(unsigned int i) const;
+
+  void update_pseudo_atom_charges(const std::string &psp_filename = "gth.xml");
 
   void set_atom_coords(unsigned int i, double x, double y, double z);
 

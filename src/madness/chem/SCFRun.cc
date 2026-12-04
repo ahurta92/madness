@@ -198,8 +198,20 @@ GroundSeedSource ground_seed_source(World& world, const SCF& scf, const std::fil
     const auto check_geometry = [&](const std::string& archive) {
         const auto meta = peek_restartdata(world, archive);
         cp::records::require(meta.has_value(), "the seed " + s.shown + " cannot be read");
-        cp::records::require(compare_geometry(meta->molecule, scf.molecule) == GeometryMatch::same,
-                             "the seed " + s.shown + " was made for another geometry than this molecule");
+        if (compare_geometry(meta->molecule, scf.molecule) == GeometryMatch::same) return;
+        // compare_geometry calls a pseudo-atom against an all-electron atom a
+        // different composition; say so when that is the difference.
+        const auto has_pseudo_atom = [](const Molecule& molecule) {
+            for (size_t i = 0; i < molecule.natom(); ++i)
+                if (molecule.get_pseudo_atom(i)) return true;
+            return false;
+        };
+        const bool seed_pseudo = has_pseudo_atom(meta->molecule), run_pseudo = has_pseudo_atom(scf.molecule);
+        cp::records::require(seed_pseudo == run_pseudo,
+                             "the seed " + s.shown +
+                                 (seed_pseudo ? " has pseudo-atoms and this molecule has none (all-electron)"
+                                              : " is all-electron and this molecule has pseudo-atoms"));
+        cp::records::require(false, "the seed " + s.shown + " was made for another geometry than this molecule");
     };
     const auto exists = [&](const std::string& file, bool archive) {
         return cp::detail::on_root(world, [&] {

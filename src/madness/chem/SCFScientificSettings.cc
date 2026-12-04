@@ -136,6 +136,28 @@ nlohmann::json scf_model_settings(const nlohmann::json& settings) {
     return model;
 }
 
+bool same_scf_model(const nlohmann::json& saved, const nlohmann::json& current) {
+    auto a = scf_model_settings(saved), b = scf_model_settings(current);
+    const auto fill_defaults = [](nlohmann::json& model) {
+        auto& molecule = model.at("molecule").at("parameters");
+        auto& dft = model.at("dft");
+        for (auto* block : {&molecule, &dft}) {
+            if (!block->contains("pure_ae")) (*block)["pure_ae"] = true;
+            if (!block->contains("psp_calc")) (*block)["psp_calc"] = false;
+        }
+        if (!molecule.contains("psp_file")) molecule["psp_file"] = "none";
+    };
+    fill_defaults(a);
+    fill_defaults(b);
+    auto& pa = a.at("molecule").at("parameters");
+    auto& pb = b.at("molecule").at("parameters");
+    if (pa.at("psp_file") == "none" || pb.at("psp_file") == "none") {
+        pa.erase("psp_file");
+        pb.erase("psp_file");
+    }
+    return a == b;
+}
+
 bool scf_settings_allow_reuse(const nlohmann::json& settings) {
     saved_state::records::require(settings.at("version") == 1 && settings.at("unavailable").is_array(),
                                  "unsupported SCF scientific settings snapshot");

@@ -43,11 +43,11 @@ remove that workflow from the refusal.
 `psp_calc true` never made the molecule's `pure_ae` false, so no potential was
 built and the initial guess crashed on an empty function; and `gth.xml` was
 looked for in the working directory (the ground state's folder under madqc), so
-the run stopped with `faulty molecule input`. Now `Molecule::apply_pseudopotential_rule`
-(`src/madness/chem/molecule.cc`) derives `pure_ae` and the valence charges, and
-`gth_potential_file` (`src/madness/chem/gth_pseudopotential.cc`) finds `gth.xml`
-in the chemistry data directory, like the basis sets. See the madqc README,
-"Pseudopotentials".
+the run stopped with `faulty molecule input`. Since the merge of upstream PR 793
+(step 7.5), `Molecule::update_pseudo_atom_charges` (`src/madness/chem/molecule.cc`)
+sets `pure_ae` and the valence charges, and `resolve_gth_filename`
+(`src/madness/chem/gth_pseudopotential.cc`) finds `gth.xml` or `gth_pbe.xml`.
+See the madqc README, "Pseudopotentials".
 
 ## Saved states in HDF5 are not available
 
