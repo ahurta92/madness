@@ -13,7 +13,7 @@ retain their separate builds; see the [application inventory](../README.md).
 
 ```sh
 madqc --wf=scf h2o.in
-madqc --wf=response response_he_alpha.in
+madqc --wf=response he.in
 madqc --help=response
 madqc --print_parameters=dft
 ```
@@ -438,8 +438,8 @@ Independent frequencies must have distinct task identities. Refined 2PA frequenc
 reuse functions only through their explicit root provenance, with fresh checks
 and recorded replacement of the old task.
 
-Runnable response decks, with the `results.json` key paths they check, are the
-`response_*` cases in [the example suite](../../examples/qc/README.md#response-cases).
+The `results.json` key paths of the response properties are listed in
+[the example suite's README](../../examples/qc/README.md#response-cases).
 Polarizability `values` is an array grouped by frequency, with `components` and
 `availability` maps; each state's metrics appear once alongside these tensors.
 

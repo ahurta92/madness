@@ -70,23 +70,6 @@ no simple-dftd3 to register it with. That laptop is not uniformly slower: it ran
 so treat the 12 s as an upper bound of the same order, and re-measure it on
 node26 once simple-dftd3 is available there.
 
-The five `response_*` cases were measured on a Seawulf Milan node at
-`MAD_NUM_THREADS=7` (the thread count their `CMakeLists.txt` comments
-record), not on node26: `response_he_alpha` just over the `short` boundary at
-10 s and so registered `medium`, `response_h2_es_tda` and `response_h2_es_rpa`
-a handful of seconds inside `medium`, and `response_lih_beta` well inside `long`; re-measure before leaning on those tiers.
-† `response_h2_es_rpa_nokain` was measured on a Neoverse-N1 host, where
-`response_h2_es_rpa` itself takes 32 s, so it costs the same as its parent and
-is registered `medium` with it.
-`response_h2o_tpa_seeded` was measured on the same host, concurrently with
-other runs and a CI runner; treat its time as an upper bound.
-The two `response_*_alpha` DFT cases compare against DALTON, not against a
-MADNESS reference: each `reference/*.results.json` carries only the checked
-keys, filled with DALTON t-aug-cc-pVQZ values, and says so in its
-`reference_source` field, with the DALTON inputs and output in
-`dalton_reference/`. Do not regenerate them with `--update`; that would replace
-DALTON's numbers with MADNESS's own. They were timed on the same Neoverse-N1 host.
-
 | Case | `--wf=` | System | Demonstrates | Time | Tier |
 |------|---------|--------|--------------|------|------|
 | `scf_he_hf` | `scf` | He | the minimal deck — start here | 5 s | short |
@@ -100,16 +83,6 @@ DALTON's numbers with MADNESS's own. They were timed on the same Neoverse-N1 hos
 | `scf_he_tpss` | `scf` | He | the only meta-GGA — the non-multiplicative kinetic-energy-density term | 17 s | medium |
 | `oep_be_oaep` | `oep` | Be | optimized effective potential, OAEP model; virial diagnostics | 28 s | medium |
 | `cis_he_singlets` | `cis` | He | CIS excited states; the `tdhf` group | 9 s | medium |
-| `response_he_alpha` | `response` | He | linear response: static + dynamic α_zz at one protocol level; the task-record envelope | 10 s | medium |
-| `response_h2_es_tda` | `response` | H₂ | the lowest TDA excitation energy (`excited.*`), one protocol level | 21 s | medium |
-| `response_h2_es_rpa` | `response` | H₂ | the same at RPA (`excited.tda false`) | 24 s | medium |
-| `response_h2_es_rpa_nokain` | `response` | H₂ | the RPA deck with `freq.kain false` and `excited.kain false`: the excited states' own KAIN switch reaches the ES solve (review C3), and the looser FD stop without KAIN shows in α | 31 s† | medium |
-| `response_h2_es_rpa_capped` | `response` | H₂ | the RPA deck stopped at `freq.maxiter 2` and `excited.maxiter 3`: the run must exit non-zero and still report `run.stop_reason unconverged`, both states in `run.unconverged`, and each state's status, update count and residuals (`expect_exit nonzero`; no reference) | 12 s‡ | medium |
-| `response_lih_beta` | `response` | LiH | static β_zzz (`properties [polarizability, hyperpolarizability]`) plus α_zz, one protocol level | 42 s | long |
-| `response_lih_raman_full` | `response` | LiH | **full vibrational Raman** (both raman lists empty): all six polarizability-gradient coordinates, the Hessian from the same nuclear response states, the stretch frequency, Raman activity and depolarization ratio | 257 s† | verylong |
-| `response_h2o_tpa_seeded` | `response` | H₂O | two RPA roots + their 2PA, seeded from DALTON (`seed dalton` with `io.dalton.dir`, a committed HF/aug-cc-pVDZ `.TWO-PHOTON` run): SCF, ES and the 2PA legs all start from the seed; iteration caps below the cold counts and seed-guard overlaps | 2621–3320 s† | verylong |
-| `response_he_lda_alpha` | `response` | He | LDA α(0), α(0.05) **against DALTON** (t-aug-cc-pVQZ): `reference/` holds DALTON's numbers, not a MADNESS run | 22 s† | medium |
-| `response_he_pbe0_alpha` | `response` | He | the same with PBE0 (hybrid: f_xc plus exact exchange in the response) | 52 s† | long |
 | `scf_lih_pbe_d3` | `scf` | LiH | Grimme D3 dispersion in the energy *and* the single-point gradient (needs simple-dftd3 + libxc) | 12 s | medium |
 | `scf_h2o_hf` | `scf` | H₂O | `protocol` ladder 1e-4 → 1e-6 | 38 s | long |
 | `scf_lih_optimize_tight` | `scf` + `--optimize` | LiH | optimizer thresholds pinned explicitly in the `optimization` group | 38 s | long |
@@ -306,50 +279,7 @@ dipole component, a gradient at a stationary point).
 
 ## Response cases
 
-The `response_*` cases are the regression suite for `madqc --wf=response`
-(molresponse): does each property still run, still converge, and still give the
-number it gave last time. Every case is one protocol level (`protocol [1e-4]`, `k 6`,
-`xc hf`); nothing here is a converged number — the converged numbers live in
-the response benchmarks (DALTON comparisons at `1e-6`/`1e-8`), not in CI. The
-nightly water case runs at the same HF/aug-cc-pVQZ optimized geometry those
-benchmarks use, so its numbers can be read against DALTON to about a percent.
-
-Three things every response `check.json` asserts:
-
-1. **Converged.** `tasks[1].convergence.status == "converged"` (the response
-   task's envelope: every state at the finest protocol level converged and
-   `run_summary.stop_reason == "complete"`), `n_unconverged == 0`, and
-   `convergence.iterations` under a `max` cap of 1.5× the reference count — a
-   jump in iterations is a regression even when the number lands.
-2. **Same number.** Each asserted property within `tol`/`rtol` of `reference/`:
-   α `tol 1e-3` (absolute, au), β `rtol 0.01`, excitation energies `tol 1e-3`,
-   2PA `rtol 0.05`, Raman `rtol 0.02`. Every case sets its response-block
-   `dconv` explicitly — `1e-4` for `response_he_alpha`, `response_h2_es_tda`,
-   `response_h2_es_rpa` and `response_lih_beta` — so none of them falls
-   back on the derived `100 × thresh`. Repeating a case against a reference
-   generated from the same build moves the asserted numbers by ~1e-15
-   (measured: 5e-15 on He's α_zz, 1e-15 on both H₂ roots), i.e. floating-point
-   reassociation from thread scheduling and nothing else. The tolerances above
-   are therefore a floor, not a spread estimate: they are ~12 orders of
-   magnitude above the noise, so a check cannot flap, and a solver change that
-   legitimately moves one of these (still coarsely converged) iterates lands as
-   a reference update someone has to justify rather than as a silent pass.
-3. **Envelope intact.** `precision.k`, `precision.protocol_key`, `type`,
-   `stop_reason` compared exactly.
-
-Wall time is recorded in the reference (`provenance.wall_s`,
-`run_info.timing`) and never asserted: a wall-time gate on a shared node is
-noise.
-
-`response_lih_raman_full` pins the FD relative gate. Its
-nuclear-displacement responses are ~10³ larger than a dipole leg's; under the old
-absolute gate (`bsh < 5*dconv`) those legs needed `dconv 1e-3`. The gate is now
-`bsh <= 5 dconv (1 + ||x||)` (and likewise for the density), and the deck runs
-`dconv 1e-4`. A red on that case's `convergence.status` therefore most likely
-means a nuclear leg stalled again (`stop_reason complete_with_dropped_beta`) —
-a real signal about the solver, not scheduling noise. The Raman value it pins
-is a regression baseline, not a converged Raman intensity; the converged
-number was validated separately at `1e-6`/`k8`.
+Response cases are being rebuilt from curated reference results; the previous set is at tag `response-cases-last`.
 
 Key paths, all in `results.json` under the `response` entry
 (`["calculations", {"calculation_id": "response"}, …]`): α is
@@ -369,26 +299,22 @@ they were (nothing solved), with
 `<node>` the state's folder name (`dipole_z-f0.05000`, `excited-full`); the
 scheduler's verdict is `run.stop_reason` and `run.dropped_work`.
 
-The nightly set is the `long`/`verylong` response cases:
-`ctest -L qctest -R "madness/test/qc/response_" -LE "short|medium"`. "Nightly"
-is a tier, not a schedule: until a scheduled runner exists, those cases run only
-when someone invokes them — `cm_qctest nightly` in the author's harness, or the
-ctest line above.
-
-**No case covers an open-shell reference.** The response solver is
-shell-generic and the finite-difference legs converge on an unrestricted
-ground state, but the quadratic source is closed-shell only
+**Open-shell references.** The response solver is shell-generic and the
+finite-difference legs converge on an unrestricted ground state, but the
+quadratic source is closed-shell only
 (`FdResponseExecutor::out_of_scope` in `src/apps/molresponse/calc/calc_executor.hpp`),
 and so is the α assembly: β is recorded in `run.dropped_work` as out of scope,
 no α or β row comes back, and the run still exits 0.
 
-### Refusal cases
+## Cases that must fail
 
-Three `response_he_*` cases are decks that must be **refused**. Their `check.json` carries `"expect_error": "<text>"` in place of `checks`, and they have no `reference/` directory. A case passes only if all of these hold:
+A deck that must be **refused** carries `"expect_error": "<text>"` in its
+`check.json` in place of `checks`, and has no `reference/` directory. Such a
+case passes only if all of these hold:
 
 - `madqc` exits non-zero;
 - the failure is recorded: with `"file": "results"` (the scf and response
-  cases) as an entry of `<prefix>/results.json` with `"status": "failed"` and
+  workflows) as an entry of `<prefix>/results.json` with `"status": "failed"` and
   `error.message`, otherwise as a `task_failed` entry of `calc_info.json`;
 - that error contains the text.
 
@@ -400,18 +326,9 @@ non-zero, the text is in the run log, and no `results.json` exists.
 A case that must **fail after writing its results** carries a top-level
 `"expect_exit": "nonzero"` next to ordinary `checks`: the checks run on
 `results.json` as usual, and the case passes only if `madqc` also exited
-non-zero. `response_h2_es_rpa_capped` is one: a response stopped at its
-iteration limits. Its checks are all `equals` or `min`, so it needs no
+non-zero. Such checks can be all `equals` or `min`, and then the case needs no
 `reference/` directory (a reference is required only when a check uses `tol`,
 `rtol`, or no bound).
-
-| Case | Refused because |
-|---|---|
-| `response_he_beta_or_refused` | `beta.or`: no quadratic source for optical rectification yet; the key is retired, so the deck is refused at input |
-| `response_he_raman_bad_atom` | a `raman.atoms` index beyond the molecule |
-| `response_he_lda_beta_refused` | β on a DFT ground state, which needs the unimplemented g''_xc |
-
-Each one replaces a run that used to exit 0 without the property, or fail later with an unnamed error.
 
 ## Adding a case
 

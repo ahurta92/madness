@@ -11,7 +11,7 @@ p=argparse.ArgumentParser()
 p.add_argument('--binary',required=True)
 p.add_argument('--source',required=True)
 a=p.parse_args()
-case=Path(a.source).resolve()/'src/examples/qc/response_h2o_tpa_seeded'
+case=Path(a.source).resolve()/'src/apps/madqc/test_data/h2o_tpa_seeded'
 work=Path(tempfile.mkdtemp(prefix='shared-seed-'))
 print('artifacts:',work,flush=True)
 deck=(case/'response_h2o_tpa_seeded.in').read_text()

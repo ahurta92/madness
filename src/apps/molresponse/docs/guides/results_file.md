@@ -336,7 +336,7 @@ is written at every level.
   its derived quantities only. For two-photon absorption only `D_linear` and
   `sigma_linear_gm` are printed; the circular values stay in `results.json`.
 
-The summary of the H2 deck `src/examples/qc/response_h2_es_rpa`:
+The summary of an H2 run (RPA, the lowest excited state, static α_zz):
 
 ```text
 madqc summary

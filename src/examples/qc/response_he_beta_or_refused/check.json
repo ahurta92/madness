@@ -1,5 +1,0 @@
-{
-  "description": "beta.or (optical rectification) has no quadratic source yet; the deck must be refused, not silently return no beta (review C10). Since step 6.4 the key is retired, so the deck is refused while it is read, before any work (file: input).",
-  "expect_error": "`beta.or` has been retired",
-  "file": "input"
-}

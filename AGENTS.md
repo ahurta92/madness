@@ -103,13 +103,9 @@ provably ran, unlike prose documentation of parameter knobs.
 `src/examples/qc/README.md` indexes the cases and records the deck gotchas
 (`protocol` ladder vs. fixed `k`, per-workflow group blocks, …).
 
-The `response_*` cases are the `madqc --wf=response` regression suite. Every
-commit runs α (He) and excited states (H₂, TDA and RPA) — those three are
-`medium` or below. The nightly set is β (LiH, `long`), full Raman (LiH,
-`verylong`) and the DALTON-seeded water excited-state/2PA case
-(`verylong`); all run at `protocol [1e-4]`. Nightly:
-`ctest -L qctest -R "madness/test/qc/response_" -LE "short|medium"`. The
-README's "Response cases" section documents the `results.json` key paths.
+Response cases are being rebuilt from curated reference results; the previous
+set is at tag `response-cases-last`. The README's "Response cases" section
+documents the `results.json` key paths.
 
 ```
 ctest -L qctest                                   # all cases

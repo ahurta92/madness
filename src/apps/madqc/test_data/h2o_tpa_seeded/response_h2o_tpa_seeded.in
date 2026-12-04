@@ -1,6 +1,7 @@
 # Water, two RPA excited states and their two-photon absorption, SEEDED from
-# DALTON. The same deck from the cold guess was the case response_h2o_tpa,
-# removed for cost; its numbers are quoted in check.json. `seed dalton` in the dft and response blocks names the seed, and
+# DALTON. Test data for test_workflow_seed.py and test_shared_response_seed.py;
+# until step 7.4 it was the example case response_h2o_tpa_seeded (its check.json
+# and reference are at tag response-cases-last). `seed dalton` in the dft and response blocks names the seed, and
 # io.dalton.dir points at it: dalton/, a DALTON (master 984913d) HF/aug-cc-pVDZ
 # **RESPONSE *QUADRATIC .TWO-PHOTON run at this geometry (inputs h2o_tpa.dal and
 # h2o.mol, output h2o_tpa.out; DALTON omega 0.32186 / 0.38334, D_linear 2.19 /
@@ -8,7 +9,7 @@
 # the ES solve from the EXCITLAB eigenvectors, and the derived 2PA legs from
 # the nearest DIPLEN record at DALTON's omega_f/2 (dalton.freq_tol). The answer
 # must match the cold-guess run; the iteration count is what the seed buys. At this
-# protocol level it matches to about the gates (omega ~1e-4, D ~0.5%; see check.json).
+# protocol level it matches to about the gates (omega ~1e-4, D ~0.5%).
 #
 # A seeded ES solve converges the states the seed hands it. Those are the
 # seeding basis's eigenstates, and basis incompleteness can make them differ
@@ -16,7 +17,7 @@
 # lead to different states. The seed-guard checks catch a root that tracked a
 # different state than the seed intended.
 #
-# Run:   ./run.sh          (or: madqc --wf=response response_h2o_tpa_seeded.in)
+# Run:   madqc --wf=response response_h2o_tpa_seeded.in
 
 dft
     convergence.bsh_residual 0.0005

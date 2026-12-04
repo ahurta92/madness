@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""DALTON seeds across launches of a run folder (water, the response_h2o_tpa_seeded
-DALTON run). Loose gates: where each state starts is checked, not its accuracy.
+"""DALTON seeds across launches of a run folder (water, the DALTON run in
+test_data/h2o_tpa_seeded/dalton). Loose gates: where each state starts is checked, not its accuracy.
 
 Ground state (--wf=scf, `seed dalton` in the dft block):
   1. a fresh run starts from the seed, written to seeds/ground_state/;
@@ -27,7 +27,7 @@ p.add_argument('--source', required=True)
 p.add_argument('--ranks', type=int, default=1)
 p.add_argument('--mpiexec', default='mpiexec')
 a = p.parse_args()
-dalton = (Path(a.source) / 'src/examples/qc/response_h2o_tpa_seeded/dalton').resolve()
+dalton = (Path(a.source) / 'src/apps/madqc/test_data/h2o_tpa_seeded/dalton').resolve()
 env = dict(os.environ, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1', OMPI_MCA_hwloc_base_binding_policy='none')
 env.setdefault('MAD_NUM_THREADS', '2')
 launch = [] if a.ranks == 1 else [a.mpiexec, '-n', str(a.ranks)]
