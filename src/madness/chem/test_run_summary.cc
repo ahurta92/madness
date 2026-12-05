@@ -524,6 +524,22 @@ int main() {
             ++failures;
         } else std::cout << "PASS  start line\n";
     }
+    // An untargeted energy change is reached but never marked, however large.
+    {
+        auto entry = json::parse(all_complete);
+        for (auto& calculation : entry.at("calculations"))
+            if (calculation.value("calculation_id", std::string()) == "ground_state") {
+                calculation["targets"].erase("energy_change");
+                calculation["convergence"]["energy_change"] = 2.0e-2;
+            }
+        const auto text = madness::iteration::results_summary(entry);
+        const std::string reached = "\n  reached   bsh_residual 2.16e-05   density_change 2.79e-05   energy_change 2.00e-02\n";
+        const std::string targets = "\n  targets   bsh_residual 5.00e-04   density_change 1.00e-04\n";
+        if (text.find(reached) == std::string::npos || text.find(targets) == std::string::npos) {
+            std::cout << "FAIL  an untargeted energy change is shown unmarked\n" << text;
+            ++failures;
+        } else std::cout << "PASS  untargeted energy change\n";
+    }
     // The response states this launch reused, one line under the title (step 6.3b).
     {
         using madness::iteration::summary_text::reused_text;

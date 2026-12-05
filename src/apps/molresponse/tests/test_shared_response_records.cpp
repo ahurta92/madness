@@ -422,11 +422,15 @@ int main(int argc, char** argv) {
                 require(it::worst_convergence(table,value.at("sources"))==cp::json({{"bsh_residual",5e-5},{"density_change",4e-5}}));
                 require(it::worst_convergence(table,cp::json::array({{{"node","vbc"}},{{"node","absent"}}}))==cp::json::object());
                 // A convergence reports every metric with a target, flat or
-                // named by kind; with no targets, the residual and density.
+                // named by kind, and the energy change whether targeted or
+                // not; with no targets, the residual, density and energy.
                 require(it::results_convergence_metrics({{"driven_states",{{"bsh_residual",1e-3},{"density_change",1e-3}}},
                             {"excited_states",{{"bsh_residual",1e-3},{"energy_change",1e-3}}}})==
                         std::vector<std::string>({"bsh_residual","density_change","energy_change"}));
-                require(it::results_convergence_metrics(cp::json::object())==it::convergence_metrics());
+                require(it::results_convergence_metrics({{"bsh_residual",5e-4},{"density_change",5e-4}})==
+                        std::vector<std::string>({"bsh_residual","density_change","energy_change"}));
+                require(it::results_convergence_metrics(cp::json::object())==
+                        std::vector<std::string>({"bsh_residual","density_change","energy_change"}));
                 require(it::worst_convergence(table,value.at("sources"),{"bsh_residual","kinetic_change"})==
                         cp::json({{"bsh_residual",5e-5},{"kinetic_change",1.0}}));
                 // Three significant figures, at any depth; integers, strings

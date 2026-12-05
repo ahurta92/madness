@@ -134,9 +134,11 @@ inline const std::vector<std::string>& convergence_metrics() {
 }
 
 /// The metrics a `convergence` reports: every metric with a target in the
-/// entry's `targets`, flat or named by kind (driven_states, excited_states).
-/// A metric a value's states did not measure is still left out of its
-/// convergence (a driven state has no energy_change).
+/// entry's `targets`, flat or named by kind (driven_states, excited_states),
+/// and the energy change whether targeted or not (the ground state requires it
+/// only when written; the summary marks only targeted values). A metric a
+/// value's states did not measure is still left out of its convergence (a
+/// driven state has no energy_change).
 inline std::vector<std::string> results_convergence_metrics(const nlohmann::json& targets) {
     std::vector<std::string> names;
     const auto add = [&](const std::string& name) {
@@ -149,7 +151,9 @@ inline std::vector<std::string> results_convergence_metrics(const nlohmann::json
                 for (const auto& [metric, value] : target.items())
                     if (value.is_number()) add(metric);
         }
-    return names.empty() ? convergence_metrics() : names;
+    if (names.empty()) names = convergence_metrics();
+    add("energy_change");
+    return names;
 }
 
 /// The worst measured value of each of `metrics` over `sources`, from the
@@ -242,7 +246,7 @@ inline nlohmann::json finish_results_properties(nlohmann::json properties, const
 /// convergence (finish_results_properties). An entry that lists sources itself
 /// (every value from the same states, as the ground state) carries one
 /// convergence instead, and its properties none. A convergence reports every
-/// metric that has a target. Convergence and targets are written to three
+/// metric that has a target, and the energy change. Convergence and targets are written to three
 /// significant figures.
 inline void write_results_entry(World& world, const std::filesystem::path& root, nlohmann::json entry) {
     namespace cp = madness::saved_state;

@@ -194,11 +194,9 @@ described. The property's `units` and `definitions` carry a `seed_match` entry.
   component (or `value`) with the reason, which names the state that fell short
   by its folder name.
 - `convergence` is the worst measured value of every metric that has a
-  target in the entry's `targets` (`bsh_residual`, `density_change`, and
-  `energy_change` where the ground state or an excited root has an energy
-  target; the ground state has one only when the input writes
-  `convergence.energy_change`, and its measured energy change is in
-  `state_metrics` either way), over every state the value was computed from, at the final level,
+  target in the entry's `targets` (`bsh_residual`, `density_change`), and of
+  `energy_change` whether targeted or not (the ground state has an energy
+  target only when the input writes `convergence.energy_change`), over every state the value was computed from, at the final level,
   taken from `state_metrics`, written to three significant figures
   (`state_metrics` and every property value keep full precision). For a value
   of an excited root, that root's own metrics count. **It is a measurement of
@@ -313,7 +311,8 @@ is written at every level.
 - Tables carry values and convergence only, no status column. A missing value
   prints as `-`; an item that has no value still shows each requested component.
 - Convergence values and targets are in scientific notation to three
-  significant figures. A value above its target is marked `*`; one note at the
+  significant figures. A value above its target is marked `*`; a value
+  with no target (an unwritten ground-state energy change) is never marked; one note at the
   end of the section reads `* above target (driven states can pass under the
   scaled rule)`.
 - Values in hartree are printed to 8 decimals, response property values to 6
@@ -354,7 +353,7 @@ madqc summary
   run       1 process x 16 threads
 
 Ground state (moldft, hf), level 1.0e-04 k 6
-  reached   bsh_residual 2.16e-05   density_change 2.79e-05
+  reached   bsh_residual 2.16e-05   density_change 2.79e-05   energy_change 2.73e-08
   targets   bsh_residual 5.00e-04   density_change 5.00e-04
 
   property      value        units
