@@ -3082,19 +3082,25 @@ iteration::ModelMetrics SCF::iteration_model() const {
     using namespace iteration;
     MADNESS_CHECK_THROW(restart_representation == Representation::mo,
                        "shared SCF metrics do not describe a regularized solve");
+    // Unwritten targets follow the legacy rule at every level, the final one
+    // included: with tau the level's threshold and D = max(tau, 1e-4) (the old
+    // dconv default), BSH residual 5 * D and density change max(5, natom) * D.
+    // These are interim defaults that reproduce the old behaviour; see
+    // docs/design/madqc-legacy-convergence.md. Energy and kinetic change are
+    // measured and reported, and are criteria only when the input writes them.
+    // A written target is judged as written: raised to the floor (the same
+    // factor times tau) at an intermediate level, kept at the final level.
+    constexpr double legacy_dconv = 1e-4;
+    const ModelMetric residual{Support::supported, true, legacy_dconv, LimitRule::plain, {}, true};
     if (param.freeze_occupied())
-        return {{Metric::bsh_residual, {Support::supported, true, 1e-4, LimitRule::plain, {}}},
+        return {{Metric::bsh_residual, residual},
                 {Metric::density_change, {Support::not_applicable, false, {}, LimitRule::plain, {}}},
                 {Metric::energy_change, {Support::not_applicable, false, {}, LimitRule::plain, {}}},
                 {Metric::kinetic_change, {Support::not_applicable, false, {}, LimitRule::plain, {}}}};
-    // Default targets calibrated with curated HF, hybrid and open-shell meta-GGA
-    // cases; see docs/design/madqc-metric-validation.md. The floor (factor times
-    // the protocol threshold) applies at every level; the density keeps its
-    // legacy max(5, natom) factor, the others use the shared default.
     const double density_factor = std::max(shared_floor_factor, double(molecule.natom()));
-    return {{Metric::bsh_residual, {Support::supported, true, 1e-4, LimitRule::plain, {}}},
-            {Metric::density_change, {Support::supported, true, 1e-4, LimitRule::plain, density_factor}},
-            {Metric::energy_change, {Support::supported, true, 1e-5, LimitRule::plain, {}}},
+    return {{Metric::bsh_residual, residual},
+            {Metric::density_change, {Support::supported, true, legacy_dconv, LimitRule::plain, density_factor, true}},
+            {Metric::energy_change, {Support::supported, false, 1e-5, LimitRule::plain, {}}},
             {Metric::kinetic_change, {Support::supported, false, 1e-5, LimitRule::plain, {}}}};
 }
 

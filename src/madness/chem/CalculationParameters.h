@@ -142,8 +142,13 @@ struct CalculationParameters : public QCCalculationParametersBase {
 	CalculationParameters() {
         // Retired keys stay registered so a deck that writes them gets a migration error.
         initialize<std::vector<std::string>>("convergence.criteria", {}, "retired: targets select the criteria");
+        const std::map<std::string, std::string> unwritten{
+            {"bsh_residual", "SCF convergence target; omitted: 5 * max(threshold, 1e-4) at each protocol level"},
+            {"density_change", "SCF convergence target; omitted: max(5, natom) * max(threshold, 1e-4) at each protocol level"},
+            {"energy_change", "SCF convergence target; omitted: measured and reported, not required"},
+            {"kinetic_change", "SCF convergence target; omitted: measured and reported, not required"}};
         for (const auto* metric : {"bsh_residual", "density_change", "energy_change", "kinetic_change"}) {
-            initialize<double>(std::string("convergence.") + metric, -1.0, "SCF convergence target; omitted uses the model default");
+            initialize<double>(std::string("convergence.") + metric, -1.0, unwritten.at(metric));
             initialize<double>(std::string("convergence.") + metric + ".relative", 0.0, "retired: the limit rule belongs to the application");
         }
         initialize<double>("convergence.floor_factor", -1.0, "floor = factor * protocol threshold; omitted uses the model value, else 5");

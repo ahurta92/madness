@@ -31,6 +31,11 @@ struct ModelMetric {
     std::optional<double> default_target; // used when the user wrote no target
     LimitRule rule = LimitRule::plain;
     std::optional<double> floor_factor;   // overrides the shared default
+    // When set, an unwritten target follows the level: factor * max(threshold,
+    // default_target), with this model's floor factor (a written
+    // convergence.floor_factor changes the floor, not the default). This is the
+    // legacy SCF rule, 5 * max(tau, dconv), with default_target in place of dconv.
+    bool default_follows_level = false;
 };
 using ModelMetrics = std::map<Metric, ModelMetric>;
 
@@ -43,7 +48,7 @@ inline bool has_floor(Metric metric) {
 
 struct ResolvedCriterion {
     Metric metric = Metric::bsh_residual;
-    double requested = 0.0; // the user's target, or the default
+    double requested = 0.0; // the user's target, or the default at this level
     double floor = 0.0;     // factor times the level's threshold; zero without a floor
     double effective = 0.0; // intermediate: max(requested, floor); final: requested
     LimitRule rule = LimitRule::plain;
@@ -88,15 +93,16 @@ inline ResolvedSettings resolve(const Request& request, const ModelMetrics& mode
         ResolvedCriterion criterion;
         criterion.metric = metric;
         criterion.rule = definition.rule;
-        if (written != request.targets.end()) criterion.requested = written->second;
-        else if (definition.default_target && finite_nonnegative(*definition.default_target))
-            criterion.requested = *definition.default_target;
-        else fail("no target for convergence criterion " + name);
         if (definition.floor_factor && !finite_nonnegative(*definition.floor_factor))
             fail("invalid model floor factor for " + name);
-        const double factor = request.floor_factor ? *request.floor_factor
-                            : definition.floor_factor ? *definition.floor_factor
-                                                      : shared_floor_factor;
+        const double model_factor = definition.floor_factor ? *definition.floor_factor : shared_floor_factor;
+        const double factor = request.floor_factor ? *request.floor_factor : model_factor;
+        if (written != request.targets.end()) criterion.requested = written->second;
+        else if (definition.default_target && finite_nonnegative(*definition.default_target))
+            criterion.requested = definition.default_follows_level
+                ? model_factor * std::max(protocol.thresh, *definition.default_target)
+                : *definition.default_target;
+        else fail("no target for convergence criterion " + name);
         criterion.floor = has_floor(metric) ? factor * protocol.thresh : 0.0;
         criterion.effective = final_protocol ? criterion.requested
                                              : std::max(criterion.requested, criterion.floor);
