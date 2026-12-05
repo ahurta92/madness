@@ -47,9 +47,11 @@ change are measured and reported; they are criteria only when written. A written
 target is judged as written (raised to the floor at an intermediate level, kept
 at the final level). These are **interim** defaults chosen to reproduce the old
 behaviour; measured defaults are a later, separate decision. The response
-solvers' defaults are not changed by this: they remain fixed at `5e-4` for every
-level (driven: BSH and density, scaled; excited: BSH, density and excitation-energy
-change, plain), unlike the legacy `5 * max(tau, 100 * min(protocol))`.
+solvers follow the same decision: an unwritten target is
+`5 * max(tau, 100 * min(protocol))` at every level, for each metric the solver
+requires (driven: BSH and density, scaled, so the relative coefficient is the
+same target; excited: BSH, density and excitation-energy change, plain). The
+excited-state BSH residual stays required, which the legacy rule did not do.
 
 ## Defaults and measurement conventions matter
 

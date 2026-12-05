@@ -419,8 +419,16 @@ response
 end
 ```
 
-These are test-case tolerances, not calibrated defaults. The default BSH, density and applicable energy absolute tolerances are
-provisionally `5e-4`; selecting kinetic change requires an explicit tolerance.
+These are test-case tolerances, not calibrated defaults. An unwritten target
+follows the old response rule at every level: with `tau` the level's threshold
+and `d = 100 *` the finest protocol threshold, the target is `5 * max(tau, d)`.
+It applies to each metric a solver requires: BSH residual and density change
+for driven states; BSH residual, density change and excitation-energy change
+for excited states. `[1e-4, 1e-6]` thus gives `5e-4` on both levels, a single
+`[1e-4]` gives `5e-2`, and a ladder ending at `1e-8` gives `5e-6` at its fine
+levels. A written target is judged as written. Driven states keep the scaled
+rule `T * (1 + scale)`. These are interim defaults that reproduce the old
+behaviour. Selecting kinetic change requires an explicit tolerance.
 Each metric also accepts `.relative` (default zero). Full calibration is later work.
 The residual is the maximum over the stored X/Y functions before KAIN. Density
 change uses the kernel's induced density. Kinetic change uses the positive,
