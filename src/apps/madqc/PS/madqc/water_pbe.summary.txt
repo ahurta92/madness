@@ -1,12 +1,12 @@
 madqc summary
-  code      a3d2b2d34-dirty
-  launched  2026-12-05 00:04 UTC
+  code      8c2b8c5a8-dirty
+  launched  2026-12-05 01:45 UTC
   run       4 processes x 10 threads
 
 Ground state (moldft, pbe), level 1.0e-06 k 8
   start     guess
-  reached   bsh_residual 4.72e-06   density_change 2.83e-06   energy_change 2.33e-08
-  targets   bsh_residual 1.00e-04   density_change 1.00e-04   energy_change 1.00e-05
+  reached   bsh_residual 4.72e-06   density_change 2.83e-06
+  targets   bsh_residual 5.00e-06   density_change 5.00e-06
 
   property      value         units
   total_energy  -17.22426457  hartree

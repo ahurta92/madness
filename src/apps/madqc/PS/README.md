@@ -132,14 +132,17 @@ python3 run_and_compare.py --madqc /path/to/madqc --threads 4 --tests be_lda ne_
 
 ### Results on madqc's default convergence targets
 
-The inputs in `madqc/` set no convergence targets: madqc's defaults apply
-(`bsh_residual` 1e-4, `density_change` 1e-4, `energy_change` 1e-5 at the final
-protocol level). Each run's `results.json` and `summary.txt` are kept beside the
+The reference outputs were run with `dconv 1e-6`. For a like-for-like
+comparison the inputs in `madqc/` write the limits that `dconv 1e-6` meant at
+the final protocol level: `convergence.bsh_residual 5e-6` and
+`convergence.density_change max(5, natom) * 1e-6` (5e-6, or 6e-6 for the
+six-atom ethylene and water dimer). madqc's defaults alone would stop earlier
+(5e-4 at the final level). Each run's `results.json` and `summary.txt` are kept beside the
 reference output as `madqc/<case>.results.json` and `madqc/<case>.summary.txt`;
 the `madqc/<case>.out` files are the original reference outputs, unchanged
 (they were run with `dconv`, which this madqc no longer takes).
 
-Runs of 2026-12-04 on 4 MPI processes x 10 threads. "Reference" is the total
+Runs of 2026-12-04 on 4 MPI processes x 10 threads, with the limits above. "Reference" is the total
 energy in `madqc/<case>.out`; "This madqc" is `total_energy` in
 `madqc/<case>.results.json`; the last two columns are that run's final BSH
 residual and density change (Ha, and the density-change metric of
@@ -147,27 +150,31 @@ residual and density change (Ha, and the density-change metric of
 
 | Case | Reference (Ha) | This madqc (Ha) | Difference (Ha) | Final BSH residual | Final density change |
 |---|---|---|---|---|---|
-| `be_lda` | -0.991244571 | -0.991244565 | +5.9e-09 | 9.6e-06 | 1.9e-06 |
-| `be_pbe` | -14.535436492 | -14.535436487 | +5.2e-09 | 4.1e-06 | 1.3e-05 |
-| `ne_lda` | -34.856672012 | -34.856671869 | +1.4e-07 | 8.9e-06 | 1.7e-05 |
-| `ne_pbe` | -35.052450857 | -35.052450793 | +6.4e-08 | 2.4e-06 | 8.8e-06 |
-| `mg_lda` | -0.833024484 | -0.833024480 | +4.0e-09 | 3.6e-05 | 1.4e-05 |
-| `mg_pbe` | -0.785545229 | -0.785545175 | +5.4e-08 | 5.3e-05 | 1.1e-05 |
-| `water_lda` | -17.186462960 | -17.186462809 | +1.5e-07 | 5.5e-05 | 4.8e-05 |
+| `be_lda` | -0.991244571 | -0.991244571 | +1.0e-10 | 2.2e-06 | 1.5e-07 |
+| `be_pbe` | -14.535436492 | -14.535436493 | -8.0e-10 | 3.5e-07 | 1.6e-06 |
+| `ne_lda` | -34.856672012 | -34.856672009 | +3.4e-09 | 2.3e-07 | 2.3e-06 |
+| `ne_pbe` | -35.052450857 | -35.052450870 | -1.3e-08 | 8.5e-07 | 1.5e-06 |
+| `mg_lda` | -0.833024484 | -0.833024484 | -4.1e-10 | 3.9e-06 | 9.0e-07 |
+| `mg_pbe` | -0.785545229 | -0.785545229 | +3.7e-10 | 5.9e-07 | 5.6e-07 |
+| `water_lda` | -17.186462960 | -17.186462940 | +2.0e-08 | 1.9e-06 | 3.4e-06 |
 | `water_pbe` | -17.224214177 | -17.224264574 | -5.0e-05 | 4.7e-06 | 2.8e-06 |
-| `water2_lda` | -34.384950773 | -34.384950708 | +6.5e-08 | 2.7e-05 | 1.8e-05 |
-| `water2_pbe` | -34.456564373 | -34.456526423 | +3.8e-05 | 6.5e-06 | 4.3e-06 |
-| `methane_lda` | -8.038243505 | -8.038243496 | +8.7e-09 | 3.1e-05 | 2.2e-05 |
-| `methane_pbe` | -8.078403681 | -8.078402297 | +1.4e-06 | 4.6e-05 | 7.0e-05 |
-| `ethylene_lda` | -13.696417768 | -13.696417630 | +1.4e-07 | 3.7e-05 | 2.2e-05 |
-| `ethylene_pbe` | -13.729293145 | -13.729293031 | +1.1e-07 | 2.7e-05 | 6.1e-05 |
-| `ethylene_allpsp_lda` | -13.695742023 | -13.695741988 | +3.5e-08 | 3.0e-05 | 1.9e-05 |
-| `ethylene_allpsp_pbe` | -13.728522516 | -13.728522491 | +2.5e-08 | 2.1e-05 | 4.7e-05 |
+| `water2_lda` | -34.384950773 | -34.384950773 | +2.9e-10 | 3.1e-06 | 3.8e-06 |
+| `water2_pbe` | -34.456564373 | -34.456540813 | +2.4e-05 | 3.6e-06 | 3.7e-06 |
+| `methane_lda` | -8.038243505 | -8.038243508 | -3.2e-09 | 3.7e-06 | 5.0e-06 |
+| `methane_pbe` | -8.078403681 | -8.078403638 | +4.3e-08 | 1.3e-06 | 3.5e-06 |
+| `ethylene_lda` | -13.696417768 | -13.696417745 | +2.3e-08 | 2.0e-06 | 1.8e-06 |
+| `ethylene_pbe` | -13.729293145 | -13.729293172 | -2.7e-08 | 7.9e-07 | 2.8e-06 |
+| `ethylene_allpsp_lda` | -13.695742023 | -13.695742066 | -4.3e-08 | 1.9e-06 | 1.7e-06 |
+| `ethylene_allpsp_pbe` | -13.728522516 | -13.728522526 | -9.6e-09 | 7.0e-07 | 2.6e-06 |
 
-Fourteen cases agree to 1.4e-6 Ha or better. `water_pbe` (-5.0e-5) and
-`water2_pbe` (+3.8e-5) differ more, although both runs met their targets
-well (residual below 7e-6) and both reference outputs report convergence; the
-cause is not known.
+Fourteen cases agree to 4.3e-8 Ha or better. `water_pbe` (-5.0e-5) and
+`water2_pbe` (+2.4e-5) differ more, although both runs met their limits and
+both reference outputs report convergence. Plain upstream master (`0b5795bcf`)
+with the original `dconv 1e-6` input reproduces the `water_pbe` reference
+exactly (-17.224214177), so that difference comes from this branch; its
+exchange-correlation energy is 5.3e-5 Ha lower than the reference's, with the
+same GTH data. Upstream gives -34.456528254 for `water2_pbe`, itself 3.6e-5
+from the reference. The cause is not yet known.
 
 `python3 run_and_compare.py --compare-only` prints these stored results next to
 the reference and NWChem columns; `--store` replaces them after a new run.

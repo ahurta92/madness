@@ -3,6 +3,8 @@ dft
   L 30.0
   k 8
   protocol [1e-4, 1e-6, 1e-8]
+  convergence.bsh_residual 5e-6
+  convergence.density_change 5e-6
 end
 
 geometry

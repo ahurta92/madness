@@ -9,9 +9,8 @@
         "pcm": false
       },
       "convergence": {
-        "bsh_residual": 2.99e-05,
-        "density_change": 1.9e-05,
-        "energy_change": 1.36e-07
+        "bsh_residual": 1.93e-06,
+        "density_change": 1.69e-06
       },
       "model": "lda",
       "properties": {
@@ -19,10 +18,10 @@
           "status": "complete",
           "units": "hartree",
           "value": {
-            "coulomb": 29.455220963736355,
-            "exchange_correlation": -4.753238219910175,
-            "kinetic": 10.884733878363583,
-            "nuclear_attraction": -69.64295901651124,
+            "coulomb": 29.455132321903825,
+            "exchange_correlation": -4.753214769313856,
+            "kinetic": 10.884697285678172,
+            "nuclear_attraction": -69.64283724228781,
             "nuclear_repulsion": 19.443902777666416
           },
           "value_type": "real"
@@ -36,12 +35,12 @@
           "units": "hartree",
           "value": {
             "alpha": [
-              -0.5528064483795077,
-              -0.4415748928107659,
-              -0.4415747884863671,
-              -0.4415748617327696,
-              -0.44157475836973725,
-              -0.2546178900495428
+              -0.5528092651434637,
+              -0.44158288093641296,
+              -0.44158282190418174,
+              -0.4415828754702895,
+              -0.4415827693524259,
+              -0.25462368395349877
             ]
           },
           "value_type": "real"
@@ -49,7 +48,7 @@
         "total_energy": {
           "status": "complete",
           "units": "hartree",
-          "value": -13.695741987597295,
+          "value": -13.69574206554125,
           "value_type": "real"
         }
       },
@@ -71,27 +70,26 @@
             "ground": {
               "availability": {},
               "values": {
-                "bsh_residual": 2.9921104359069902e-05,
-                "density_change": 1.8974619325300477e-05,
-                "energy_change": 1.355389969148746e-07,
-                "kinetic_change": 0.00020086956178033688
+                "bsh_residual": 1.9263856695895725e-06,
+                "density_change": 1.6920286828889402e-06,
+                "energy_change": 3.2069415567548276e-08,
+                "kinetic_change": 1.392082545237372e-06
               }
             }
           },
-          "updates": 2
+          "updates": 6
         }
       },
       "targets": {
-        "bsh_residual": 0.0001,
-        "density_change": 0.0001,
-        "energy_change": 1e-05
+        "bsh_residual": 5e-06,
+        "density_change": 6e-06
       }
     }
   ],
   "provenance": {
     "archive_io": "native",
-    "code_version": "a3d2b2d34f52ee0ae10443c2f96a23448c59b7be-dirty",
-    "launched_at": "2026-12-05T00:02:04.487Z",
+    "code_version": "8c2b8c5a8b598318efb418e2219c7e434358bb20-dirty",
+    "launched_at": "2026-12-05T01:50:57.583Z",
     "mpi_processes": 4,
     "pseudopotential_file": "/home/ahurtado/projects/madness/src/madness/chem/gth.xml",
     "pseudopotential_functional": "LDA",
