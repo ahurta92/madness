@@ -169,12 +169,14 @@ residual and density change (Ha, and the density-change metric of
 
 Fourteen cases agree to 4.3e-8 Ha or better. `water_pbe` (-5.0e-5) and
 `water2_pbe` (+2.4e-5) differ more, although both runs met their limits and
-both reference outputs report convergence. Plain upstream master (`0b5795bcf`)
-with the original `dconv 1e-6` input reproduces the `water_pbe` reference
-exactly (-17.224214177), so that difference comes from this branch; its
-exchange-correlation energy is 5.3e-5 Ha lower than the reference's, with the
-same GTH data. Upstream gives -34.456528254 for `water2_pbe`, itself 3.6e-5
-from the reference. The cause is not yet known.
+both reference outputs report convergence. The difference is where each run
+stops, not the calculation: plain upstream master (`0b5795bcf`) with the
+original input follows the same iterations to about 1e-7 Ha, and at the fine
+level both alternate between about -17.2242142 and -17.2242646 from one update
+to the next while the residual and density change are already near 5e-6. This
+madqc keeps iteration 8 (-17.224264574); upstream's legacy loop applies one more
+update and reports iteration 9 (-17.224214177, the reference). All-electron
+water with PBE agrees between the two builds to 1e-9 Ha.
 
 `python3 run_and_compare.py --compare-only` prints these stored results next to
 the reference and NWChem columns; `--store` replaces them after a new run.
