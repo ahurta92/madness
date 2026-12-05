@@ -429,6 +429,25 @@ int main(int argc, char** argv) {
                         std::vector<std::string>({"bsh_residual","density_change","energy_change"}));
                 require(it::results_convergence_metrics({{"bsh_residual",5e-4},{"density_change",5e-4}})==
                         std::vector<std::string>({"bsh_residual","density_change","energy_change"}));
+                {
+                    // Excited states: BSH, density and excitation-energy change are
+                    // all required, plain, with unwritten targets
+                    // 5 * max(tau, 100 * finest); a written target as written.
+                    const auto model=rs::excited_task(2).model;
+                    const auto close=[](double a,double b) {return std::abs(a-b)<=1e-15*b;};
+                    const std::vector<it::Protocol> fine{{1e-4,6},{1e-6,8},{1e-8,10}};
+                    const std::vector<double> want{5e-4,5e-6,5e-6};
+                    for(std::size_t i=0;i<fine.size();++i) {
+                        const auto s=it::resolve({},model(fine.back()),fine[i],i+1==fine.size());
+                        require(s.criteria.size()==3);
+                        for(const auto& c:s.criteria) require(close(c.effective,want[i]) && c.rule==it::LimitRule::plain);
+                    }
+                    const auto coarse=it::resolve({},model({1e-4,6}),{1e-4,6},true);
+                    for(const auto& c:coarse.criteria) require(close(c.effective,5e-2));
+                    it::Request omega; omega.targets[it::Metric::energy_change]=1e-7;
+                    for(const auto& c:it::resolve(omega,model(fine.back()),fine.back(),true).criteria)
+                        require(c.metric==it::Metric::energy_change ? c.effective==1e-7 : close(c.effective,5e-6));
+                }
                 require(it::results_convergence_metrics(cp::json::object())==
                         std::vector<std::string>({"bsh_residual","density_change","energy_change"}));
                 require(it::worst_convergence(table,value.at("sources"),{"bsh_residual","kinetic_change"})==

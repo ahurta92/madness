@@ -11,7 +11,7 @@ int main() {
   ResponseParameters parameters;
   const auto defaults=molresponse_v3::shared_response_request(parameters);
   require(defaults.has_value());
-  const auto default_controls=it::resolve(defaults->driven,molresponse_v3::response_shared::model(),{1e-4,6}, true);
+  const auto default_controls=it::resolve(defaults->driven,molresponse_v3::response_shared::model({1e-4,6}),{1e-4,6}, true);
   require(defaults->driven.targets.empty() && defaults->excited.targets.empty());
   // Step 6.4: each solver has its own iteration limit, 25 by default; writing
   // one leaves the other alone, and the dft maxiter no longer reaches either.
@@ -56,15 +56,38 @@ int main() {
     require(same->driven.targets==same->excited.targets);
     require(ResponseParameters::override_keys("freq").size()==4 && ResponseParameters::override_keys("excited").size()==5);
   }
+  // Unwritten targets follow the legacy rule, 5 * max(tau, 100 * finest):
+  // a single [1e-4] level gives d = 1e-2, hence 5e-2.
+  const auto close=[](double a,double b) {return std::abs(a-b)<=1e-15*b;};
   require(default_controls.criteria.size()==2 && default_controls.not_applicable.empty());
-  require(default_controls.criteria[0].effective==5e-4 && default_controls.criteria[1].effective==5e-4);
+  require(close(default_controls.criteria[0].effective,5e-2) && close(default_controls.criteria[1].effective,5e-2));
+  {
+    // [1e-4, 1e-6]: d = 1e-4, 5e-4 at both levels. [1e-4, 1e-6, 1e-8]: d = 1e-6,
+    // 5e-4 at 1e-4 and 5e-6 at 1e-6 and 1e-8. Both metrics, every level.
+    const std::vector<std::pair<std::vector<it::Protocol>,std::vector<double>>> cases{
+        {{{1e-4,6},{1e-6,8}},{5e-4,5e-4}},
+        {{{1e-4,6},{1e-6,8},{1e-8,10}},{5e-4,5e-6,5e-6}}};
+    for(const auto& [ladder,want]:cases)
+      for(std::size_t i=0;i<ladder.size();++i) {
+        const auto s=it::resolve({},molresponse_v3::response_shared::model(ladder.back()),ladder[i],i+1==ladder.size());
+        require(s.criteria.size()==2 && close(s.criteria[0].effective,want[i]) && close(s.criteria[1].effective,want[i]));
+        require(s.criteria[0].rule==it::LimitRule::scaled); // relative coefficient: the same target
+      }
+    // A written target is judged as written.
+    it::Request one; one.targets[it::Metric::bsh_residual]=1e-7;
+    const std::vector<it::Protocol> fine{{1e-4,6},{1e-6,8},{1e-8,10}};
+    const auto end=it::resolve(one,molresponse_v3::response_shared::model(fine.back()),fine.back(),true);
+    require(end.criteria[0].effective==1e-7 && close(end.criteria[1].effective,5e-6));
+    const auto mid=it::resolve(one,molresponse_v3::response_shared::model(fine.back()),fine.front(),false);
+    require(close(mid.criteria[0].effective,5e-4));
+  }
   require(ResponseParameters::retired_input("dconv"));
   require(ResponseParameters::retired_input("excited.guess_max_iter"));
   it::Request request;
   const std::vector<it::Metric> written{it::Metric::bsh_residual,it::Metric::density_change,it::Metric::kinetic_change};
   for(auto metric:written) request.targets[metric]=1e-8;
   const std::vector<it::Protocol> ladder{{1e-4,6},{1e-6,8}};
-  const auto model=molresponse_v3::response_shared::model(ladder.front());
+  const auto model=molresponse_v3::response_shared::model(ladder.back());
   auto controls=it::resolve(request,model,ladder.front(),false);
   require(controls.criteria.size()==3);
   require(controls.criteria[0].effective==5e-4 && controls.criteria[1].effective==5e-4); // intermediate floor

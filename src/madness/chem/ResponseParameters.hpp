@@ -136,14 +136,14 @@ struct ResponseParameters : public QCCalculationParametersBase {
         // Retired keys stay registered so a deck that writes them gets a migration error.
         initialize<std::vector<std::string>>("convergence.criteria", {}, "retired: targets select the criteria");
         for (const auto* metric : {"bsh_residual", "density_change", "energy_change", "kinetic_change"}) {
-            initialize<double>(std::string("convergence.")+metric,
-                std::string(metric)=="kinetic_change" ? -1.0 : 5e-4,
+            initialize<double>(std::string("convergence.")+metric, -1.0,
                 std::string(metric)=="kinetic_change"
                     ? "Convergence target for both solvers; unset: not a criterion, writing it makes it one"
                     : std::string(metric)=="energy_change"
                     ? "Convergence target; only the excited states judge it (the frequency is fixed input). "
-                      "Unset: 5e-4"
-                    : "Convergence target for both solvers; unset: 5e-4");
+                      "Unset: 5 * max(threshold, 100 * finest protocol threshold) at each level"
+                    : "Convergence target for both solvers; unset: 5 * max(threshold, 100 * finest protocol "
+                      "threshold) at each level");
             initialize<double>(std::string("convergence.")+metric+".relative", 0.0, "retired: the limit rule belongs to the application");
         }
         initialize<double>("convergence.floor_factor", -1.0,

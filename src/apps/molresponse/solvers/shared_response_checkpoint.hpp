@@ -72,13 +72,17 @@ inline json definitions() {
   }
   return result;
 }
-// Driven response. Default targets are the branch's response defaults; the
-// shared floor (5 * threshold) applies at intermediate levels. BSH and density
-// use the scaled rule, T * (1 + scale), with the scale this solver measures.
-// The frequency is fixed input, so an energy change is not applicable.
-inline it::ModelMetrics model(it::Protocol = {1e-4, 6}) {
-  return {{it::Metric::bsh_residual, {it::Support::supported, true, 5e-4, it::LimitRule::scaled, {}}},
-          {it::Metric::density_change, {it::Support::supported, true, 5e-4, it::LimitRule::scaled, {}}},
+// Driven response, as a function of the finest protocol level. An unwritten
+// target follows the legacy rule at every level: 5 * max(tau, d), with
+// d = 100 * the finest threshold (the old derived response dconv). BSH and
+// density use the scaled rule, T * (1 + scale), with the scale this solver
+// measures, so the relative coefficient is the same T. The frequency is fixed
+// input, so an energy change is not applicable.
+inline double legacy_response_dconv(it::Protocol finest) { return 100.0 * finest.thresh; }
+inline it::ModelMetrics model(it::Protocol finest) {
+  const double d = legacy_response_dconv(finest);
+  return {{it::Metric::bsh_residual, {it::Support::supported, true, d, it::LimitRule::scaled, {}, true}},
+          {it::Metric::density_change, {it::Support::supported, true, d, it::LimitRule::scaled, {}, true}},
           {it::Metric::energy_change, {it::Support::not_applicable, false, {}, it::LimitRule::plain, {}}},
           {it::Metric::kinetic_change, {it::Support::supported, false, {}, it::LimitRule::plain, {}}}};
 }
@@ -100,7 +104,7 @@ struct TaskDefinition {
   json record;
   std::map<it::Metric,std::string> metric_ids;
   json metric_definitions;
-  std::function<it::ModelMetrics(it::Protocol)> model;
+  std::function<it::ModelMetrics(it::Protocol)> model; // of the finest protocol level
   std::function<void(const json&,const json&)> validate_settings;
   std::string application="driven response"; // names the solver in input errors
   it::MetricLabels labels=metric_labels();
@@ -110,7 +114,7 @@ struct TaskDefinition {
 };
 inline TaskDefinition driven_task() {
   return {{{"subject","response"},{"fd_checkpoint_version",1}}, metric_set(), definitions(),
-      [](it::Protocol protocol) {return model(protocol);},
+      [](it::Protocol finest) {return model(finest);},
       [](const json& previous,const json& current) {
         cp::records::require(previous.at("frequency")==current.at("frequency") &&
             previous.at("perturbation")==current.at("perturbation"),
@@ -259,7 +263,7 @@ public:
       : world_(world),name_(std::move(name)),task_(std::move(task)),
         settings_(std::move(scientific_settings)),definition_(std::move(definition)),request_(request),
         protocols_(std::move(protocols)),
-        settings(it::resolve(request,definition_.model(protocols_.at(0)),protocols_.at(0),
+        settings(it::resolve(request,definition_.model(protocols_.back()),protocols_.at(0),
                              protocols_.size()==1,definition_.application)) {
     // The ground state's identity in the settings turns saved response
     // states into guesses whenever the ground state is saved again.
@@ -304,7 +308,7 @@ public:
     // targets below the protocol floor.
     for(const auto& protocol:protocols_) {
       const bool final_level=protocol==protocols_.back();
-      const auto resolved=it::resolve(request_,definition_.model(protocol),protocol,final_level,definition_.application);
+      const auto resolved=it::resolve(request_,definition_.model(protocols_.back()),protocol,final_level,definition_.application);
       if(final_level && world_.rank()==0 && it::prints(verbosity,it::needed::targets_below_floor))
         it::write_targets_below_floor(std::cout,"response",task_,resolved,definition_.labels);
     }
@@ -324,7 +328,7 @@ public:
   void activate(it::Protocol protocol) {
     cp::records::require(std::find(protocols_.begin(),protocols_.end(),protocol)!=protocols_.end(),"unrequested response protocol");
     final_level_=protocol==protocols_.back();
-    settings=it::resolve(request_,definition_.model(protocol),protocol,final_level_,definition_.application);
+    settings=it::resolve(request_,definition_.model(protocols_.back()),protocol,final_level_,definition_.application);
     reusable_=own_ && final_level_ && saved_->settings==settings_ && saved_->protocol==protocol &&
         it::saved_completion(settings,expected(),stored(*saved_),true).has_value();
     complete_=reusable_;
@@ -363,7 +367,7 @@ public:
     const auto final=protocols_.back();
     if(d.kind!="driven" || d.settings!=settings_ || d.protocol!=final) return false;
     try {
-      const auto resolved=it::resolve(request_,definition_.model(final),final,true,definition_.application);
+      const auto resolved=it::resolve(request_,definition_.model(protocols_.back()),final,true,definition_.application);
       return it::saved_completion(resolved,expected(),stored(d),true).has_value();
     } catch(const std::exception&) {return false;}
   }

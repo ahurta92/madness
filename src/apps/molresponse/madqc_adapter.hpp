@@ -344,8 +344,9 @@ struct molresponse_v3_lib {
             "shared response fixed order differs from its scheduler representation");
         previous=threshold;
       }
-      (void)madness::iteration::resolve(shared_request->driven,response_shared::model(),
-          {protocol.back(),default_k_for_thresh(protocol.back())},true,"driven response");
+      const madness::iteration::Protocol finest{protocol.back(),default_k_for_thresh(protocol.back())};
+      (void)madness::iteration::resolve(shared_request->driven,response_shared::model(finest),
+          finest,true,"driven response");
     }
 
     // 1. Ground state from the moldft ARCHIVE (not the in-memory SCF). On a

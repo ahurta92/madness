@@ -29,12 +29,15 @@ inline TaskDefinition excited_task(std::size_t roots) {
   json subjects=json::array();
   for(std::size_t root=0;root<roots;++root) subjects.push_back(make_root_id(static_cast<int>(root)));
   return {{{"subjects",subjects}},ids,definitions_es,
-      [](it::Protocol protocol) {
+      [](it::Protocol finest) {
         // Excited states also judge the change in excitation energy, and keep
-        // the plain rule for every metric.
-        auto metrics=model(protocol);
+        // the plain rule for every metric. The BSH residual stays required
+        // (the legacy rule did not require it). Unwritten targets follow the
+        // same legacy rule as driven states: 5 * max(tau, 100 * finest).
+        auto metrics=model(finest);
         for(auto& [metric,definition]:metrics) definition.rule=it::LimitRule::plain;
-        metrics[it::Metric::energy_change]={it::Support::supported,true,5e-4,it::LimitRule::plain,{}};
+        metrics[it::Metric::energy_change]={it::Support::supported,true,legacy_response_dconv(finest),
+                                            it::LimitRule::plain,{},true};
         return metrics;
       },
       [](const json& previous,const json& current) {
@@ -139,7 +142,7 @@ public:
              it::Verbosity verbosity=it::Verbosity::detail)
       : world_(world),task_(std::move(task)),settings_(std::move(scientific_settings)),
         definition_(std::move(definition)),request_(request),protocols_(std::move(protocols)),
-        settings(it::resolve(request,definition_.model(protocols_.at(0)),protocols_.at(0),
+        settings(it::resolve(request,definition_.model(protocols_.back()),protocols_.at(0),
                              protocols_.size()==1,definition_.application)) {
     // The number of roots is not a setting: a saved set with fewer roots is
     // still the same set.
@@ -190,7 +193,7 @@ public:
     }
     for(const auto& protocol:protocols_) {
       const bool final_level=protocol==protocols_.back();
-      const auto resolved=it::resolve(request_,definition_.model(protocol),protocol,final_level,definition_.application);
+      const auto resolved=it::resolve(request_,definition_.model(protocols_.back()),protocol,final_level,definition_.application);
       if(final_level && world_.rank()==0 && it::prints(verbosity,it::needed::targets_below_floor))
         it::write_targets_below_floor(std::cout,"response",task_,resolved,definition_.labels);
     }
@@ -214,7 +217,7 @@ public:
   void activate(it::Protocol protocol) {
     cp::records::require(std::find(protocols_.begin(),protocols_.end(),protocol)!=protocols_.end(),"unrequested response protocol");
     final_level_=protocol==protocols_.back();
-    settings=it::resolve(request_,definition_.model(protocol),protocol,final_level_,definition_.application);
+    settings=it::resolve(request_,definition_.model(protocols_.back()),protocol,final_level_,definition_.application);
     reusable_=saved_ && final_level_ && saved_->settings==settings_ && saved_->protocol==protocol &&
         it::saved_completion(settings,expected(),stored(*saved_),true).has_value();
     complete_=reusable_;
@@ -243,7 +246,7 @@ public:
     const auto final=protocols_.back();
     if(d.kind!="excited_set" || d.settings!=settings_ || d.protocol!=final) return false;
     try {
-      const auto resolved=it::resolve(request_,definition_.model(final),final,true,definition_.application);
+      const auto resolved=it::resolve(request_,definition_.model(protocols_.back()),final,true,definition_.application);
       return it::saved_completion(resolved,expected(),stored(d),true).has_value();
     } catch(const std::exception&) {return false;}
   }
