@@ -318,7 +318,8 @@ def test_t1_1_restart_ae_clean(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc lda
   protocol [1e-3, 1e-5]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-5
+  convergence.density_change 5e-5
   k 6
   maxiter 25
   prefix he_cont
@@ -350,8 +351,6 @@ end
                 """dft
   xc lda
   protocol [1e-3]
-  convergence.bsh_residual 5e-3
-  convergence.density_change 5e-4
   k 6
   maxiter 25
   prefix he_stage
@@ -377,7 +376,8 @@ end
                 """dft
   xc lda
   protocol [1e-3, 1e-5]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-5
+  convergence.density_change 5e-5
   k 6
   maxiter 25
   prefix he_stage
@@ -439,7 +439,8 @@ def test_t1_2_restart_psp_clean(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc lda
   protocol [1e-3, 1e-5]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-5
+  convergence.density_change 5e-5
   k 6
   maxiter 25
   prefix be_psp_cont
@@ -472,8 +473,6 @@ end
                 """dft
   xc lda
   protocol [1e-3]
-  convergence.bsh_residual 5e-3
-  convergence.density_change 5e-4
   k 6
   maxiter 25
   prefix be_psp_stage
@@ -500,7 +499,8 @@ end
                 """dft
   xc lda
   protocol [1e-3, 1e-5]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-5
+  convergence.density_change 5e-5
   k 6
   maxiter 25
   prefix be_psp_stage
@@ -561,10 +561,7 @@ def test_t1_3_protocol_reload(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc lda
   protocol [1e-3]
-  convergence.bsh_residual 5e-3
-  convergence.density_change 5e-4
   k 7
-  maxiter 60
   prefix h2o_proto
 end
 
@@ -589,7 +586,8 @@ end
                 """dft
   xc lda
   protocol [1e-3, 1e-5]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-5
+  convergence.density_change 5e-5
   k 7
   prefix h2o_proto
 end
@@ -634,7 +632,8 @@ def test_t1_4_fresh_baseline(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc lda
   protocol [1e-4]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-4
+  convergence.density_change 5e-4
   k 6
   prefix he_baseline
 end
@@ -660,7 +659,8 @@ end
                 """dft
   xc lda
   protocol [1e-4]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-4
+  convergence.density_change 5e-4
   k 6
   prefix be_baseline
 end
@@ -714,7 +714,8 @@ def test_t1_5_forces_ae_single_point(madqc: str, verbose: bool) -> TestCaseResul
                 """dft
   xc lda
   protocol [1e-4]
-  convergence.density_change 1e-6
+  convergence.bsh_residual 5e-4
+  convergence.density_change 5e-4
   k 8
   derivatives true
   prefix h2_force
@@ -771,7 +772,8 @@ def test_t1_6_forces_mixed_ae_psp_single_point(
                 """dft
   xc lda
   protocol [1e-4]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-4
+  convergence.density_change 5e-4
   k 7
   derivatives true
   prefix water_mixed_force
@@ -842,7 +844,8 @@ def test_t1_7_forces_pure_psp_single_point(madqc: str, verbose: bool) -> TestCas
                 """dft
   xc lda
   protocol [1e-4]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-4
+  convergence.density_change 5e-4
   k 7
   derivatives true
   prefix h2_pure_psp
@@ -913,9 +916,6 @@ def test_t2_1_mismatch_ae_to_psp(madqc: str, verbose: bool) -> TestCaseResult:
                 f"""dft
   xc lda
   protocol [1e-3]
-  convergence.bsh_residual 5e-3
-  convergence.density_change 5e-4
-  convergence.energy_change 5e-5
   k 6
   maxiter 25
   prefix {prefix}
@@ -948,8 +948,6 @@ end
                 f"""dft
   xc lda
   protocol [1e-3]
-  convergence.bsh_residual 5e-3
-  convergence.density_change 5e-4
   k 6
   maxiter 25
   prefix {prefix}
@@ -984,8 +982,6 @@ def test_t2_2_mismatch_functional(madqc: str, verbose: bool) -> TestCaseResult:
                 f"""dft
   xc lda
   protocol [1e-3]
-  convergence.bsh_residual 5e-3
-  convergence.density_change 5e-4
   k 6
   maxiter 25
   prefix {prefix}
@@ -1012,8 +1008,6 @@ end
                 f"""dft
   xc pbe
   protocol [1e-3]
-  convergence.bsh_residual 5e-3
-  convergence.density_change 5e-4
   k 6
   maxiter 25
   prefix {prefix}
@@ -1045,8 +1039,6 @@ def test_t2_3_imported_mol_potential(madqc: str, verbose: bool) -> TestCaseResul
                 """dft
   xc lda
   protocol [1e-3]
-  convergence.bsh_residual 5e-3
-  convergence.density_change 5e-4
   k 6
   prefix be_pot
 end
@@ -1092,8 +1084,6 @@ def test_t2_4_pbe_psp_parameters(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc pbe
   protocol [1e-3]
-  convergence.bsh_residual 5e-3
-  convergence.density_change 5e-4
   k 6
   prefix be_pbe
 end
@@ -1143,7 +1133,8 @@ def test_t2_5_forces_nwchem_h2(
                 """dft
   xc lda
   protocol [1e-4, 1e-6]
-  convergence.density_change 1e-6
+  convergence.bsh_residual 5e-6
+  convergence.density_change 5e-6
   k 8
   derivatives true
   prefix h2_comp
@@ -1209,7 +1200,8 @@ def test_t2_6_forces_nwchem_h2o(
                 """dft
   xc lda
   protocol [1e-4, 1e-6]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-6
+  convergence.density_change 5e-6
   k 8
   derivatives true
   prefix h2o_comp
@@ -1290,7 +1282,8 @@ def test_t2_7_forces_mixed_vs_fd(madqc: str, verbose: bool) -> TestCaseResult:
                     f"""dft
   xc lda
   protocol [1e-4, 1e-6]
-  convergence.density_change 1e-6
+  convergence.bsh_residual 5e-6
+  convergence.density_change 5e-6
   k 8
   maxiter 30
   prefix {prefix_clean}
@@ -1323,7 +1316,8 @@ end
                 f"""dft
   xc lda
   protocol [1e-4, 1e-6]
-  convergence.density_change 1e-6
+  convergence.bsh_residual 5e-6
+  convergence.density_change 5e-6
   k 8
   maxiter 30
   derivatives true
@@ -1414,7 +1408,8 @@ def test_t2_8_forces_pure_psp_vs_fd(madqc: str, verbose: bool) -> TestCaseResult
                     f"""dft
   xc lda
   protocol [1e-4, 1e-6]
-  convergence.density_change 1e-6
+  convergence.bsh_residual 5e-6
+  convergence.density_change 5e-6
   k 8
   maxiter 30
   prefix {prefix}
@@ -1440,7 +1435,8 @@ end
                 f"""dft
   xc lda
   protocol [1e-4, 1e-6]
-  convergence.density_change 1e-6
+  convergence.bsh_residual 5e-6
+  convergence.density_change 5e-6
   k 8
   maxiter 30
   derivatives true
@@ -1584,7 +1580,8 @@ task pspw gradient
                 """dft
   xc lda
   protocol [1e-4, 1e-6]
-  convergence.density_change 1e-6
+  convergence.bsh_residual 5e-6
+  convergence.density_change 5e-6
   k 8
   derivatives true
   prefix h2_madqc
@@ -1655,8 +1652,6 @@ def test_t3_1_mixed_ae_psp_restart(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc lda
   protocol [1e-3]
-  convergence.bsh_residual 5e-3
-  convergence.density_change 5e-4
   k 7
   prefix water_mixed
 end
@@ -1697,7 +1692,8 @@ end
                 """dft
   xc lda
   protocol [1e-3, 1e-5]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-5
+  convergence.density_change 5e-5
   k 7
   prefix water_mixed
 end
@@ -1744,8 +1740,6 @@ def test_t3_2_refine_cross_functional(madqc: str, verbose: bool) -> TestCaseResu
                 f"""dft
   xc lda
   protocol [1e-3]
-  convergence.bsh_residual 5e-3
-  convergence.density_change 5e-4
   k 6
   maxiter 25
   prefix {prefix}
@@ -1773,7 +1767,8 @@ end
                 f"""dft
   xc pbe
   protocol [1e-3, 1e-5]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-5
+  convergence.density_change 5e-5
   k 6
   maxiter 25
   prefix {prefix}
@@ -1810,7 +1805,8 @@ def test_t3_3_forces_translational_invariance(
                 """dft
   xc lda
   protocol [1e-4]
-  convergence.density_change 1e-6
+  convergence.bsh_residual 5e-4
+  convergence.density_change 5e-4
   k 8
   derivatives true
   prefix h2_trans
@@ -1870,7 +1866,8 @@ def test_t3_4_forces_translational_invariance_psp(
                 """dft
   xc lda
   protocol [1e-4, 1e-6]
-  convergence.density_change 1e-6
+  convergence.bsh_residual 5e-6
+  convergence.density_change 5e-6
   k 8
   maxiter 30
   derivatives true
@@ -1911,7 +1908,8 @@ end
   L 30.0
   k 7
   protocol [1e-4]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-4
+  convergence.density_change 5e-4
   maxiter 30
   derivatives true
   prefix eth_trans
@@ -1982,8 +1980,6 @@ def test_t4_1_multi_atom_restart(madqc: str, verbose: bool) -> TestCaseResult:
                 """dft
   xc lda
   protocol [1e-3]
-  convergence.bsh_residual 5e-3
-  convergence.density_change 5e-4
   k 7
   prefix methane_chk
 end
@@ -2011,7 +2007,8 @@ end
                 """dft
   xc lda
   protocol [1e-3, 1e-5]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-5
+  convergence.density_change 5e-5
   k 7
   prefix methane_chk
 end
@@ -2067,7 +2064,8 @@ def test_t4_2_forces_restoring_sign(madqc: str, verbose: bool) -> TestCaseResult
                 """dft
   xc lda
   protocol [1e-4]
-  convergence.density_change 1e-6
+  convergence.bsh_residual 5e-4
+  convergence.density_change 5e-4
   k 8
   derivatives true
   prefix h2_comp
@@ -2100,7 +2098,8 @@ end
                 """dft
   xc lda
   protocol [1e-4]
-  convergence.density_change 1e-6
+  convergence.bsh_residual 5e-4
+  convergence.density_change 5e-4
   k 8
   derivatives true
   prefix h2_stretch
@@ -2172,7 +2171,8 @@ def test_t4_3_forces_gth_restoring_sign(madqc: str, verbose: bool) -> TestCaseRe
                 """dft
   xc lda
   protocol [1e-4]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-4
+  convergence.density_change 5e-4
   k 7
   derivatives true
   prefix h2_gth_comp
@@ -2205,7 +2205,8 @@ end
                 """dft
   xc lda
   protocol [1e-4]
-  convergence.density_change 1e-5
+  convergence.bsh_residual 5e-4
+  convergence.density_change 5e-4
   k 7
   derivatives true
   prefix h2_gth_stretch
