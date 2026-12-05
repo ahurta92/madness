@@ -222,8 +222,8 @@ void exercise(World& world, int atom, const std::string& xc) {
     inapplicable.targets.erase(it::Metric::bsh_residual);
     const auto fixed_only = it::resolve(inapplicable, model, protocol, true);
     check(fixed_only.criteria.size() == 1 && fixed_only.criteria[0].metric == it::Metric::bsh_residual &&
-          fixed_only.criteria[0].requested == 1e-4 && fixed_only.not_applicable.size() == 3,
-          "fixed changes alone never converge virtuals: the residual default still decides");
+          std::abs(fixed_only.criteria[0].requested - 5e-4) < 1e-15 && fixed_only.not_applicable.size() == 3,
+          "fixed changes alone never converge virtuals: the residual default, 5 * max(tau, 1e-4), still decides");
     SCF::IterationControl control{it::resolve(request, model, protocol, true), true,
         {"virtuals", name + "-fixed-source-g1", {"virtuals"}}};
     int writes = 0;

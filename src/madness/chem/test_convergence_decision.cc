@@ -43,6 +43,14 @@ ModelMetrics driven() {
             {Metric::energy_change, {Support::not_applicable, false, {}, LimitRule::plain, {}}},
             {Metric::kinetic_change, {Support::supported, false, {}, LimitRule::plain, {}}}};
 }
+// The ground-state rule: unwritten BSH and density targets follow the level,
+// factor * max(tau, 1e-4); energy and kinetic change only when written.
+ModelMetrics scf(double natom) {
+    return {{Metric::bsh_residual, {Support::supported, true, 1e-4, LimitRule::plain, {}, true}},
+            {Metric::density_change, {Support::supported, true, 1e-4, LimitRule::plain, std::max(5.0, natom), true}},
+            {Metric::energy_change, {Support::supported, false, 1e-5, LimitRule::plain, {}}},
+            {Metric::kinetic_change, {Support::supported, false, 1e-5, LimitRule::plain, {}}}};
+}
 const ResolvedCriterion* find(const ResolvedSettings& s, Metric metric) {
     for (const auto& c : s.criteria) if (c.metric == metric) return &c;
     return nullptr;
@@ -124,6 +132,50 @@ int main() {
     }
     rejects([&] { resolve({}, ground(), {0.0, 6}, true); }, {"protocol"}, "invalid protocol rejected");
     rejects([&] { resolve({}, {}, fine, true); }, {"no convergence criteria"}, "a model with no criteria is an error");
+
+    // ---- Defaults that follow the level (the legacy SCF rule) ----
+    {
+        // Ladder [1e-3]: one coarse final level; up to 5 atoms the factor is 5.
+        const auto one = resolve({}, scf(3), {1e-3, 6}, true);
+        check(one.criteria.size() == 2 && !find(one, Metric::energy_change) && !find(one, Metric::kinetic_change),
+              "level defaults: BSH and density only; energy is not required unless written");
+        check(near(find(one, Metric::bsh_residual)->effective, 5e-3)
+                  && near(find(one, Metric::density_change)->effective, 5e-3),
+              "[1e-3]: targets 5e-3 and 5e-3");
+        // Ladder [1e-4].
+        const auto single = resolve({}, scf(3), coarse, true);
+        check(near(find(single, Metric::bsh_residual)->effective, 5e-4)
+                  && near(find(single, Metric::density_change)->effective, 5e-4), "[1e-4]: targets 5e-4");
+        // Ladder [1e-4, 1e-6]: 5e-4 at both levels, since max(1e-6, 1e-4) = 1e-4.
+        const auto first = resolve({}, scf(3), coarse, false), last = resolve({}, scf(3), fine, true);
+        for (const auto& s : {first, last})
+            check(near(find(s, Metric::bsh_residual)->effective, 5e-4)
+                      && near(find(s, Metric::density_change)->effective, 5e-4), "[1e-4, 1e-6]: 5e-4 at both levels");
+        check(near(find(last, Metric::bsh_residual)->floor, 5e-6), "the floor still follows tau");
+        // More than five atoms: the density factor is natom.
+        check(near(find(resolve({}, scf(7), coarse, true), Metric::density_change)->effective, 7e-4)
+                  && near(find(resolve({}, scf(7), coarse, true), Metric::bsh_residual)->effective, 5e-4),
+              "seven atoms: density 7 * max(tau, 1e-4), residual unchanged");
+        // A written floor factor moves the floor, not the default.
+        Request strict; strict.floor_factor = 0.0;
+        const auto zero = resolve(strict, scf(3), coarse, true);
+        check(near(find(zero, Metric::bsh_residual)->effective, 5e-4) && find(zero, Metric::bsh_residual)->floor == 0.0,
+              "convergence.floor_factor does not change the level default");
+    }
+    {
+        // Written targets are judged as written: floored at an intermediate
+        // level, kept at the final level, never replaced by the default.
+        Request r; r.targets[Metric::bsh_residual] = 1e-6; r.targets[Metric::energy_change] = 1e-7;
+        const auto mid = resolve(r, scf(3), coarse, false), end = resolve(r, scf(3), fine, true);
+        check(near(find(mid, Metric::bsh_residual)->effective, 5e-4), "intermediate: a written target is floored");
+        check(near(find(end, Metric::bsh_residual)->effective, 1e-6), "final: a written target is kept as written");
+        check(near(find(end, Metric::density_change)->effective, 5e-4), "an unwritten metric keeps its level default");
+        check(find(end, Metric::energy_change) && near(find(end, Metric::energy_change)->effective, 1e-7)
+                  && end.criteria.size() == 3, "a written energy change becomes a criterion");
+        Request loose; loose.targets[Metric::bsh_residual] = 1e-2;
+        check(near(find(resolve(loose, scf(3), fine, true), Metric::bsh_residual)->effective, 1e-2),
+              "a written target above the default is kept as written");
+    }
 
     // ---- The floor ----
     {

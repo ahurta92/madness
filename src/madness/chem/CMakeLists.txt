@@ -291,7 +291,9 @@ add_unittests(chem "test_scf_run.cc" "MADchem" "unittests;long")
       LABELS "unittests;short" TIMEOUT 120)
   endforeach()
   # Curated scientific controls use unchanged QC decks/references. Coarse Li is
-  # intentionally incomplete; refining the representation must meet the request.
+  # intentionally incomplete against a written residual of 1e-4 (its default at
+  # [1e-4] is 5e-4, which it meets); refining the representation must meet the
+  # default request.
   foreach(variant IN ITEMS hybrid water coarse refined kinetic invalid_stage)
     if(NOT TARGET Libxc::xc AND variant MATCHES "^(hybrid|coarse|refined)$")
       continue()
@@ -301,7 +303,7 @@ add_unittests(chem "test_scf_run.cc" "MADchem" "unittests;long")
     elseif(variant STREQUAL "water")
       set(default_args --case=scf_h2o_hf)
     elseif(variant STREQUAL "coarse")
-      set(default_args --case=scf_li_tpss --expect-limit=true)
+      set(default_args --case=scf_li_tpss --expect-limit=true --bsh_residual=1e-4)
     elseif(variant STREQUAL "refined")
       set(default_args --case=scf_li_tpss --protocol=1e-6)
     elseif(variant STREQUAL "kinetic")

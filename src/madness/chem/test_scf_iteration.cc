@@ -56,18 +56,18 @@ void exercise(World& world, int atom, const std::string& xc, bool preflight_only
           model.at(it::Metric::density_change).floor_factor == 5.0, // one atom: max(5, 1)
           "density keeps max(5, natom); energy and kinetic use the shared floor factor");
     check(!model.at(it::Metric::kinetic_change).default_criterion &&
-          model.at(it::Metric::kinetic_change).default_target == 1e-5, "kinetic is a criterion only when written");
+          !model.at(it::Metric::energy_change).default_criterion, "energy and kinetic are criteria only when written");
+    // Unwritten targets follow the legacy rule: 5 * max(tau, 1e-4) for the
+    // residual, max(5, natom) * max(tau, 1e-4) for the density (one atom here).
     const auto final_defaults = it::resolve({}, model, {1e-6, 6}, true);
-    check(final_defaults.criteria.size() == 3, "three default criteria");
-    near(final_defaults.criteria[0].effective, 1e-4, "residual default above the fine floor");
-    near(final_defaults.criteria[1].effective, 1e-4, "physical spin density default");
-    near(final_defaults.criteria[2].effective, 1e-5, "physical total energy default");
-    const auto coarse_final = it::resolve({}, model, {1e-4, 6}, true);
-    near(coarse_final.criteria[0].effective, 1e-4, "a coarse final level judges the BSH default as written");
-    near(coarse_final.criteria[2].effective, 1e-5, "a coarse final level judges the energy default as written");
+    check(final_defaults.criteria.size() == 2, "two default criteria");
+    near(final_defaults.criteria[0].effective, 5e-4, "residual default at a fine final level");
+    near(final_defaults.criteria[1].effective, 5e-4, "physical spin density default at a fine final level");
+    const auto coarse_final = it::resolve({}, model, {1e-3, 6}, true);
+    near(coarse_final.criteria[0].effective, 5e-3, "a coarse final level scales the BSH default");
+    near(coarse_final.criteria[1].effective, 5e-3, "a coarse final level scales the density default");
     const auto coarse_intermediate = it::resolve({}, model, {1e-4, 6}, false);
-    near(coarse_intermediate.criteria[0].effective, 5e-4, "an intermediate level raises BSH to its floor");
-    near(coarse_intermediate.criteria[2].effective, 1e-5, "energy change has no floor");
+    near(coarse_intermediate.criteria[0].effective, 5e-4, "an intermediate level at 1e-4");
     auto r = request(1);
     auto strict = r; strict.floor_factor = 0.0; // never relaxed: zero targets stay zero
     const it::ExpectedTask task{"scf", name + "-scientific-context", {"ground"}};

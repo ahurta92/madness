@@ -51,8 +51,35 @@ int main(int argc, char** argv) {
                 protocol = {std::stod(options.value("protocol"))};
                 scf.param.set_user_defined_value("protocol", protocol);
             }
-            // The model supplies the three default criteria; kinetic change is a
-            // criterion only with a written target (its model default here).
+            // Unwritten targets follow the legacy rule at every level: residual
+            // 5 * max(tau, 1e-4), density max(5, natom) * max(tau, 1e-4); energy
+            // and kinetic change are criteria only when written.
+            {
+                const auto model = scf.iteration_model();
+                const double density_factor = std::max(5.0, double(molecule.natom()));
+                const auto near = [](double a, double b) { return std::abs(a - b) <= 1e-15 * b; };
+                for (const std::vector<double>& ladder : {std::vector<double>{1e-3}, std::vector<double>{1e-4},
+                                                          std::vector<double>{1e-4, 1e-6}})
+                    for (std::size_t i = 0; i < ladder.size(); ++i) {
+                        const auto s = it::resolve({}, model, {ladder[i], 6}, i + 1 == ladder.size(), "ground state");
+                        const double d = std::max(ladder[i], 1e-4);
+                        bool ok = s.criteria.size() == 2;
+                        for (const auto& c : s.criteria)
+                            ok = ok && (c.metric == it::Metric::bsh_residual ? near(c.effective, 5 * d)
+                                      : c.metric == it::Metric::density_change && near(c.effective, density_factor * d));
+                        if (!ok) { ++failures; std::cerr << "default rule failed at level " << ladder[i] << '\n'; }
+                    }
+                it::Request written;
+                written.targets[it::Metric::energy_change] = 1e-6;
+                written.targets[it::Metric::bsh_residual] = 1e-6;
+                const auto s = it::resolve(written, model, {1e-6, 6}, true, "ground state");
+                bool ok = s.criteria.size() == 3;
+                for (const auto& c : s.criteria)
+                    if (c.metric != it::Metric::density_change) ok = ok && near(c.effective, 1e-6);
+                if (!ok) { ++failures; std::cerr << "written targets are not judged as written\n"; }
+            }
+            // Kinetic change is a criterion only with a written target (its
+            // model default here).
             it::Request request;
             if (options.key_exists("kinetic-required"))
                 request.targets[it::Metric::kinetic_change] =
