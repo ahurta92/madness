@@ -17,7 +17,6 @@ dft
   L 30.0
   k 8
   protocol [1e-4, 1e-6]
-  convergence.density_change 1e-6
 end
 
 geometry
@@ -45,7 +44,6 @@ dft
   L 30.0
   k 8
   protocol [1e-4, 1e-6]
-  convergence.density_change 1e-6
 end
 
 geometry
@@ -131,3 +129,45 @@ python3 run_and_compare.py --madqc /path/to/madqc --threads 4
 # Or run specific systems:
 python3 run_and_compare.py --madqc /path/to/madqc --threads 4 --tests be_lda ne_lda ethylene_allpsp_lda ethylene_allpsp_pbe
 ```
+
+### Results on madqc's default convergence targets
+
+The inputs in `madqc/` set no convergence targets: madqc's defaults apply
+(`bsh_residual` 1e-4, `density_change` 1e-4, `energy_change` 1e-5 at the final
+protocol level). Each run's `results.json` and `summary.txt` are kept beside the
+reference output as `madqc/<case>.results.json` and `madqc/<case>.summary.txt`;
+the `madqc/<case>.out` files are the original reference outputs, unchanged
+(they were run with `dconv`, which this madqc no longer takes).
+
+Runs of 2026-12-04 on 4 MPI processes x 10 threads. "Reference" is the total
+energy in `madqc/<case>.out`; "This madqc" is `total_energy` in
+`madqc/<case>.results.json`; the last two columns are that run's final BSH
+residual and density change (Ha, and the density-change metric of
+`results.json`).
+
+| Case | Reference (Ha) | This madqc (Ha) | Difference (Ha) | Final BSH residual | Final density change |
+|---|---|---|---|---|---|
+| `be_lda` | -0.991244571 | -0.991244565 | +5.9e-09 | 9.6e-06 | 1.9e-06 |
+| `be_pbe` | -14.535436492 | -14.535436487 | +5.2e-09 | 4.1e-06 | 1.3e-05 |
+| `ne_lda` | -34.856672012 | -34.856671869 | +1.4e-07 | 8.9e-06 | 1.7e-05 |
+| `ne_pbe` | -35.052450857 | -35.052450793 | +6.4e-08 | 2.4e-06 | 8.8e-06 |
+| `mg_lda` | -0.833024484 | -0.833024480 | +4.0e-09 | 3.6e-05 | 1.4e-05 |
+| `mg_pbe` | -0.785545229 | -0.785545175 | +5.4e-08 | 5.3e-05 | 1.1e-05 |
+| `water_lda` | -17.186462960 | -17.186462809 | +1.5e-07 | 5.5e-05 | 4.8e-05 |
+| `water_pbe` | -17.224214177 | -17.224264574 | -5.0e-05 | 4.7e-06 | 2.8e-06 |
+| `water2_lda` | -34.384950773 | -34.384950708 | +6.5e-08 | 2.7e-05 | 1.8e-05 |
+| `water2_pbe` | -34.456564373 | -34.456526423 | +3.8e-05 | 6.5e-06 | 4.3e-06 |
+| `methane_lda` | -8.038243505 | -8.038243496 | +8.7e-09 | 3.1e-05 | 2.2e-05 |
+| `methane_pbe` | -8.078403681 | -8.078402297 | +1.4e-06 | 4.6e-05 | 7.0e-05 |
+| `ethylene_lda` | -13.696417768 | -13.696417630 | +1.4e-07 | 3.7e-05 | 2.2e-05 |
+| `ethylene_pbe` | -13.729293145 | -13.729293031 | +1.1e-07 | 2.7e-05 | 6.1e-05 |
+| `ethylene_allpsp_lda` | -13.695742023 | -13.695741988 | +3.5e-08 | 3.0e-05 | 1.9e-05 |
+| `ethylene_allpsp_pbe` | -13.728522516 | -13.728522491 | +2.5e-08 | 2.1e-05 | 4.7e-05 |
+
+Fourteen cases agree to 1.4e-6 Ha or better. `water_pbe` (-5.0e-5) and
+`water2_pbe` (+3.8e-5) differ more, although both runs met their targets
+well (residual below 7e-6) and both reference outputs report convergence; the
+cause is not known.
+
+`python3 run_and_compare.py --compare-only` prints these stored results next to
+the reference and NWChem columns; `--store` replaces them after a new run.

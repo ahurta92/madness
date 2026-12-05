@@ -1,0 +1,31 @@
+madqc summary
+  code      a3d2b2d34-dirty
+  launched  2026-12-05 00:07 UTC
+  run       4 processes x 10 threads
+
+Ground state (moldft, lda), level 1.0e-06 k 8
+  start     guess
+  reached   bsh_residual 2.74e-05   density_change 1.78e-05   energy_change 7.52e-07
+  targets   bsh_residual 1.00e-04   density_change 1.00e-04   energy_change 1.00e-05
+
+  property      value         units
+  total_energy  -34.38495071  hartree
+
+  energy_components (hartree)
+  term                  value
+  kinetic               27.67668368
+  nuclear_attraction    -136.04273895
+  coulomb               54.37504157
+  exchange_correlation  -8.29391749
+  nuclear_repulsion     25.61390772
+
+  orbital_energies (hartree)
+  spin   orbital  value
+  alpha  0        -0.70694677
+  alpha  1        -0.66038952
+  alpha  2        -0.70699900
+  alpha  3        -0.65429531
+  alpha  4        -0.36626960
+  alpha  5        -0.38267513
+  alpha  6        -0.37128630
+  alpha  7        -0.25125414

@@ -12,9 +12,20 @@ Usage:
 
   # Run madqc on a subset of tests:
   python3 run_and_compare.py --madqc /path/to/madqc --tests be_lda ne_pbe water_lda water_pbe
+
+  # Run under MPI and store each run's results.json and summary.txt beside the
+  # reference outputs (madqc/<test>.results.json, madqc/<test>.summary.txt):
+  python3 run_and_compare.py --madqc /path/to/madqc --ranks 4 --store
+
+madqc writes its results to <prefix>/results.json (prefix: the input's base
+name). A run is read from there; the stdout parser is kept for the reference
+outputs in madqc/*.out, which predate results.json. With stored results present,
+--compare-only adds them to the table: our energy, the difference from the
+reference, and our final BSH residual and density change.
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -75,6 +86,39 @@ def parse_madqc_output(filepath):
     evals = re.findall(r"alpha eigenvalues\n\[\*\]\s+([^\n]+)", text)
     if evals:
         data["eigenvalues"] = [float(x) for x in evals[-1].split()]
+    return data
+
+
+def parse_madqc_results(filepath):
+    """The ground state's total energy, energy components and final convergence
+    metrics from a madqc results.json; None when the file is missing or the
+    energy is not complete."""
+    if not os.path.exists(filepath):
+        return None
+    with open(filepath, "r", encoding="utf-8") as f:
+        results = json.load(f)
+    entry = next((e for e in results.get("calculations", []) if e.get("calculation_id") == "ground_state"), None)
+    if not entry:
+        return None
+    props = entry.get("properties", {})
+    total = props.get("total_energy", {})
+    if total.get("status") != "complete":
+        return None
+    data = {"total": float(total["value"])}
+    names = {"kinetic": "kinetic", "nuclear_attraction": "nuclear_attraction", "coulomb": "coulomb",
+             "exchange_correlation": "xc", "nuclear_repulsion": "nuclear_repulsion"}
+    components = props.get("energy_components", {})
+    if components.get("status") == "complete":
+        for key, value in components["value"].items():
+            if key in names:
+                data[names[key]] = float(value)
+    state = entry.get("state_metrics", {}).get("ground_state", {})
+    values = state.get("subjects", {}).get("ground", {}).get("values", {})
+    for key in ("bsh_residual", "density_change", "energy_change"):
+        if key in values:
+            data[key] = float(values[key])
+    data["updates"] = state.get("updates")
+    data["status"] = state.get("status")
     return data
 
 
@@ -157,6 +201,14 @@ def main():
         default=int(os.environ.get("MAD_NUM_THREADS", "4")),
         help="Number of MADNESS threads (MAD_NUM_THREADS) to use when running madqc to avoid core oversubscription (default: 4)",
     )
+    parser.add_argument("--ranks", type=int, default=1, help="MPI processes per madqc run (default: 1)")
+    parser.add_argument("--mpiexec", default="mpiexec", help="MPI launcher used when --ranks > 1")
+    parser.add_argument(
+        "--store",
+        action="store_true",
+        help="Copy each run's results.json and summary.txt to madqc/<test>.results.json and "
+        "madqc/<test>.summary.txt, beside the reference outputs",
+    )
     args = parser.parse_args()
 
     script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -198,11 +250,19 @@ def main():
 
             print(f"Running {test:<14} ... ", end="", flush=True)
             with open(out_dst, "w", encoding="utf-8") as out_f:
-                proc = subprocess.run([madqc_bin, f"{test}.in"], cwd=job_dir, env=env, stdout=out_f, stderr=subprocess.STDOUT)
+                launch = [args.mpiexec, "-n", str(args.ranks)] if args.ranks > 1 else []
+                proc = subprocess.run(launch + [madqc_bin, f"{test}.in"], cwd=job_dir, env=env, stdout=out_f, stderr=subprocess.STDOUT)
             if proc.returncode != 0:
                 print(f"FAILED (exit code {proc.returncode})")
                 return 1
-            parsed = parse_madqc_output(out_dst)
+            parsed = parse_madqc_results(os.path.join(job_dir, test, "results.json"))
+            if parsed is None:
+                parsed = parse_madqc_output(out_dst)  # a build that predates results.json
+            if args.store:
+                for name, suffix in (("results.json", "results.json"), ("summary.txt", "summary.txt")):
+                    src = os.path.join(job_dir, test, name)
+                    if os.path.exists(src):
+                        shutil.copyfile(src, os.path.join(madqc_dir, f"{test}.{suffix}"))
             if not parsed or "total" not in parsed:
                 print("FAILED (could not parse total energy)")
                 return 1
@@ -215,6 +275,10 @@ def main():
         f"{'Test':<20} {'E(madqc ref) [Ha]':>18} {'E(NWChem pspw) [Ha]':>20} "
         f"{'dE(madqc-NWChem)':>17} {'V_nl(madqc)':>13} {'V_nl(NWChem)':>13}"
     )
+    stored = {t: parse_madqc_results(os.path.join(madqc_dir, f"{t}.results.json")) for t in args.tests}
+    show_stored = args.compare_only and any(stored.values())
+    if show_stored:
+        header += f" {'E(stored) [Ha]':>18} {'dE(stored-ref)':>15} {'bsh':>9} {'drho':>9}"
     if not args.compare_only:
         header += f" {'dE(run-ref)':>13} {'Status':>8}"
     print(header)
@@ -232,6 +296,13 @@ def main():
         vnl_nwc = ref_nwchem.get("nonlocal_psp", float("nan")) if ref_nwchem else float("nan")
 
         row = f"{test:<20} {e_mad:18.8f} {e_nwc:20.8f} {de_nw:+17.8f} {vnl_mad:13.8f} {vnl_nwc:13.8f}"
+        if show_stored:
+            ours = stored.get(test)
+            if ours:
+                row += (f" {ours['total']:18.8f} {ours['total'] - e_mad:+15.2e}"
+                        f" {ours.get('bsh_residual', float('nan')):9.2e} {ours.get('density_change', float('nan')):9.2e}")
+            else:
+                row += f" {'-':>18} {'-':>15} {'-':>9} {'-':>9}"
         if not args.compare_only:
             e_run = run_results[test]["total"]
             de_ref = e_run - e_mad

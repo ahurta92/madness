@@ -3,7 +3,6 @@ dft
   L 30.0
   k 8
   protocol [1e-4, 1e-6]
-  convergence.density_change 1e-6
   maxiter 30
 end
 

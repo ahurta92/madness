@@ -1,0 +1,108 @@
+{
+  "calculations": [
+    {
+      "application": "moldft",
+      "calculation_id": "ground_state",
+      "citations": {
+        "dftd3": false,
+        "libxc": true,
+        "pcm": false
+      },
+      "convergence": {
+        "bsh_residual": 2.36e-06,
+        "density_change": 8.76e-06,
+        "energy_change": 1.36e-07
+      },
+      "model": "pbe",
+      "properties": {
+        "energy_components": {
+          "status": "complete",
+          "units": "hartree",
+          "value": {
+            "coulomb": 31.147256455635496,
+            "exchange_correlation": -5.984912501276561,
+            "kinetic": 28.18636370348512,
+            "nuclear_attraction": -90.43398568022064,
+            "nuclear_repulsion": 0.0
+          },
+          "value_type": "real"
+        },
+        "orbital_energies": {
+          "definitions": {
+            "homo_energy": "the highest of the occupied orbital energies, per spin when the property has beta energies; present only when the energies are canonical (not localized) or each spin has at most one occupied orbital"
+          },
+          "derived": {
+            "homo_energy": -0.4829008485727959
+          },
+          "derived_units": {
+            "homo_energy": "hartree"
+          },
+          "occupied": {
+            "alpha": 4
+          },
+          "orbitals": "canonical",
+          "status": "complete",
+          "units": "hartree",
+          "value": {
+            "alpha": [
+              -1.3951401036411908,
+              -0.4829008486697628,
+              -0.4829008485727959,
+              -0.4829008486282156
+            ]
+          },
+          "value_type": "real"
+        },
+        "total_energy": {
+          "status": "complete",
+          "units": "hartree",
+          "value": -35.05245079268852,
+          "value_type": "real"
+        }
+      },
+      "protocol": {
+        "k": 8,
+        "threshold": 1e-08
+      },
+      "start": {
+        "from": "guess"
+      },
+      "state_metrics": {
+        "ground_state": {
+          "protocol": {
+            "k": 8,
+            "threshold": 1e-08
+          },
+          "status": "complete",
+          "subjects": {
+            "ground": {
+              "availability": {},
+              "values": {
+                "bsh_residual": 2.3577523828789724e-06,
+                "density_change": 8.758510726379496e-06,
+                "energy_change": 1.3567101575517881e-07,
+                "kinetic_change": 0.00010278226302062876
+              }
+            }
+          },
+          "updates": 2
+        }
+      },
+      "targets": {
+        "bsh_residual": 0.0001,
+        "density_change": 0.0001,
+        "energy_change": 1e-05
+      }
+    }
+  ],
+  "provenance": {
+    "archive_io": "native",
+    "code_version": "a3d2b2d34f52ee0ae10443c2f96a23448c59b7be-dirty",
+    "launched_at": "2026-12-05T00:09:16.702Z",
+    "mpi_processes": 4,
+    "pseudopotential_file": "/home/ahurtado/projects/madness/src/madness/chem/gth_pbe.xml",
+    "pseudopotential_functional": "PBE",
+    "threads_per_process": 10
+  },
+  "version": 7
+}

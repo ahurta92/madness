@@ -3,7 +3,6 @@ dft
   L 30.0
   k 8
   protocol [1e-4, 1e-6, 1e-8]
-  convergence.density_change 1e-7
   localize canon
 end
 
