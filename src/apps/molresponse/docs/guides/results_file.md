@@ -196,7 +196,9 @@ described. The property's `units` and `definitions` carry a `seed_match` entry.
 - `convergence` is the worst measured value of every metric that has a
   target in the entry's `targets` (`bsh_residual`, `density_change`, and
   `energy_change` where the ground state or an excited root has an energy
-  target), over every state the value was computed from, at the final level,
+  target; the ground state has one only when the input writes
+  `convergence.energy_change`, and its measured energy change is in
+  `state_metrics` either way), over every state the value was computed from, at the final level,
   taken from `state_metrics`, written to three significant figures
   (`state_metrics` and every property value keep full precision). For a value
   of an excited root, that root's own metrics count. **It is a measurement of
@@ -352,8 +354,8 @@ madqc summary
   run       1 process x 16 threads
 
 Ground state (moldft, hf), level 1.0e-04 k 6
-  reached   bsh_residual 2.16e-05   density_change 2.79e-05   energy_change 2.73e-08
-  targets   bsh_residual 5.00e-04   density_change 1.00e-04   energy_change 1.00e-05
+  reached   bsh_residual 2.16e-05   density_change 2.79e-05
+  targets   bsh_residual 5.00e-04   density_change 5.00e-04
 
   property      value        units
   total_energy  -1.13359355  hartree

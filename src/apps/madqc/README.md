@@ -80,7 +80,6 @@ dft
     xc hf
     protocol [1e-4, 1e-6]
     maxiter 30
-    convergence.criteria [bsh_residual, density_change, energy_change]
     convergence.bsh_residual 5e-4
     convergence.density_change 1e-4
     convergence.energy_change 1e-6
@@ -88,7 +87,19 @@ end
 ```
 
 Tolerances are explicit metric requests, not aliases for the retired SCF
-`dconv`/`econv` inputs. Protocol changes carry orbitals forward, rebuild the
+`dconv`/`econv` inputs. A written target is judged as written: at an
+intermediate protocol level it is raised to the floor (`floor_factor` times the
+level's threshold), and at the final level it is kept, with a warning when it
+is below the floor. Writing a target makes that metric a criterion.
+
+With no target written, the SCF follows the old rule at every level, the final
+one included: with `tau` the level's threshold and `D = max(tau, 1e-4)`, the BSH
+residual must fall below `5 * D` and each spin-density change below
+`max(5, natom) * D`. A single coarse level `[1e-3]` thus converges at `5e-3`,
+and `[1e-4, 1e-6]` at `5e-4` on both levels. Energy and kinetic change are
+measured and reported but are criteria only when written. These are interim
+defaults that reproduce the old behaviour; measured defaults are a separate,
+later decision. Protocol changes carry orbitals forward, rebuild the
 operators and reset KAIN and comparison history. Missing history is reported
 as unavailable, never as a zero change. The final requested representation must
 be reached even if an earlier protocol meets the requested tolerances.

@@ -320,6 +320,16 @@ This revision does not invent a virtual eigenvalue-change convergence metric.
 
 ## Ordinary SCF — initial default validation, 2026-11-18
 
+**Superseded on 2026-12-04.** The fixed defaults below (`1e-4`, `1e-4`, `1e-5`
+with energy change required) dropped the old factor of 5, added a test the old
+rule never used, and did not scale with the protocol level. Unwritten SCF
+targets now follow the legacy rule at every level: BSH residual
+`5 * max(tau, 1e-4)`, density change `max(5, natom) * max(tau, 1e-4)`; energy
+and kinetic change are measured but required only when written. Frozen-occupied
+virtuals use the same residual rule. These are interim defaults that reproduce
+the old behaviour; see [madqc-legacy-convergence.md](madqc-legacy-convergence.md).
+The table below is kept as the record of the earlier calibration.
+
 The shared C++ adapter now supplies absolute defaults of `1e-4` for the maximum
 raw BSH residual and maximum per-spin density change, and `1e-5` hartree for
 physical total-energy and kinetic-energy change. The initial requested criteria

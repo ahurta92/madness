@@ -38,6 +38,19 @@ Sources: [`SCF::engine_check_limits`](../../src/madness/chem/SCF.h#L402),
 [frozen virtual check](../../src/madness/chem/SCF.cc#L2717),
 [`ConvergencePolicy::effective_for_thresh`, `fd_leg_converged`, `es_root_within`](../../src/apps/molresponse/solvers/convergence_policy.hpp#L321).
 
+## Current SCF defaults (2026-12-04)
+
+With no target written, ordinary SCF now uses the ordinary-SCF row above with
+`d = 1e-4` (the old `dconv` default) at every protocol level, the final one
+included, and frozen-occupied SCF uses its row likewise. Energy and kinetic
+change are measured and reported; they are criteria only when written. A written
+target is judged as written (raised to the floor at an intermediate level, kept
+at the final level). These are **interim** defaults chosen to reproduce the old
+behaviour; measured defaults are a later, separate decision. The response
+solvers' defaults are not changed by this: they remain fixed at `5e-4` for every
+level (driven: BSH and density, scaled; excited: BSH, density and excitation-energy
+change, plain), unlike the legacy `5 * max(tau, 100 * min(protocol))`.
+
 ## Defaults and measurement conventions matter
 
 **SCF.** The registered legacy `dconv` default is `1e-4`; `econv` is `1e-5`,
