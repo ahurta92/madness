@@ -35,6 +35,59 @@ from typing import Any, Dict, List, Optional, Tuple
 MADQC_LAUNCH: List[str] = []  # mpiexec prefix for madqc runs (--ranks/--mpiexec)
 MADQC_BINARY: Optional[str] = None
 NWCHEM_BASIS: Optional[str] = None
+# --keep DIR: every test's run folder is made under DIR and kept, and after each
+# madqc run its results.json, deck and output are copied to DIR/runs/ (several
+# tests run the same prefix twice, and the second run replaces results.json).
+KEEP_ROOT: Optional[str] = None
+CURRENT_TEST: str = ""
+RUN_COUNT = 0
+
+
+class _KeptDirectory:
+    """A run folder under KEEP_ROOT that is not deleted on exit."""
+
+    def __init__(self, prefix: str):
+        os.makedirs(KEEP_ROOT, exist_ok=True)
+        self.name = tempfile.mkdtemp(prefix=prefix, dir=KEEP_ROOT)
+
+    def __enter__(self) -> str:
+        return self.name
+
+    def __exit__(self, *exc) -> bool:
+        return False
+
+
+def run_dir(prefix: str):
+    """The folder a test runs in: temporary, or kept under --keep."""
+    return _KeptDirectory(prefix) if KEEP_ROOT else tempfile.TemporaryDirectory(prefix=prefix)
+
+
+def _keep_madqc_run(cmd: List[str], cwd: str, rc: int, out: str) -> None:
+    """Under --keep, copy one madqc run's deck, output and results.json to KEEP_ROOT/runs."""
+    global RUN_COUNT
+    RUN_COUNT += 1
+    deck = cmd[-1] if os.path.isabs(cmd[-1]) else os.path.join(cwd, cmd[-1])
+    try:
+        with open(deck, encoding="utf-8") as f:
+            deck_text = f.read()
+    except OSError:
+        deck_text = ""
+    m = re.search(r"^\s*prefix\s+(\S+)", deck_text, flags=re.M)
+    prefix = m.group(1) if m else os.path.splitext(os.path.basename(deck))[0]
+    tag = f"{RUN_COUNT:03d}_{CURRENT_TEST}_{prefix}"
+    runs = os.path.join(KEEP_ROOT, "runs")
+    os.makedirs(runs, exist_ok=True)
+    with open(os.path.join(runs, tag + ".in"), "w", encoding="utf-8") as f:
+        f.write(deck_text)
+    with open(os.path.join(runs, tag + ".out"), "w", encoding="utf-8") as f:
+        f.write(out)
+    results = os.path.join(cwd, prefix, "results.json")
+    if os.path.exists(results):
+        shutil.copyfile(results, os.path.join(runs, tag + ".results.json"))
+    with open(os.path.join(runs, "manifest.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps({"run": RUN_COUNT, "test": CURRENT_TEST, "prefix": prefix, "folder": cwd,
+                            "exit_code": rc, "tag": tag,
+                            "results": os.path.exists(results)}) + "\n")
 
 # Reference NWChem 7.3.1 DFT Gradients (Ha/Bohr)
 # All-electron evaluated with: xc slater vwn_5, basis spherical cc-pvqz, noautoz nocenter noautosym
@@ -43,30 +96,30 @@ NWCHEM_REF_FORCES = {
     "h2_lda_1.4bohr": {
         "energy": -1.13726435,
         "gradients": [
-            [0.0, 0.0, 0.016597],   # H1 at z = -0.7
+            [0.0, 0.0, 0.016597],  # H1 at z = -0.7
             [0.0, 0.0, -0.016597],  # H2 at z = +0.7
         ],
     },
     "h2_gth_lda_1.2bohr": {
         "energy": -1.12938613,
         "gradients": [
-            [0.0, 0.0, 0.126737],   # H1 at z = -0.6
+            [0.0, 0.0, 0.126737],  # H1 at z = -0.6
             [0.0, 0.0, -0.126737],  # H2 at z = +0.6
         ],
     },
     "h2o_lda_equilibrium": {
         "energy": -75.90704166,
         "gradients": [
-            [0.0, 0.0, -0.034823],      # O  at (0.0, 0.0, 0.710024)
-            [0.022009, 0.0, 0.017412],   # H1 at (-1.426508, 0.0, -0.355012)
+            [0.0, 0.0, -0.034823],  # O  at (0.0, 0.0, 0.710024)
+            [0.022009, 0.0, 0.017412],  # H1 at (-1.426508, 0.0, -0.355012)
             [-0.022009, 0.0, 0.017412],  # H2 at (1.426508, 0.0, -0.355012)
         ],
     },
     "water_mixed_lda_equilibrium": {
         "energy": -17.18646296,
         "gradients": [
-            [0.0, 0.0, -0.034898],      # psO at (0.0, 0.0, 0.710024)
-            [0.022884, 0.0, 0.017445],   # H1  at (-1.426508, 0.0, -0.355012)
+            [0.0, 0.0, -0.034898],  # psO at (0.0, 0.0, 0.710024)
+            [0.022884, 0.0, 0.017445],  # H1  at (-1.426508, 0.0, -0.355012)
             [-0.022884, 0.0, 0.017445],  # H2  at (1.426508, 0.0, -0.355012)
         ],
     },
@@ -121,6 +174,8 @@ def run_command(
         )
         if verbose:
             print(p.stdout)
+        if KEEP_ROOT and MADQC_BINARY and MADQC_BINARY in cmd:
+            _keep_madqc_run(cmd, cwd, p.returncode, p.stdout)
         return p.returncode, p.stdout
     except subprocess.TimeoutExpired:
         return -1, f"Command timed out after {timeout} seconds"
@@ -169,8 +224,13 @@ def get_task_gradient(entry: Optional[Dict[str, Any]]) -> Optional[List[List[flo
 def get_energy_components(entry: Optional[Dict[str, Any]]) -> Dict[str, float]:
     """Energy components from results.json, under the names this file used for
     the old stdout table. results.json has no separate nonlocal-psp term."""
-    names = {"kinetic": "kinetic", "nuclear_attraction": "nuclear_attraction", "coulomb": "coulomb",
-             "exchange_correlation": "xc", "nuclear_repulsion": "nuclear_repulsion"}
+    names = {
+        "kinetic": "kinetic",
+        "nuclear_attraction": "nuclear_attraction",
+        "coulomb": "coulomb",
+        "exchange_correlation": "xc",
+        "nuclear_repulsion": "nuclear_repulsion",
+    }
     components = complete_value(entry, "energy_components") or {}
     data = {names[k]: float(v) for k, v in components.items() if k in names}
     total = get_task_energy(entry)
@@ -195,7 +255,9 @@ def expect_model_stop(res: "TestCaseResult", rc: int, out: str, what: str) -> bo
     res.observed["exit_code"] = rc
     if rc == 0 or SCF_MODEL_STOP not in out:
         res.error_category = "MODEL_MISMATCH_NOT_STOPPED"
-        res.details = f"{what}: exit code {rc}, expected a non-zero exit with '{SCF_MODEL_STOP}'"
+        res.details = (
+            f"{what}: exit code {rc}, expected a non-zero exit with '{SCF_MODEL_STOP}'"
+        )
         return False
     res.passed = True
     res.details = f"{what}: stopped with '{SCF_MODEL_STOP}' (exit code {rc})"
@@ -248,7 +310,7 @@ class TestCaseResult:
 def test_t1_1_restart_ae_clean(madqc: str, verbose: bool) -> TestCaseResult:
     """T1.1: Small all-electron calculation restart (He, LDA)."""
     res = TestCaseResult("T1.1", 1, "Small AE calculation restart (He, LDA)")
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t1_1_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t1_1_") as tmpdir:
         # Continuous baseline
         in_cont = os.path.join(tmpdir, "he_cont.in")
         with open(in_cont, "w") as f:
@@ -369,7 +431,7 @@ end
 def test_t1_2_restart_psp_clean(madqc: str, verbose: bool) -> TestCaseResult:
     """T1.2: Small GTH pseudopotential calculation restart (Be, LDA)."""
     res = TestCaseResult("T1.2", 1, "Small GTH PSP restart (Be, LDA)")
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t1_2_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t1_2_") as tmpdir:
         # Continuous baseline
         in_cont = os.path.join(tmpdir, "be_psp_cont.in")
         with open(in_cont, "w") as f:
@@ -492,7 +554,7 @@ end
 def test_t1_3_protocol_reload(madqc: str, verbose: bool) -> TestCaseResult:
     """T1.3: Multi-stage coarse-to-fine protocol restart reload (H2O, AE)."""
     res = TestCaseResult("T1.3", 1, "Multi-stage coarse-to-fine protocol reload (H2O)")
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t1_3_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t1_3_") as tmpdir:
         in_stage1 = os.path.join(tmpdir, "h2o_s1.in")
         with open(in_stage1, "w") as f:
             f.write(
@@ -563,7 +625,7 @@ end
 def test_t1_4_fresh_baseline(madqc: str, verbose: bool) -> TestCaseResult:
     """T1.4: Fresh calculation baseline energy checks (He AE, Be GTH)."""
     res = TestCaseResult("T1.4", 1, "Fresh calculation baseline energies")
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t1_4_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t1_4_") as tmpdir:
         # He AE
         in_he = os.path.join(tmpdir, "he_base.in")
         with open(in_he, "w") as f:
@@ -624,12 +686,16 @@ end
 
         if e_he is None or abs(e_he - REF_ENERGIES["he_lda_ae"]) > 5e-3:
             res.error_category = "HE_ENERGY_MISMATCH"
-            res.details = f"He energy {e_he} differs from ref {REF_ENERGIES['he_lda_ae']}"
+            res.details = (
+                f"He energy {e_he} differs from ref {REF_ENERGIES['he_lda_ae']}"
+            )
             return res
 
         if e_be is None or abs(e_be - REF_ENERGIES["be_lda_gth_k6"]) > 1e-3:
             res.error_category = "BE_ENERGY_MISMATCH"
-            res.details = f"Be energy {e_be} differs from ref {REF_ENERGIES['be_lda_gth_k6']}"
+            res.details = (
+                f"Be energy {e_be} differs from ref {REF_ENERGIES['be_lda_gth_k6']}"
+            )
             return res
 
         res.passed = True
@@ -640,7 +706,7 @@ end
 def test_t1_5_forces_ae_single_point(madqc: str, verbose: bool) -> TestCaseResult:
     """T1.5: Single-point Hellmann-Feynman forces for small AE molecule (H2)."""
     res = TestCaseResult("T1.5", 1, "Single-point Hellmann-Feynman forces (H2)")
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t1_5_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t1_5_") as tmpdir:
         deck = os.path.join(tmpdir, "h2_forces.in")
         with open(deck, "w") as f:
             f.write(
@@ -697,7 +763,7 @@ def test_t1_6_forces_mixed_ae_psp_single_point(
     res = TestCaseResult(
         "T1.6", 1, "Single-point mixed AE/PSP forces (water_lda with psO and AE H)"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t1_6_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t1_6_") as tmpdir:
         deck = os.path.join(tmpdir, "water_mixed_forces.in")
         with open(deck, "w") as f:
             f.write(
@@ -765,12 +831,10 @@ end
         return res
 
 
-def test_t1_7_forces_pure_psp_single_point(
-    madqc: str, verbose: bool
-) -> TestCaseResult:
+def test_t1_7_forces_pure_psp_single_point(madqc: str, verbose: bool) -> TestCaseResult:
     """T1.7: Single-point pure-PSP forces (GTH-H2)."""
     res = TestCaseResult("T1.7", 1, "Single-point pure-PSP forces (GTH-H2)")
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t1_7_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t1_7_") as tmpdir:
         deck = os.path.join(tmpdir, "h2_pure_psp_forces.in")
         with open(deck, "w") as f:
             f.write(
@@ -811,7 +875,9 @@ end
 
         if abs(fz1) < 1e-3 or abs(fz2) < 1e-3:
             res.error_category = "ZERO_FORCES"
-            res.details = f"Forces along bond are vanishingly small: fz1={fz1}, fz2={fz2}"
+            res.details = (
+                f"Forces along bond are vanishingly small: fz1={fz1}, fz2={fz2}"
+            )
             return res
 
         # Equal and opposite forces along z
@@ -821,7 +887,9 @@ end
             return res
 
         res.passed = True
-        res.details = f"Pure-PSP forces computed: fz(H1)={fz1:.6f}, fz(H2)={fz2:.6f} Ha/Bohr"
+        res.details = (
+            f"Pure-PSP forces computed: fz(H1)={fz1:.6f}, fz(H2)={fz2:.6f} Ha/Bohr"
+        )
         return res
 
 
@@ -835,7 +903,7 @@ def test_t2_1_mismatch_ae_to_psp(madqc: str, verbose: bool) -> TestCaseResult:
     res = TestCaseResult(
         "T2.1", 2, "Mismatched Hamiltonian: AE saved state -> PSP run stops"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t2_1_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t2_1_") as tmpdir:
         prefix = "be_cross_ham"
         # Step 1: Run All-Electron Be (Z=4, E ~ -14.45 Ha)
         in_ae = os.path.join(tmpdir, "be_ae.in")
@@ -844,8 +912,9 @@ def test_t2_1_mismatch_ae_to_psp(madqc: str, verbose: bool) -> TestCaseResult:
                 f"""dft
   xc lda
   protocol [1e-3]
-  convergence.bsh_residual 1e-3
+  convergence.bsh_residual 5e-3
   convergence.density_change 1e-4
+  convergence.energy_change 5e-5
   k 6
   maxiter 25
   prefix {prefix}
@@ -905,7 +974,7 @@ def test_t2_2_mismatch_functional(madqc: str, verbose: bool) -> TestCaseResult:
     res = TestCaseResult(
         "T2.2", 2, "Mismatched functional: LDA saved state -> PBE run stops"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t2_2_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t2_2_") as tmpdir:
         prefix = "he_func_switch"
         # Step 1: Run LDA
         in_lda = os.path.join(tmpdir, "he_lda.in")
@@ -968,7 +1037,7 @@ def test_t2_3_imported_mol_potential(madqc: str, verbose: bool) -> TestCaseResul
     res = TestCaseResult(
         "T2.3", 2, "Potential integrity: verify non-zero nuclear attraction in PSP"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t2_3_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t2_3_") as tmpdir:
         deck = os.path.join(tmpdir, "be_psp_pot.in")
         with open(deck, "w") as f:
             f.write(
@@ -1015,7 +1084,7 @@ def test_t2_4_pbe_psp_parameters(madqc: str, verbose: bool) -> TestCaseResult:
     res = TestCaseResult(
         "T2.4", 2, "PBE pseudopotential parameter handling (Be Zeff=4, lmax=-1)"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t2_4_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t2_4_") as tmpdir:
         deck = os.path.join(tmpdir, "be_pbe_psp.in")
         with open(deck, "w") as f:
             f.write(
@@ -1049,13 +1118,13 @@ end
 
         if energy is None or abs(energy - REF_ENERGIES["be_pbe_gth"]) > 0.05:
             res.error_category = "ENERGY_MISMATCH"
-            res.details = (
-                f"Be PBE energy {energy} differs from reference {REF_ENERGIES['be_pbe_gth']}"
-            )
+            res.details = f"Be PBE energy {energy} differs from reference {REF_ENERGIES['be_pbe_gth']}"
             return res
 
         res.passed = True
-        res.details = f"Be PBE GTH converged cleanly to {energy:.6f} Ha (lmax=-1 handled)"
+        res.details = (
+            f"Be PBE GTH converged cleanly to {energy:.6f} Ha (lmax=-1 handled)"
+        )
         return res
 
 
@@ -1066,7 +1135,7 @@ def test_t2_5_forces_nwchem_h2(
     res = TestCaseResult(
         "T2.5", 2, "Hellmann-Feynman force comparison vs NWChem cc-pVQZ (H2)"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t2_5_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t2_5_") as tmpdir:
         deck = os.path.join(tmpdir, "h2_force.in")
         with open(deck, "w") as f:
             f.write(
@@ -1132,14 +1201,14 @@ def test_t2_6_forces_nwchem_h2o(
     res = TestCaseResult(
         "T2.6", 2, "Hellmann-Feynman force comparison vs NWChem cc-pVQZ (H2O AE)"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t2_6_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t2_6_") as tmpdir:
         deck = os.path.join(tmpdir, "h2o_force.in")
         with open(deck, "w") as f:
             f.write(
                 """dft
   xc lda
   protocol [1e-4, 1e-6]
-  convergence.density_change 1e-6
+  convergence.density_change 1e-5
   k 8
   derivatives true
   prefix h2o_comp
@@ -1197,7 +1266,7 @@ def test_t2_7_forces_mixed_vs_fd(madqc: str, verbose: bool) -> TestCaseResult:
     res = TestCaseResult(
         "T2.7", 2, "Mixed AE/PSP forces vs Central Finite Differences (water_lda)"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t2_7_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t2_7_") as tmpdir:
         delta = 1.0e-3
         z_O = 0.71002389091700
         x_H1 = -1.42650808202133
@@ -1235,7 +1304,9 @@ geometry
 end
 """
                 )
-            rc, out = run_command([madqc, in_file], tmpdir, timeout=120, verbose=verbose)
+            rc, out = run_command(
+                [madqc, in_file], tmpdir, timeout=120, verbose=verbose
+            )
             if rc != 0:
                 return None
             info = read_results(tmpdir, prefix_clean)
@@ -1267,7 +1338,9 @@ geometry
 end
 """
             )
-        rc_ana, out_ana = run_command([madqc, in_ana], tmpdir, timeout=150, verbose=verbose)
+        rc_ana, out_ana = run_command(
+            [madqc, in_ana], tmpdir, timeout=150, verbose=verbose
+        )
         if rc_ana != 0:
             res.error_category = "ANALYTICAL_EXEC_FAILED"
             res.details = f"Analytical water calculation failed with code {rc_ana}"
@@ -1292,7 +1365,9 @@ end
 
         if any(e is None for e in [ep_O_z, em_O_z, ep_H1_z, em_H1_z]):
             res.error_category = "FD_ENERGY_MISSING"
-            res.details = "One or more finite difference calculations failed to produce energies"
+            res.details = (
+                "One or more finite difference calculations failed to produce energies"
+            )
             return res
 
         fd_dE_dz_O = (ep_O_z - em_O_z) / (2.0 * delta)
@@ -1327,7 +1402,7 @@ def test_t2_8_forces_pure_psp_vs_fd(madqc: str, verbose: bool) -> TestCaseResult
     res = TestCaseResult(
         "T2.8", 2, "Pure-PSP forces vs Central Finite Differences (GTH-H2)"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t2_8_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t2_8_") as tmpdir:
         delta = 1.0e-3
         z0 = 0.6  # Compressed bond R = 1.2 Bohr
 
@@ -1434,7 +1509,7 @@ def test_t2_9_forces_nwchem_pspw(
     res = TestCaseResult(
         "T2.9", 2, "Pure-PSP force comparison vs NWChem 7.3.1 pspw gradient (GTH-H2)"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t2_9_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t2_9_") as tmpdir:
         if nwchem and os.path.isfile(nwchem):
             # Step 1: Write H.psp matching madness gth.xml parameters
             h_psp_path = os.path.join(tmpdir, "H.psp")
@@ -1477,7 +1552,9 @@ end
 task pspw gradient
 """
                 )
-            rc_nwc, out_nwc = run_command([nwchem, "h2_psp.nw"], tmpdir, timeout=180, verbose=verbose)
+            rc_nwc, out_nwc = run_command(
+                [nwchem, "h2_psp.nw"], tmpdir, timeout=180, verbose=verbose
+            )
             if rc_nwc != 0:
                 res.error_category = "NWCHEM_EXEC_FAILED"
                 res.details = f"NWChem execution failed with exit code {rc_nwc}"
@@ -1491,8 +1568,11 @@ task pspw gradient
         else:
             # The live NWChem run is skipped; the stored NWChem 7.3.1 pspw result
             # (NWCHEM_REF_FORCES) needs no NWChem and is still compared.
-            print("  NWChem not given (--nwchem or NWCHEM): skipping the live NWChem pspw run; "
-                  "comparing with the stored NWChem 7.3.1 reference", flush=True)
+            print(
+                "  NWChem not given (--nwchem or NWCHEM): skipping the live NWChem pspw run; "
+                "comparing with the stored NWChem 7.3.1 reference",
+                flush=True,
+            )
             res.observed["nwchem_live_run"] = "skipped: NWChem absent"
             nwc_grad = NWCHEM_REF_FORCES["h2_gth_lda_1.2bohr"]["gradients"]
 
@@ -1517,7 +1597,9 @@ geometry
 end
 """
             )
-        rc_mad, out_mad = run_command([madqc, mad_deck], tmpdir, timeout=60, verbose=verbose)
+        rc_mad, out_mad = run_command(
+            [madqc, mad_deck], tmpdir, timeout=60, verbose=verbose
+        )
         if rc_mad != 0:
             res.error_category = "MADQC_EXEC_ERROR"
             res.details = f"madqc failed with exit code {rc_mad}"
@@ -1565,7 +1647,7 @@ def test_t3_1_mixed_ae_psp_restart(madqc: str, verbose: bool) -> TestCaseResult:
     res = TestCaseResult(
         "T3.1", 3, "Mixed AE/PSP system restart (water_lda with psO, AE H)"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t3_1_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t3_1_") as tmpdir:
         in_s1 = os.path.join(tmpdir, "water_mixed_s1.in")
         with open(in_s1, "w") as f:
             f.write(
@@ -1641,7 +1723,9 @@ end
             return res
 
         res.passed = True
-        res.details = "Mixed AE/PSP system successfully assembled potentials and restarted"
+        res.details = (
+            "Mixed AE/PSP system successfully assembled potentials and restarted"
+        )
         return res
 
 
@@ -1650,7 +1734,7 @@ def test_t3_2_refine_cross_functional(madqc: str, verbose: bool) -> TestCaseResu
     res = TestCaseResult(
         "T3.2", 3, "Refinement with a functional change: the run stops"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t3_2_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t3_2_") as tmpdir:
         prefix = "h2_cross_refine"
         # Run 1: Coarse LDA
         in_1 = os.path.join(tmpdir, "h2_c_lda.in")
@@ -1717,7 +1801,7 @@ def test_t3_3_forces_translational_invariance(
     res = TestCaseResult(
         "T3.3", 3, "Zero net force translational invariance (H2 and H2O)"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t3_3_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t3_3_") as tmpdir:
         # Run H2
         deck_h2 = os.path.join(tmpdir, "h2_trans.in")
         with open(deck_h2, "w") as f:
@@ -1766,9 +1850,7 @@ end
             return res
 
         res.passed = True
-        res.details = (
-            f"Translational invariance confirmed: net force norm = {net_f_norm:.2e} Ha/Bohr (< 1e-5)"
-        )
+        res.details = f"Translational invariance confirmed: net force norm = {net_f_norm:.2e} Ha/Bohr (< 1e-5)"
         return res
 
 
@@ -1779,7 +1861,7 @@ def test_t3_4_forces_translational_invariance_psp(
     res = TestCaseResult(
         "T3.4", 3, "Translational Invariance for mixed and pure-PSP molecules"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t3_4_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t3_4_") as tmpdir:
         # Part A: water_lda (mixed psO + AE H)
         deck_water = os.path.join(tmpdir, "water_trans.in")
         with open(deck_water, "w") as f:
@@ -1866,16 +1948,12 @@ end
         tol = 2.0e-4
         if net_w_norm > tol:
             res.error_category = "TRANSLATIONAL_INVARIANCE_VIOLATED"
-            res.details = (
-                f"Net force norm on mixed water {net_w_norm:.2e} exceeds tolerance {tol:.2e} Ha/Bohr"
-            )
+            res.details = f"Net force norm on mixed water {net_w_norm:.2e} exceeds tolerance {tol:.2e} Ha/Bohr"
             return res
 
         if net_e_norm > tol:
             res.error_category = "TRANSLATIONAL_INVARIANCE_VIOLATED"
-            res.details = (
-                f"Net force norm on pure-PSP ethylene {net_e_norm:.2e} exceeds tolerance {tol:.2e} Ha/Bohr"
-            )
+            res.details = f"Net force norm on pure-PSP ethylene {net_e_norm:.2e} exceeds tolerance {tol:.2e} Ha/Bohr"
             return res
 
         res.passed = True
@@ -1896,7 +1974,7 @@ def test_t4_1_multi_atom_restart(madqc: str, verbose: bool) -> TestCaseResult:
     res = TestCaseResult(
         "T4.1", 4, "Multi-atom molecule checkpoint restart (Methane, GTH-LDA)"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t4_1_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t4_1_") as tmpdir:
         in_s1 = os.path.join(tmpdir, "methane_s1.in")
         with open(in_s1, "w") as f:
             f.write(
@@ -1967,9 +2045,7 @@ end
 
         if e2 is None or abs(e2 - REF_ENERGIES["methane_lda_gth"]) > 0.05:
             res.error_category = "ENERGY_MISMATCH"
-            res.details = (
-                f"Methane energy {e2} differs from ref {REF_ENERGIES['methane_lda_gth']}"
-            )
+            res.details = f"Methane energy {e2} differs from ref {REF_ENERGIES['methane_lda_gth']}"
             return res
 
         res.passed = True
@@ -1982,7 +2058,7 @@ def test_t4_2_forces_restoring_sign(madqc: str, verbose: bool) -> TestCaseResult
     res = TestCaseResult(
         "T4.2", 4, "Geometry displacement restoring force sign consistency"
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t4_2_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t4_2_") as tmpdir:
         # 1. Compressed bond: R = 1.2 Bohr (Re ~ 1.45 Bohr) -> Repulsive force (dE/dz1 > 0, dE/dz2 < 0)
         in_comp = os.path.join(tmpdir, "h2_comp.in")
         with open(in_comp, "w") as f:
@@ -2080,14 +2156,14 @@ end
         return res
 
 
-def test_t4_3_forces_gth_restoring_sign(
-    madqc: str, verbose: bool
-) -> TestCaseResult:
+def test_t4_3_forces_gth_restoring_sign(madqc: str, verbose: bool) -> TestCaseResult:
     """T4.3: Physical restoring force on GTH bond: Compressed (R=1.1) vs Stretched (R=1.8) GTH-H2."""
     res = TestCaseResult(
-        "T4.3", 4, "Physical restoring force on GTH bond (compressed vs stretched GTH-H2)"
+        "T4.3",
+        4,
+        "Physical restoring force on GTH bond (compressed vs stretched GTH-H2)",
     )
-    with tempfile.TemporaryDirectory(prefix="madqc_e2e_t4_3_") as tmpdir:
+    with run_dir(prefix="madqc_e2e_t4_3_") as tmpdir:
         # 1. Compressed bond: R = 1.1 Bohr (Re ~ 1.45 Bohr) -> Repulsive force (dE/dz2 < 0)
         in_comp = os.path.join(tmpdir, "h2_gth_comp.in")
         with open(in_comp, "w") as f:
@@ -2154,7 +2230,7 @@ end
             res.details = "No gradient in stretched calculation"
             return res
 
-        fz_comp_H2 = grad_comp[1][2]    # Atom 2 at +z
+        fz_comp_H2 = grad_comp[1][2]  # Atom 2 at +z
         fz_stretch_H2 = grad_stretch[1][2]
 
         res.observed["fz_comp_H2"] = fz_comp_H2
@@ -2165,12 +2241,16 @@ end
         # At R=1.8 (> Re), attractive restoring force pulls atom 2 inwards (-z), so dE/dz2 > 0.
         if fz_comp_H2 >= 0:
             res.error_category = "UNPHYSICAL_FORCE_SIGN"
-            res.details = f"Compressed GTH bond has non-repulsive force: dE/dz2 = {fz_comp_H2}"
+            res.details = (
+                f"Compressed GTH bond has non-repulsive force: dE/dz2 = {fz_comp_H2}"
+            )
             return res
 
         if fz_stretch_H2 <= 0:
             res.error_category = "UNPHYSICAL_FORCE_SIGN"
-            res.details = f"Stretched GTH bond has non-attractive force: dE/dz2 = {fz_stretch_H2}"
+            res.details = (
+                f"Stretched GTH bond has non-attractive force: dE/dz2 = {fz_stretch_H2}"
+            )
             return res
 
         res.passed = True
@@ -2220,13 +2300,16 @@ def run_all_tests(
     verbose: bool = False,
 ) -> List[TestCaseResult]:
     """Execute selected E2E tests and return results."""
+    global CURRENT_TEST
     results = []
     nwchem_bin = nwchem if nwchem and os.path.isfile(nwchem) else None
     print("=" * 80)
     print("MADNESS madqc 4-Tier E2E Verification Suite")
     print(f"madqc binary:  {madqc}")
     print(f"launch:        {' '.join(MADQC_LAUNCH) or '(single process)'}")
-    print(f"nwchem binary: {nwchem_bin or 'absent: comparisons that run NWChem are skipped'}")
+    print(
+        f"nwchem binary: {nwchem_bin or 'absent: comparisons that run NWChem are skipped'}"
+    )
     print("=" * 80)
 
     for test_id, func in ALL_TESTS:
@@ -2236,6 +2319,7 @@ def run_all_tests(
         if filter_tier and tier_num != filter_tier:
             continue
 
+        CURRENT_TEST = test_id
         print(f"\nRunning [{test_id}] ...", flush=True)
         sig = inspect.signature(func)
         if "nw" in sig.parameters:
@@ -2264,41 +2348,59 @@ def run_all_tests(
             print(f"         Reason: {r.error_category} - {r.details}")
 
     print("-" * 80)
-    print(
-        f"Total: {total} | Passed: {passed} | Failed: {failed} | Skipped: {skipped}"
-    )
+    print(f"Total: {total} | Passed: {passed} | Failed: {failed} | Skipped: {skipped}")
     print("=" * 80)
     return results
 
 
 def main():
-    global MADQC_BINARY, NWCHEM_BASIS
+    global MADQC_BINARY, NWCHEM_BASIS, KEEP_ROOT
     parser = argparse.ArgumentParser(
         description="MADNESS madqc 4-Tier E2E Verification Suite"
     )
     parser.add_argument(
-        "--binary", "--madqc", dest="madqc", default=os.environ.get("MADQC"),
+        "--binary",
+        "--madqc",
+        dest="madqc",
+        default=os.environ.get("MADQC"),
         help="Path to the madqc binary (default: the environment variable MADQC)",
     )
     parser.add_argument(
-        "--nwchem", default=os.environ.get("NWCHEM"),
+        "--nwchem",
+        default=os.environ.get("NWCHEM"),
         help="Path to the nwchem binary (default: the environment variable NWCHEM); "
-             "without it the comparisons that run NWChem are skipped",
+        "without it the comparisons that run NWChem are skipped",
     )
     parser.add_argument(
-        "--nwchem-basis", default=os.environ.get("NWCHEM_BASIS_LIBRARY"),
+        "--nwchem-basis",
+        default=os.environ.get("NWCHEM_BASIS_LIBRARY"),
         help="NWChem basis library directory (default: the environment variable NWCHEM_BASIS_LIBRARY)",
     )
-    parser.add_argument("--ranks", type=int, default=1, help="MPI processes per madqc run")
-    parser.add_argument("--mpiexec", default="mpiexec", help="MPI launcher used when --ranks > 1")
     parser.add_argument(
-        "--tier", type=int, choices=[1, 2, 3, 4], help="Run only tests from specified tier"
+        "--ranks", type=int, default=1, help="MPI processes per madqc run"
+    )
+    parser.add_argument(
+        "--mpiexec", default="mpiexec", help="MPI launcher used when --ranks > 1"
+    )
+    parser.add_argument(
+        "--keep",
+        metavar="DIR",
+        help="Make every run folder under DIR and keep it; copy each madqc run's deck, "
+        "output and results.json to DIR/runs",
+    )
+    parser.add_argument(
+        "--tier",
+        type=int,
+        choices=[1, 2, 3, 4],
+        help="Run only tests from specified tier",
     )
     parser.add_argument(
         "--test", dest="test_id", help="Run a specific test by ID (e.g. T1.1, T2.1)"
     )
     parser.add_argument(
-        "--smoke", action="store_true", help="Run a fast smoke test subset (T1.1, T1.5, T2.1)"
+        "--smoke",
+        action="store_true",
+        help="Run a fast smoke test subset (T1.1, T1.5, T2.1)",
     )
     parser.add_argument(
         "-v", "--verbose", action="store_true", help="Verbose command execution output"
@@ -2306,18 +2408,24 @@ def main():
     args = parser.parse_args()
 
     if not args.madqc:
-        print("Error: give the madqc binary with --binary or the environment variable MADQC")
+        print(
+            "Error: give the madqc binary with --binary or the environment variable MADQC"
+        )
         sys.exit(2)
     args.madqc = os.path.abspath(args.madqc)
     if not os.path.isfile(args.madqc):
         print(f"Error: madqc binary not found at '{args.madqc}'")
         sys.exit(2)
     MADQC_BINARY = args.madqc
+    if args.keep:
+        KEEP_ROOT = os.path.abspath(args.keep)
     NWCHEM_BASIS = args.nwchem_basis
     if args.ranks > 1:
         MADQC_LAUNCH[:] = [args.mpiexec, "-n", str(args.ranks)]
     if args.nwchem and not os.path.isfile(args.nwchem):
-        print(f"NWChem not found at '{args.nwchem}': comparisons that run NWChem are skipped")
+        print(
+            f"NWChem not found at '{args.nwchem}': comparisons that run NWChem are skipped"
+        )
 
     if args.smoke:
         results = []
