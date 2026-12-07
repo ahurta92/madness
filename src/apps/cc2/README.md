@@ -6,5 +6,5 @@ inputs and notes. Numerical algorithms remain in `src/madness/chem`.
 
 Use the [madqc guide](../madqc/README.md) and
 [curated QC decks](../../examples/qc/README.md) for current input examples.
-The [test migration index](../../../docs/design/madqc-driver-test-migration.md)
-distinguishes retained scientific coverage from remaining release gaps.
+Its scientific coverage is the matching `src/examples/qc` cases, run by
+`ctest -L qctest`.

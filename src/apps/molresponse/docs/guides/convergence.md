@@ -6,8 +6,9 @@ and driven-alpha input/output contract is documented in
 `accuracy.*`, and diagnostic stage-iteration overrides have been retired; the
 internal algorithms described below are not additional accepted madqc inputs.
 
-For a dated source audit, exact relative gates, and mapping to the shared
-four-metric interface, see the [legacy convergence record](../../../../../docs/design/madqc-legacy-convergence.md).
+Under madqc, an unwritten response target is `5 * max(tau, 100 * finest)` at
+every protocol level, where `tau` is the level's threshold and `finest` the
+smallest threshold in the protocol list; this reproduces the old engine check.
 
 How a molresponse solve decides it is done, what the reported residual means for
 the property, and the knobs that control it. Companion to

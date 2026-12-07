@@ -20,10 +20,9 @@ libraries; their duplicate application mains and executable targets are retired.
 The `nemo`, `cis`, `oep` and `cc2` directories retain historical decks and notes;
 they no longer declare executable targets. `periodic_old` and `interior_bc`
 remain outside the active CMake tree. Numerical chemistry is in
-[src/madness/chem](../madness/chem/README.md).
+`src/madness/chem`.
 
 Use [qctest decks](../examples/qc/README.md) for supported workflow examples.
 Executable consolidation and shared convergence/checkpoint adoption are distinct:
 SCF uses the shared session; other engines continue their current numerical
-implementations until their adapters are migrated. See the
-[test migration index](../../docs/design/madqc-driver-test-migration.md).
+implementations until their adapters are migrated.

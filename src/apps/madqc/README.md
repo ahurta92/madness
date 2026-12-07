@@ -301,9 +301,7 @@ subspace is `freq.maxsub`, default 5, for the frequency response and
 `step_restrict`, `beta.shg`, `beta.all_triplets`, `state_parallel*`,
 `force_retry_removed_frequencies`, `excited.owner_group`, and `xc`, `hfexalg`,
 `deriv`, `dft_deriv` and `localize` (the response always used the `dft` block's
-values). `madqc --print_parameters=<group>` lists exactly the keys that work. The
-[remaining input inventory](../../../docs/design/madqc-input-cleanup-inventory.md)
-records the active controls that still need a migration decision.
+values). `madqc --print_parameters=<group>` lists exactly the keys that work.
 
 How much a run prints is one setting for the whole run, `verbosity` in the
 `io` block; every application in the run (ground state, response, nemo, cis,
@@ -349,8 +347,6 @@ comparable, and states whether the functions are reused or need fresh checks. A
 reuse prints only this invocation's load/check time. At `detail`, SCF also shows
 final-orbital overlap, eigensolve and transformation wall intervals; these are
 parts of the broad iteration interval, not additional times to sum into it.
-The [stdout preservation audit](../../../docs/design/madqc-stdout-preservation.md)
-records the retained information and gaps from the SCF evaluation split.
 Both SCF and response publish their measured intervals in the shared
 `timings.json`, including reuse and failed invocations: one entry per launch,
 identified by its start time, holding each application's steps.
@@ -471,8 +467,7 @@ SCF and response share the run-root records shown above. Measurements describe
 the saved native functions; each property records its exact qualified sources.
 An unfinished prerequisite is recorded and blocks dependent computation with a
 nonzero exit status. Nemo and remaining adapters retain their existing records
-and controls until adoption; their release gates remain in the
-[design](../../../design_draft.md).
+(`calc_info.json`) and controls until they adopt the shared modules.
 Existing optional HDF5 analysis/import code remains; shared HDF5 restart is a
 future feature.
 
@@ -487,7 +482,5 @@ future feature.
 
 Build `madqc`, then run its tests with `ctest -R madness/test/madqc` and the
 scientific decks with `ctest -L qctest`. Follow the repository thread-budget
-instructions when running MPI or concurrent tests. The
-[test migration index](../../../docs/design/madqc-driver-test-migration.md)
-records every retired named test, its scientific replacement and remaining gaps.
+instructions when running MPI or concurrent tests.
 See the [workflow guide](WORKFLOWS.md) for adding an engine.

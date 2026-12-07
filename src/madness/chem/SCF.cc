@@ -3085,8 +3085,8 @@ iteration::ModelMetrics SCF::iteration_model() const {
     // Unwritten targets follow the legacy rule at every level, the final one
     // included: with tau the level's threshold and D = max(tau, 1e-4) (the old
     // dconv default), BSH residual 5 * D and density change max(5, natom) * D.
-    // These are interim defaults that reproduce the old behaviour; see
-    // docs/design/madqc-legacy-convergence.md. Energy and kinetic change are
+    // These are interim defaults that reproduce the old SCF engine check, which
+    // required only those two changes and never the energy change. Energy and kinetic change are
     // measured and reported, and are criteria only when the input writes them.
     // A written target is judged as written: raised to the floor (the same
     // factor times tau) at an intermediate level, kept at the final level.

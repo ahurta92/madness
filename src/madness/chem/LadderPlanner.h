@@ -11,7 +11,7 @@
 // records, in pure functions (B5: engines compare live state, everything else
 // takes verdicts or judges saved records).
 //
-// Rules (B6, with the simplified-policy final-resume amendment): a finished
+// Rules (B6; an unmet final level resumes rather than restarting): a finished
 // protocol level is never redone; protocol levels are matched
 // by value; R1 a changed reference or problem starts fresh (or seeded when the
 // deck says seed); R2 an unmet final protocol level resumes with a fresh allowance;
