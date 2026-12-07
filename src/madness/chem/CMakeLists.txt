@@ -79,6 +79,8 @@ set(MADCHEM_HEADERS
     xcfunctional.h
     zcis.h
     znemo.h
+    IterationMetrics.h
+    ConvergenceDecision.h
 )
 set(MADCHEM_SOURCES
     AC.cc
@@ -220,6 +222,8 @@ if(BUILD_TESTING)
   # the rotating operand only moves between ranks, so the distributed path needs more than one
   add_mpi_tests(chem test_exchange_asymmetric "2" "MADchem;MADgtest" "unittests;short")
   add_unittests(chem "${CHEM_TEST_SOURCES_LONG}" "MADchem;MADgtest" "unittests;long")
+  # The convergence decision module: header-only, plain values, no runtime.
+  add_unittests(chem "test_convergence_decision.cc" "MADworld" "unittests;short")
 
   # Create other test executables not included in the unit tests ... consider these executables (unlike unit tests)
   if (NOT MADNESS_BUILD_LIBRARIES_ONLY)
