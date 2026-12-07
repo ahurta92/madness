@@ -310,6 +310,14 @@ class Molecule {
     bool psp_calc() const { return get<bool>("psp_calc"); }
     bool pure_ae() const { return get<bool>("pure_ae"); }
     std::string psp_file() const { return get<std::string>("psp_file"); }
+
+    /// A saved molecule carries the parameter set of the code that wrote it.
+    /// A key registered since then is added with its default, so a molecule
+    /// saved before `psp_file` existed reads it as "none".
+    void add_missing_defaults() {
+      const GeometryParameters defaults;
+      for (const auto& [key, parameter] : defaults.parameters) parameters.try_emplace(key, parameter);
+    }
     bool no_orient() const { return get<bool>("no_orient"); }
     double symtol() const { return get<double>("symtol"); }
 
@@ -646,6 +654,7 @@ class Molecule {
   template <typename Archive>
   void serialize(Archive &ar) {
     ar & atoms & rcut & core_pot & parameters & pointgroup_ & field;
+    if constexpr (madness::is_input_archive_v<Archive>) parameters.add_missing_defaults();
   }
 
   hashT hash() const {
