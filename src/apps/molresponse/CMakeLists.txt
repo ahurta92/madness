@@ -272,7 +272,7 @@ if(BUILD_TESTING)
       COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
         $<TARGET_FILE:test_shared_es_iteration> ${MPIEXEC_POSTFLAGS})
     set_tests_properties(madness/test/molresponse/test_shared_es_iteration/mpi2 PROPERTIES LABELS "unit;response;long" TIMEOUT 240
-      ENVIRONMENT "OMPI_MCA_hwloc_base_binding_policy=none")
+      ENVIRONMENT "MAD_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;OMPI_MCA_hwloc_base_binding_policy=none")
   endif()
   add_mad_executable(test_es_comparison "tests/test_es_comparison.cpp" "MADchem")
   add_test(NAME madness/test/molresponse/test_es_comparison/run COMMAND test_es_comparison)
@@ -319,7 +319,8 @@ if(BUILD_TESTING)
       COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
               $<TARGET_FILE:test_function_kinetics> ${MPIEXEC_POSTFLAGS})
     set_tests_properties(madness/test/molresponse/test_function_kinetics/mpi2
-      PROPERTIES LABELS "response;medium" TIMEOUT 120)
+      PROPERTIES LABELS "response;medium" TIMEOUT 120
+      ENVIRONMENT "MAD_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;OMPI_MCA_hwloc_base_binding_policy=none")
   endif()
 
   add_mad_executable(test_function_residuals "tests/test_function_residuals.cpp" "MADchem")
@@ -331,6 +332,7 @@ if(BUILD_TESTING)
       COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
               $<TARGET_FILE:test_function_residuals> ${MPIEXEC_POSTFLAGS})
     set_tests_properties(madness/test/molresponse/test_function_residuals/mpi2
-      PROPERTIES LABELS "response;medium" TIMEOUT 120)
+      PROPERTIES LABELS "response;medium" TIMEOUT 120
+      ENVIRONMENT "MAD_NUM_THREADS=2;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1;OMPI_MCA_hwloc_base_binding_policy=none")
   endif()
 endif()
