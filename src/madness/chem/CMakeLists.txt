@@ -70,6 +70,7 @@ set(MADCHEM_HEADERS
     DerivedQuantities.h
     DerivedResults.h
     IterationMetrics.h
+    ConvergenceDecision.h
     IterationHistory.h
     IterationOutput.h
     NodeArchive.h
