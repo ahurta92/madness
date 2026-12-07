@@ -1,5 +1,5 @@
 // Unit tests for the convergence decision module. Plain values only: no World,
-// no MPI, no solver. Each block follows one line of the step 1 test list.
+// no MPI, no solver. Each block checks one rule of the module.
 #include <madness/chem/ConvergenceDecision.h>
 #include <madness/chem/IterationOutput.h>
 
