@@ -43,7 +43,6 @@
 
 #include "function_kinetics.hpp"
 #include "function_metric_diagnostics.hpp"
-#include "fd_explicit_accuracy.hpp"
 #include "function_residuals.hpp"
 #include "../kernels/exchange_ctx.hpp"  // exch::assemble_theta_tensor (--fd-tensor gate)
 #include "../kernels/full.hpp"     // Kernels<Full, ClosedShell>
@@ -78,12 +77,6 @@ public:
 
   struct State {
     std::vector<Storage>                    responses;
-    // Scalars only. History belongs to this solve/protocol level/reference and is reset
-    // on continuation; the function archives remain the source of state.
-    std::vector<FunctionKineticSample> kinetic_history;
-    std::vector<FunctionResidualSample> bsh_history;
-    std::vector<madness::FunctionResidualBlocks> function_residuals;
-    std::vector<FunctionKinetics> function_kinetics;
     std::vector<double>                     last_bsh_residual;
     std::vector<madness::real_function_3d>  rho_alpha_prev;
     std::vector<double>                     last_density_residual;
@@ -119,10 +112,6 @@ public:
     madness::convergence::StopReason stop
         = madness::convergence::StopReason::in_progress;
     bool                                    protocol_level_exhausted = false;
-    nlohmann::json explicit_accuracy = nlohmann::json::array();
-    nlohmann::json progress_criteria_history = nlohmann::json::array();
-    nlohmann::json configured_progress_history = nlohmann::json::array();
-    nlohmann::json configured_progress = nlohmann::json::object();
   };
 
   FDSolver(madness::World &world, FDProblem<Type, Shell> target,
@@ -132,9 +121,6 @@ public:
       : world_(world), target_(std::move(target)),
         policy_(policy), kain_(world, policy),
         print_level_(print_level), log_prefix_(std::move(log_prefix)) {
-    record_function_metrics_ = !policy_.explicit_accuracy_targets.empty();
-    MADNESS_CHECK_THROW(policy_.explicit_progress_configuration.empty() || target_.n_responses() == 1,
-        "configured FD progress requires one named channel per solve");
     refresh_convergence_targets();
     print_header();
   }
@@ -170,7 +156,6 @@ public:
         madness::FunctionDefaults<3>::get_thresh());
   }
   const ConvergencePolicy::Targets& targets() const { return targets_; }
-  void record_function_metrics(bool enabled) { record_function_metrics_ = enabled || !policy_.explicit_accuracy_targets.empty(); }
 
 private:
   // F2d (doc 32 §5.6): gated print. Centralizes the Normal/rank-0 guard and the
@@ -434,8 +419,6 @@ public:
     if (s.diverged)       plog("Stopped at iter", s.iter,
                                 "(diverged — residual exceeded "
                                 "explosion guard).");
-    else if (s.stalled && !policy_.explicit_progress_configuration.empty())
-      plog("Stopped at iter", s.iter, "(configured progress stalled; requested accuracy unmet).");
     else if (s.stalled)   plog("Stopped at iter", s.iter,
                                 "(stalled — residual plateau above the "
                                 "targets for", policy_.stall_window,
@@ -560,18 +543,6 @@ public:
     State out;
     out.iter      = in.iter + 1;
     out.responses = in.responses;
-    out.progress_criteria_history = std::move(in.progress_criteria_history);
-    out.configured_progress_history = std::move(in.configured_progress_history);
-    if (record_function_metrics_) {
-      out.kinetic_history = std::move(in.kinetic_history);
-      out.bsh_history = std::move(in.bsh_history);
-      if (out.kinetic_history.empty()) {
-        FunctionKineticSample initial{in.iter, {}};
-        for (const auto& response : in.responses)
-          initial.channels.push_back(measure_function_kinetics(world_, response));
-        out.kinetic_history.push_back(std::move(initial));
-      }
-    }
     const int M   = target_.n_responses();
     const double thr = madness::FunctionDefaults<3>::get_thresh();
 
@@ -596,9 +567,6 @@ public:
       out.last_bsh_residual[r] =
           K::compute_residual_norm(world_, in.responses[r], x_new);
 
-      // Capture the raw fixed-point difference before KAIN changes the output.
-      if (record_function_metrics_)
-        out.function_residuals.push_back(measure_function_residuals(world_, in.responses[r], x_new));
       out.responses[r]      = std::move(x_new);
       out.rho_alpha_prev[r] = std::move(rho);
     }
@@ -614,11 +582,6 @@ public:
     // relative to it.
     for (int r = 0; r < M; ++r)
       out.last_x_norm[r] = storage_norm(world_, out.responses[r]);
-    if (record_function_metrics_)
-      out.bsh_history.push_back({in.iter, out.function_residuals, out.last_bsh_residual,
-          out.last_x_norm, targets_.bsh_residual, targets_.rtol,
-          out.last_density_residual, out.last_rho_norm, targets_.density_residual,
-          !in.rho_alpha_prev.empty()});
     for (int r = 0; r < M; ++r) {
       if (fd_exploded(out.last_bsh_residual[r], out.last_x_norm[r],
                       policy_.explosion_guard)) { out.diverged = true; break; }
@@ -628,75 +591,11 @@ public:
     for (int r = 0; r < M; ++r)
       out.last_property[r] = source_overlap(world_, out.responses[r],
                                             target_.responses[r]);
-    if (record_function_metrics_) {
-      FunctionKineticSample sample{out.iter, {}};
-      for (const auto& response : out.responses)
-        sample.channels.push_back(measure_function_kinetics(world_, response));
-      out.kinetic_history.push_back(std::move(sample));
-    }
     update_stall(out, in);
-    if (!policy_.explicit_accuracy_targets.empty()) {
-      out.explicit_accuracy = evaluate_requested_accuracy(out);
-      for (const auto& criterion : out.explicit_accuracy)
-        MADNESS_CHECK_THROW(criterion.at("status") != "invalid", "invalid explicit FD accuracy evidence");
-      if (!policy_.explicit_progress_configuration.empty()) {
-        out.progress_criteria_history.push_back(out.explicit_accuracy.at(0).at("criteria"));
-        out.configured_progress = fd_progress_decision(out.progress_criteria_history,
-            policy_.explicit_progress_configuration, madness::FunctionDefaults<3>::get_thresh(),
-            out.diverged, /*diagnostic=*/0,
-            /*fixed_intermediate_work=*/true);
-        MADNESS_CHECK_THROW(out.diverged || out.configured_progress.at("action") != "stop_invalid",
-            "invalid configured FD progress evidence");
-        out.configured_progress_history.push_back(out.configured_progress);
-        if (out.configured_progress.at("action_applied").template get<bool>()) out.stalled = true;
-      }
-    }
 
     print_iter_banner(out);
     append_convergence_log(out);
     return out;
-  }
-
-  /// Apply only requested criteria to the genuine input or reassessed output.
-  nlohmann::json evaluate_requested_accuracy(const State& state, const State* validation = nullptr) const {
-    using json = nlohmann::json;
-    json results = json::array();
-    const auto& measured = validation ? *validation : state;
-    for (int channel = 0; channel < target_.n_responses(); ++channel) {
-      const auto index = static_cast<std::size_t>(channel);
-      const auto scalar = [&](const std::vector<double>& values, bool available, const char* units) {
-        const bool present = index < values.size();
-        const bool valid = present && std::isfinite(values[index]) && values[index] >= 0.0;
-        return json{{"value", available && valid ? json(values[index]) : json(nullptr)},
-                    {"availability", present && !valid ? "invalid" : available && valid ? "measured" : "unavailable"},
-                    {"units", units}};
-      };
-      json metrics;
-      metrics["bsh_residual"] = scalar(measured.last_bsh_residual, true, "response_amplitude_L2_atomic_units");
-      if (index < measured.function_residuals.size())
-        metrics["bsh_residual"]["per_function"] = madness::function_residual_record(measured.function_residuals[index]);
-      metrics["density_change"] = scalar(measured.last_density_residual, validation || state.iter > 1,
-          "kernel_induced_density_L2_atomic_units");
-      metrics["density_change"]["reduction"] = "kernel_induced_density_L2_norm";
-      const double threshold = madness::FunctionDefaults<3>::get_thresh();
-      const int k = madness::FunctionDefaults<3>::get_k();
-      const auto history_record = [&](std::size_t sample) {
-        const auto& item = state.kinetic_history.at(sample);
-        return function_kinetic_record(item.channels.at(index), item.iteration, "", threshold, k, false,
-            item.iteration == 0 ? "initial_solver_iterate" : "solver_iterate_after_acceleration");
-      };
-      const auto count = state.kinetic_history.size();
-      if (validation && index < measured.function_kinetics.size()) {
-        const auto current = function_kinetic_record(measured.function_kinetics[index], state.iter, "", threshold, k,
-            true, "saved_response_before_archive");
-        metrics["delta_kinetic_energy"] = kinetic_change_record(current, count >= 2 ? history_record(count - 2) : json(nullptr));
-      } else if (!validation && count >= 2) {
-        metrics["delta_kinetic_energy"] = kinetic_change_record(history_record(count - 2),
-            count >= 3 ? history_record(count - 3) : json(nullptr));
-      }
-      results.push_back(madness::evaluate_explicit_criteria(fd_accuracy_measurements(metrics), policy_.explicit_accuracy_targets));
-    }
-    return results;
   }
 
   /// Every leg within its relative gate (review C1): ||dx|| <= atol + rtol ||x||
@@ -822,7 +721,6 @@ private:
   std::string                log_prefix_;   // F2d: per-subworld tag ("" = none)
   std::string                log_path_;
   bool                       log_header_written_ = false;
-  bool                       record_function_metrics_ = false;
 };
 
 // Call-site shape (cf. ESSolver):

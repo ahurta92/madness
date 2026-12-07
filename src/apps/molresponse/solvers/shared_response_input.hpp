@@ -17,9 +17,7 @@ shared_response_request(const ResponseParameters &parameters) {
   const auto written = parameters.to_json_if_precedence("defined");
   for (const auto &[key, value] : written.items()) {
     (void)value;
-    if (key == "dconv" || key.starts_with("accuracy.") ||
-        key.starts_with("progress.") ||
-        key == "convergence.use_default_criteria" ||
+    if (key == "dconv" || key == "convergence.use_default_criteria" ||
         key.starts_with("stall."))
       throw std::invalid_argument("unknown input for shared response: " + key);
     if (const auto retired = it::retired_convergence_input(key))

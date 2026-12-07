@@ -36,15 +36,13 @@ struct ResponseParameters : public QCCalculationParametersBase {
                 "excited.convergence.bsh_residual", "excited.convergence.density_change",
                 "excited.convergence.energy_change", "excited.convergence.kinetic_change",
                 "excited.convergence.floor_factor",
-                "accuracy.bsh_residual", "accuracy.kinetic_trace_change",
-                "progress.minimum_relative_improvement",
                 "convergence.bsh_residual", "convergence.bsh_residual.relative",
                 "convergence.density_change", "convergence.density_change.relative",
                 "convergence.energy_change", "convergence.energy_change.relative",
                 "convergence.kinetic_change", "convergence.kinetic_change.relative", "convergence.floor_factor"};
     }
     static bool retired_input(const std::string& key) {
-        return key.starts_with("accuracy.") || key.starts_with("progress.") || key.starts_with("stall.") ||
+        return key.starts_with("stall.") ||
             key == "convergence.use_default_criteria" ||
             key == "dconv" || key == "excited.guess_max_iter" || key == "seed.es_warmup";
     }
@@ -177,20 +175,10 @@ struct ResponseParameters : public QCCalculationParametersBase {
                          "Add cheap property values (polarizability rows of dipole states, excitation "
                          "energies) to each per-update history row, marked as diagnostics. Never a result, "
                          "and never starts a second-order (beta, Raman, 2PA) step.");
-        // Written targets of a named stage (DESIGN B8): dconv is the
-        // induced-density-change target; a driven response has no energy one.
-        for (const auto* metric : {"bsh_residual", "kinetic_trace_change"})
-            initialize<double>(std::string("accuracy.") + metric, -1.0,
-                               "Explicit named response accuracy target; "
-                               "omitted means inactive.");
         initialize<bool>(
             madness::convergence::use_default_criteria_key, true,
             "Named stages: true, the engine check decides convergence; false, "
             "the written targets decide (DESIGN B8)");
-        initialize<int>("progress.window", 0,
-                        "Explicit named FD progress lookback; 0 disables.");
-        initialize<double>("progress.minimum_relative_improvement", -1.0,
-                           "Explicit experimental improvement fraction strictly between zero and one; requires accuracy targets.");
         initialize<int>(
             "stall.window", 0,
             "Excited-state plateau detector: stop the bundle's solve when its "

@@ -66,7 +66,6 @@
 #include<madness/chem/dispersion.h>
 #include<madness/chem/QCPropertyInterface.h>
 
-#include <madness/chem/ExplicitCriteria.h>
 #include <madness/chem/LadderPlanner.h>
 #include <madness/chem/ScfContinuation.h>
 #include <madness/tensor/tensor_json.hpp>
@@ -409,8 +408,6 @@ public:
                           const RestartMetadata& metadata) const;
     RestartMetadata orbital_metadata() const;
 
-    void validate_progress_controls() const;
-
     /// The SCF engine check at one protocol level. The gate in solve() and the
     /// settings table (DESIGN B9) read these same numbers.
     struct EngineCheckLimits {
@@ -434,15 +431,6 @@ public:
                 !conv_only_dens};
     }
 
-    /// The targets written in this stage (DESIGN B8): dconv is the
-    /// charge-density-change target, econv the energy-change target, and
-    /// accuracy.bsh_residual / accuracy.kinetic_trace_change the others.
-    [[nodiscard]] static nlohmann::json
-    requested_targets(const CalculationParameters& param) {
-        return requested_accuracy_targets(param, "a0^(-3/2)", "dimensionless",
-                                          "hartree", "dconv", "econv");
-    }
-
     struct IterationCheckpoint {
         int iteration;
         double threshold, input_energy, density_alpha, density_beta, bsh_residual;
@@ -461,7 +449,6 @@ public:
         // Available only with has_previous; they do not change the SCF gates.
         double density_charge = 0.0, density_spin = 0.0;
         FunctionResidualBlocks input_kinetic_diagonal, comparison_kinetic_diagonal;
-        nlohmann::json explicit_accuracy, configured_progress;
         // How this protocol level ended, on the final-rotation sample only (B5).
         scf_continuation::ProtocolLevelStop protocol_level_stop = scf_continuation::ProtocolLevelStop::in_progress;
         // The engine check's verdict on this sample, applied or not (B8).
@@ -825,20 +812,11 @@ public:
     // Kept for the separate named-stage implementation until its agreed
     // retirement. Public workflow and standalone paths use the shared session.
     double legacy_value(const Tensor<double>& x) {
-        for (const auto* metric : {"bsh_residual", "kinetic_trace_change"})
-            MADNESS_CHECK_THROW(!calc.param.is_user_defined(std::string("accuracy.") + metric) ||
-                                bool(calc.checkpoint_observer),
-                                "explicit accuracy controls currently require a named moldft stage");
-        MADNESS_CHECK_THROW(
-            !calc.param.is_user_defined("progress.window")
-                || bool(calc.checkpoint_observer),
-            "progress controls currently require a named moldft stage");
         MADNESS_CHECK_THROW(
             calc.param.get<bool>(convergence::use_default_criteria_key)
                 || bool(calc.checkpoint_observer),
             "letting the written targets decide convergence currently requires "
             "a named moldft stage");
-        calc.validate_progress_controls();
         // This path keeps no node folders, so it has no seeds/ground_state and
         // reads no seed file; `seed nwchem` works as before through `nwfile`.
         MADNESS_CHECK_THROW(calc.param.seed() == "none" || calc.param.seed() == "nwchem",

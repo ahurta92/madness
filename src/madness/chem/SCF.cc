@@ -37,7 +37,6 @@
 
 #include <madness/chem/DensityChanges.h>
 #include <madness/chem/IterationOutput.h>
-#include <madness/chem/ExplicitCriteria.h>
 #include <madness/chem/FunctionMetricSummary.h>
 #include <madness/chem/FunctionResidualReport.h>
 #include "funcdefaults.h"
@@ -3176,13 +3175,6 @@ iteration::IterationMetrics SCF::measure_iteration(World& world, const OrbitalEv
     return {info, {std::move(ground)}};
 }
 
-void SCF::validate_progress_controls() const {
-    const auto targets = requested_targets(param);
-    validate_progress_configuration(param.get<int>("progress.window"),
-        param.get<double>("progress.minimum_relative_improvement"),
-        param.is_user_defined("progress.minimum_relative_improvement"), !targets.empty());
-}
-
 // For given protocol, solve the DFT/HF/response equations
 json SCF::fock_record(double thresh, int k) const {
     const auto level = std::string("thresh: ") + std::to_string(thresh) + " k: " + std::to_string(k);
@@ -3249,15 +3241,10 @@ std::optional<iteration::Decision> SCF::solve_impl(World& world, std::optional<i
     subspaceT subspace;
     tensorT Q;
     last_fock_alpha = last_fock_beta = tensorT();
-    const auto explicit_targets = checkpoint_observer ? requested_targets(param) : json::object();
-    const bool collect_kinetic = checkpoint_observer || explicit_targets.contains("absolute_kinetic_trace_change");
-    if (!control) validate_progress_controls();
-    const int progress_window = param.get<int>("progress.window");
-    const double progress_improvement = param.get<double>("progress.minimum_relative_improvement");
+    const bool collect_kinetic = bool(checkpoint_observer);
     const auto supplied_protocol = param.protocol();
     const auto protocol_level = std::find(supplied_protocol.begin(), supplied_protocol.end(), FunctionDefaults<3>::get_thresh());
     const bool has_next_supplied_protocol_level = protocol_level != supplied_protocol.end() && std::next(protocol_level) != supplied_protocol.end();
-    json progress_history = json::array();
     MADNESS_CHECK_THROW(!iteration_cap || *iteration_cap >= 0, "SCF iteration allowances must be nonnegative");
     const int iteration_limit = control ? static_cast<int>(control->settings.max_updates)
         : iteration_cap.value_or(param.maxiter());
@@ -3430,47 +3417,16 @@ std::optional<iteration::Decision> SCF::solve_impl(World& world, std::optional<i
             MADNESS_CHECK_THROW(std::isfinite(state.energy) && std::isfinite(state.kinetic) &&
                                std::isfinite(da) && std::isfinite(db) && std::isfinite(raw.maximum),
                                "invalid SCF measurement");
-            auto measurement = [](double value, bool available, const char* units) {
-                return json{{"value", available ? json(value) : json(nullptr)},
-                            {"availability", available ? "measured" : "unavailable"}, {"units", units}};
-            };
-            json measured = {{"bsh_residual", measurement(raw.maximum, true, "dimensionless")},
-                             {"charge_density_change", measurement(density.charge, comparable, "a0^(-3/2)")},
-                             {"energy_change", measurement(de, comparable, "hartree")}};
-            if (explicit_targets.contains("absolute_kinetic_trace_change")) {
-                auto trace = function_metric_trace_change(function_residual_record(state.kinetic_diagonal).at("blocks"),
-                                                         function_residual_record(previous_kinetic_diagonal).at("blocks"));
-                trace["units"] = "hartree";
-                trace["quantity"] = "absolute_kinetic_trace_change";
-                measured["absolute_kinetic_trace_change"] = trace;
-            }
-            const auto accuracy = evaluate_explicit_criteria(measured, explicit_targets);
-            MADNESS_CHECK_THROW(accuracy.at("status") != "invalid", "invalid explicitly requested SCF accuracy measurement");
-            // Endpoint reevaluation replaces the pending sample: it does not
-            // append an extra progress/history entry or create a new baseline.
-            auto history = progress_history;
-            history.push_back(accuracy.at("criteria"));
-            auto progress = progress_window > 0
-                ? explicit_progress(history, progress_window, progress_improvement, has_next_supplied_protocol_level, false)
-                : json{{"status", "disabled"}, {"action", "continue"}};
-            MADNESS_CHECK_THROW(progress.at("action") != "stop_invalid", "invalid configured SCF progress evidence");
-            const bool stalled = progress.at("status") == "stalled";
-            progress["has_next_protocol_level"] = has_next_supplied_protocol_level;
-            progress["action_applied"] = stalled;
-            if (checkpoint_observer && has_next_supplied_protocol_level) {
-                progress["fixed_intermediate_work"] = true;
-                progress["action_applied"] = false;
-            }
             const auto limits = engine_check_limits(param.dconv(), FunctionDefaults<3>::get_thresh(),
                                                      molecule.natom(), param.get<bool>("conv_only_dens"));
             const bool engine_passed = comparable && da < limits.density && db < limits.density &&
                                        (!limits.bsh_checked || raw.maximum < limits.bsh);
-            const auto stop = convergence::protocol_level_exit({engine_passed, stalled, iter,
+            const auto stop = convergence::protocol_level_exit({engine_passed, /*stall_detected=*/false, iter,
                 iteration_limit, /*forced_iterations=*/0, !checkpoint_observer || !has_next_supplied_protocol_level});
             return IterationCheckpoint{iter, FunctionDefaults<3>::get_thresh(), state.energy, da, db,
                 raw.maximum, comparable, false, state.kinetic, de, dt, arho_old, brho_old,
                 previous_energy, previous_kinetic, iter - 1, raw.components, density.charge, density.spin,
-                state.kinetic_diagonal, previous_kinetic_diagonal, accuracy, progress, stop, engine_passed};
+                state.kinetic_diagonal, previous_kinetic_diagonal, stop, engine_passed};
         };
         auto is_endpoint = [&](const IterationCheckpoint& step) {
             return control ? decision->action != iteration::Action::update
@@ -3494,7 +3450,6 @@ std::optional<iteration::Decision> SCF::solve_impl(World& world, std::optional<i
         e_data.add_data(evaluation.energies);
         last_fock_alpha = evaluation.fock_alpha;
         last_fock_beta = evaluation.fock_beta;
-        if (!control) progress_history.push_back(step.explicit_accuracy.at("criteria"));
         if (world.rank() == 0 && param.print_level() > 1) {
             std::vector<std::pair<std::string, double>> energies;
             for (const auto& term : std::vector<std::pair<const char*, const char*>>{

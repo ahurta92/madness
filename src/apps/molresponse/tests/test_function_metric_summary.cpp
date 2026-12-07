@@ -1,9 +1,7 @@
 // Pure scalar diagnostics: no World, numerical solver or external fixture.
 #include <madness/chem/FunctionMetricSummary.h>
-#include <madness/chem/ExplicitCriteria.h>
 #include "../solvers/function_metric_diagnostics.hpp"
 #include "../solvers/iterate.hpp"
-#include "../solvers/fd_explicit_accuracy.hpp"
 #include "../solvers/convergence_policy.hpp"
 #include <cstdio>
 #include <limits>
@@ -24,11 +22,6 @@ json blocks(std::initializer_list<double> values) {
     return result;
 }
 }
-struct AccuracyParameters {
-    json values;
-    [[nodiscard]] bool is_user_defined(const std::string& name) const { return values.contains(name); }
-    template <typename T> [[nodiscard]] T get(const std::string& name) const { return values.at(name).get<T>(); }
-};
 struct DiagnosticSolver {
     struct State { int iter = 0; bool diverged = false; };
     int diverge_at = 0;
@@ -50,106 +43,6 @@ int main() {
     expect(molresponse_v3::solvers::iterate(solver, DiagnosticSolver::State{}, forced).iter == 3,
            "forced diagnostic cannot bypass divergent-state protection");
     expect(!solver.reported_converged, "divergent diagnostic cannot retain an earlier convergence verdict");
-    const json targets = {{"trace_change", {{"value", 0.1}, {"units", "hartree"}}}};
-    json measurements = {{"trace_change", {{"value", 0.05}, {"units", "hartree"}, {"availability", "measured"}}}};
-    expect(madness::evaluate_explicit_criteria(measurements, targets).at("status") == "satisfied",
-           "explicit criterion evaluates supplied target");
-    measurements["trace_change"]["value"] = 0.2;
-    expect(madness::evaluate_explicit_criteria(measurements, targets).at("status") == "unmet",
-           "unmet explicit criterion is not success");
-    expect(madness::evaluate_explicit_criteria(json::object(), targets).at("status") == "unavailable",
-           "missing required criterion is not successful accuracy");
-    measurements["trace_change"]["units"] = "dimensionless";
-    expect(madness::evaluate_explicit_criteria(measurements, targets).at("status") == "invalid",
-           "incompatible criterion units rejected");
-    expect(madness::evaluate_explicit_criteria(measurements, json::object()).at("status") == "not_requested",
-           "no explicit targets introduces no numerical default");
-    madness::validate_progress_configuration(0, -1.0, false, false);
-    expect(true, "disabled progress requires no scientific threshold");
-    for (const auto& configuration : std::vector<std::tuple<int, double, bool, bool>>{
-            {-1, -1.0, false, true}, {1, -1.0, false, true}, {1, 0.1, true, false}}) {
-        bool rejected = false;
-        try { madness::validate_progress_configuration(std::get<0>(configuration), std::get<1>(configuration),
-                    std::get<2>(configuration), std::get<3>(configuration)); }
-        catch (const std::invalid_argument&) { rejected = true; }
-        expect(rejected, "invalid progress configuration rejected independently of solver execution");
-    }
-    const json stalled_history = json::array({
-        {{"metric", {{"status", "unmet"}, {"value", 2.0}, {"target", {{"value", 1.0}}}}}},
-        {{"metric", {{"status", "unmet"}, {"value", 2.0}, {"target", {{"value", 1.0}}}}}}});
-    expect(madness::explicit_progress(stalled_history, 1, 0.1, true, false).at("action") == "advance_protocol_level",
-           "usable explicit stall advances only when a supplied protocol level exists");
-    expect(madness::explicit_progress(stalled_history, 1, 0.1, false, false).at("action") == "retain_unmet",
-           "final explicit stall retains state without successful accuracy");
-    expect(madness::explicit_progress(stalled_history, 1, 0.1, true, true).at("action") == "stop_invalid",
-           "invalid state cannot be promoted by a stall");
-    const json progress_configuration = {{"window", 1},
-        {"minimum_relative_improvement", 0.1}, {"protocol", {1e-4, 1e-6}}};
-    const auto fixed_progress = molresponse_v3::fd_progress_decision(
-        stalled_history, progress_configuration, 1e-4, false, 0, true);
-    expect(fixed_progress.at("status") == "stalled"
-           && !fixed_progress.at("action_applied").get<bool>()
-           && fixed_progress.value("fixed_intermediate_work", false),
-           "fixed intermediate work records plateau evidence without applying an exit");
-    expect(molresponse_v3::fd_progress_decision(
-               stalled_history, progress_configuration, 1e-4, false, 0)
-               .at("action_applied") == true,
-           "legacy progress evidence can still be reconstructed");
-    const auto final_progress = molresponse_v3::fd_progress_decision(
-        stalled_history, progress_configuration, 1e-6, false, 0, true);
-    expect(final_progress.at("action_applied") == true
-           && !final_progress.contains("fixed_intermediate_work"),
-           "this slice preserves the optional final plateau decision");
-    auto improving_history = stalled_history;
-    improving_history[1]["metric"]["value"] = 1.5;
-    expect(madness::explicit_progress(improving_history, 1, 0.1, true, false).at("action") == "continue",
-           "improving unmet quantity is not a stall");
-    expect(madness::explicit_progress(stalled_history, 0, 0.1, true, false).at("status") == "disabled",
-           "no stall window supplies no invented default");
-    auto missing_history = stalled_history;
-    missing_history[0]["metric"]["status"] = "unavailable";
-    expect(madness::explicit_progress(missing_history, 1, 0.1, true, false).at("status") == "insufficient_history",
-           "missing old measurements cannot establish a stall");
-    auto satisfied_history = stalled_history;
-    satisfied_history[1]["metric"].update({{"value", 0.5}, {"status", "satisfied"}});
-    const auto accuracy = madness::explicit_progress(satisfied_history, 1, 0.1, true, false);
-    expect(accuracy.at("accuracy_satisfied") == true && accuracy.at("action") == "continue",
-           "satisfied criteria still defer to engine eligibility");
-    satisfied_history[1]["metric"]["value"] = std::numeric_limits<double>::quiet_NaN();
-    expect(madness::explicit_progress(satisfied_history, 1, 0.1, true, false).at("action") == "stop_invalid",
-           "a satisfied flag cannot hide a nonfinite current quantity");
-    const AccuracyParameters supplied{{{"accuracy.kinetic_trace_change", 0.01}}};
-    const auto supplied_targets = madness::requested_accuracy_targets(
-        supplied, "density", "amplitude", "hartree", "dconv", "econv");
-    expect(supplied_targets.size() == 1 && supplied_targets.at("absolute_kinetic_trace_change").at("value") == 0.01,
-           "only explicitly supplied accuracy controls become targets");
-    const auto charge_target = madness::requested_accuracy_targets(
-        AccuracyParameters{{{"dconv", 0.75}}}, "density", "amplitude",
-        "hartree", "dconv", "econv");
-    expect(charge_target.contains("charge_density_change") && !charge_target.contains("density_change"),
-           "explicit density target names total charge rather than legacy spin maximum");
-    const json density_evidence = {{"density_change", {{"availability", "measured"}, {"units", "density"}, {"value", 0.5}}},
-        {"charge_density_change", {{"availability", "measured"}, {"units", "density"}, {"value", 1.0}}}};
-    expect(madness::evaluate_explicit_criteria(density_evidence, charge_target).at("status") == "unmet",
-           "restricted single-spin change below target cannot hide charge change above target");
-    const json legacy_kinetic = {{"absolute_kinetic_trace_change", {{"availability", "measured"},
-        {"units", "hartree"}, {"value", 0.0}, {"quantity", "physical_energy_change"}}}};
-    expect(madness::evaluate_explicit_criteria(legacy_kinetic, supplied_targets).at("status") == "unavailable",
-           "historical physical energy cannot certify a new trace-change target");
-    expect(madness::requested_accuracy_targets(
-               AccuracyParameters{json::object()}, "density", "amplitude",
-               "kinetic", "dconv", "econv")
-               .empty(),
-           "omitted accuracy controls create no thresholds");
-    bool rejected_target = false;
-    try {
-        (void)madness::requested_accuracy_targets(
-            AccuracyParameters{{{"econv", -1.}}}, "d", "b", "k", "dconv",
-            "econv");
-    } catch (const std::invalid_argument&) {
-        rejected_target = true;
-    }
-    expect(rejected_target, "explicitly supplied negative sentinel is rejected");
     using madness::function_metric_maximum;
     using madness::function_metric_absolute_change;
     using madness::function_metric_trace;

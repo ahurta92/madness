@@ -22,15 +22,12 @@ int main(int argc, char** argv) {
         CalculationParameters p;
         p.enable_scf_inputs();
         const auto printed = p.print_to_string();
-        for (const auto* key : {"dconv", "econv", "accuracy.bsh_residual", "progress.window",
-                               "convergence.use_default_criteria", "restartao", "no_compute"})
+        for (const auto* key : {"dconv", "econv", "convergence.use_default_criteria", "restartao", "no_compute"})
             check(printed.find(std::string(key) + " ") == std::string::npos,
                   "retired SCF input is still advertised");
         ResponseParameters response;
         const auto response_listing = response.print_to_string();
-        for (const auto* key : {"accuracy.bsh_residual", "accuracy.kinetic_trace_change",
-                 "convergence.use_default_criteria", "progress.window", "progress.minimum_relative_improvement",
-                 "stall.window", "stall.ratio", "seed.es_warmup"}) {
+        for (const auto* key : {"convergence.use_default_criteria", "stall.window", "stall.ratio", "seed.es_warmup"}) {
             check(response_listing.find(std::string(key) + " ") == std::string::npos,
                   "retired response input is still advertised");
             rejects([&] { response.validate_input_value(key, "0"); }, "retired response input accepted");

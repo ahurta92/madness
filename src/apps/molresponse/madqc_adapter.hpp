@@ -2,7 +2,6 @@
 #define MOLRESPONSE_V3_MADQC_ADAPTER_HPP
 
 #include "solvers/shared_response_input.hpp"
-#include "solvers/fd_explicit_accuracy.hpp"
 
 // -----------------------------------------------------------------------------
 // molresponse_v3_lib — madqc adapter (doc 16 R3 / doc 05 seam).

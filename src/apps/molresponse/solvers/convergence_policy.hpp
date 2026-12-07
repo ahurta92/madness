@@ -59,10 +59,6 @@ inline std::string stall_change(double now, double then) {
 }
 
 struct ConvergencePolicy {
-  // Named FD only: the written targets. They are evaluated and recorded; the
-  // engine check alone stops a solve. No driven-response energy is manufactured.
-  nlohmann::json explicit_accuracy_targets = nlohmann::json::object();
-  nlohmann::json explicit_progress_configuration = nlohmann::json::object();
   // User-facing density-convergence target. The effective target at each
   // protocol is a multiple of max(thresh, dconv_user) — see
   // effective_for_thresh.

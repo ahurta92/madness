@@ -258,11 +258,6 @@ if(BUILD_TESTING)
   set_tests_properties(madness/test/molresponse/test_saved_fock/run
     PROPERTIES LABELS "unit;response;short" TIMEOUT 30)
 
-  add_mad_executable(test_fd_explicit_accuracy "tests/test_fd_explicit_accuracy.cpp" "MADchem")
-  add_test(NAME madness/test/molresponse/test_fd_explicit_accuracy/run COMMAND test_fd_explicit_accuracy)
-  set_tests_properties(madness/test/molresponse/test_fd_explicit_accuracy/run
-    PROPERTIES LABELS "unit;response;short" TIMEOUT 30)
-
   add_mad_executable(test_shared_iteration "tests/test_shared_iteration.cpp" "MADworld;nlohmann_json::nlohmann_json")
   add_mad_executable(test_shared_es_iteration "tests/test_shared_es_iteration.cpp" "MADchem")
   add_test(NAME madness/test/molresponse/test_shared_es_iteration/run COMMAND test_shared_es_iteration)

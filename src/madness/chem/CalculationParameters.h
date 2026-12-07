@@ -56,8 +56,7 @@ struct CalculationParameters : public QCCalculationParametersBase {
   void enable_scf_inputs() { scf_input_owner = true; ignore_unknown_keys = false; }
   static bool retired_scf_input(const std::string& key) {
       for (const auto* old : {"dconv", "econv", "save", "convergence_criteria", "conv_only_dens",
-               "accuracy.bsh_residual", "accuracy.kinetic_trace_change", "convergence.use_default_criteria",
-               "progress.window", "progress.minimum_relative_improvement", "checkpoint.keep_all"})
+               "convergence.use_default_criteria", "checkpoint.keep_all"})
           if (key == old) return true;
       return false;
   }
@@ -119,8 +118,7 @@ struct CalculationParameters : public QCCalculationParametersBase {
   // A prefix may include an explicit output directory on a case-sensitive filesystem.
   [[nodiscard]] std::set<std::string> case_sensitive_keys() const override { return {"prefix", "seed_file"}; }
   std::set<std::string> full_precision_keys() const override {
-      return {"accuracy.bsh_residual", "accuracy.kinetic_trace_change", "progress.minimum_relative_improvement",
-              "convergence.bsh_residual", "convergence.bsh_residual.relative",
+      return {"convergence.bsh_residual", "convergence.bsh_residual.relative",
               "convergence.density_change", "convergence.density_change.relative",
               "convergence.energy_change", "convergence.energy_change.relative",
               "convergence.kinetic_change", "convergence.kinetic_change.relative", "convergence.floor_factor"};
@@ -180,14 +178,6 @@ struct CalculationParameters : public QCCalculationParametersBase {
 		initialize<std::vector<double> >("bocc",std::vector<double>(),"explicit beta occupations (0 or 1) by orbital index within the occupied span; a 0 is a hole");
 		initialize<int>   ("nopen",0,"number of unpaired electrons = nalpha-nbeta");
 		initialize<int>   ("maxiter",25,"maximum number of iterations");
-        initialize<int>("progress.window", 0, "Explicit progress lookback; zero disables stall exits");
-        initialize<double>("progress.minimum_relative_improvement", -1.0,
-            "Explicit experimental minimum improvement fraction; requires progress.window and accuracy targets");
-        // Written targets (DESIGN B8): dconv and econv are the density- and
-        // energy-change targets; these two have no older keyword.
-        for (const auto* metric : {"bsh_residual", "kinetic_trace_change"})
-            initialize<double>(std::string("accuracy.") + metric, -1.0,
-                "Explicit absolute accuracy target; unset by default");
         initialize<bool>(madness::convergence::use_default_criteria_key, true,
             "Named stages: true, the engine check decides convergence; false, the written targets decide (DESIGN B8)");
 		initialize<int>   ("nio",1,"no. of io servers to use");

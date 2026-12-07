@@ -19,8 +19,7 @@ inline iteration::Request scf_iteration_request(const CalculationParameters& par
         // validity is checked below against typed, resolved values.
         const auto& key = i.key();
         if (key == "dconv" || key == "econv" || key == "save" || key == "convergence_criteria" ||
-            key == "conv_only_dens" || key.starts_with("accuracy.") || key.starts_with("progress.") ||
-            key == "convergence.use_default_criteria" ||
+            key == "conv_only_dens" || key == "convergence.use_default_criteria" ||
             iteration::retired_convergence_input(key))
             p.validate_input_value(key, "0");
     }
