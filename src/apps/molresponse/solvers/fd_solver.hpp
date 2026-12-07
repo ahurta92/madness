@@ -120,7 +120,6 @@ public:
         = madness::convergence::StopReason::in_progress;
     bool                                    protocol_level_exhausted = false;
     nlohmann::json explicit_accuracy = nlohmann::json::array();
-    nlohmann::json saved_explicit_accuracy = nlohmann::json::array();
     nlohmann::json progress_criteria_history = nlohmann::json::array();
     nlohmann::json configured_progress_history = nlohmann::json::array();
     nlohmann::json configured_progress = nlohmann::json::object();
@@ -322,11 +321,8 @@ private:
     out.gate_history[0].push_back(g_bsh);
     out.gate_history[1].push_back(out.iter > 1 ? g_rho
                                    : std::numeric_limits<double>::infinity());
-    // The engine's plateau detector belongs to the engine check (B8): it
-    // applies when the engine decides. When the written targets decide, only
-    // the configured progress rule (progress.*) can declare a stall.
-    out.stalled = policy_.decider == madness::convergence::Decider::engine_check
-                  && !out.diverged && policy_.plateau(out.gate_history);
+    // The engine's plateau detector belongs to the engine check, which decides.
+    out.stalled = !out.diverged && policy_.plateau(out.gate_history);
     if (out.stalled && print_level_ >= PrintLevel::Normal && world_.rank() == 0) {
       const std::size_t n = out.gate_history[0].size();
       const std::size_t w = static_cast<std::size_t>(policy_.stall_window);
@@ -654,45 +650,11 @@ public:
         out.configured_progress_history.push_back(out.configured_progress);
         if (out.configured_progress.at("action_applied").template get<bool>()) out.stalled = true;
       }
-      const bool input_satisfied = std::all_of(out.explicit_accuracy.begin(), out.explicit_accuracy.end(),
-          [](const auto& criterion) { return criterion.at("status") == "satisfied"; });
-      // The saved-state check is part of the targets' decision (criteria mode);
-      // the engine check doesn't need it.
-      if (policy_.decider == madness::convergence::Decider::requested_criteria
-          && !out.diverged && !out.stalled && input_satisfied) {
-        const auto saved = evaluate_saved_state(out);
-        out.saved_explicit_accuracy = evaluate_requested_accuracy(out, &saved);
-        for (const auto& criterion : out.saved_explicit_accuracy)
-          MADNESS_CHECK_THROW(criterion.at("status") != "invalid", "invalid saved FD accuracy evidence");
-      }
     }
 
     print_iter_banner(out);
     append_convergence_log(out);
     return out;
-  }
-
-  /// Evaluate the serialized output without taking an extra solver step.
-  /// rho_alpha_prev is the last genuine step input, including a one-step run.
-  State evaluate_saved_state(const State& saved) {
-    State evidence;
-    evidence.iter = saved.iter;
-    for (int r = 0; r < target_.n_responses(); ++r) {
-      auto response = saved.responses[r].copy(world_);
-      if (record_function_metrics_)
-        evidence.function_kinetics.push_back(measure_function_kinetics(world_, response));
-      auto rho = K::compute_density(world_, target_.gs, response);
-      evidence.last_rho_norm.push_back(rho.norm2());
-      if (!saved.rho_alpha_prev.empty())
-        evidence.last_density_residual.push_back((rho - saved.rho_alpha_prev[r]).norm2());
-      double theta_norm = 0.0;
-      auto next = raw_fixed_point(response, rho, r, theta_norm);
-      evidence.last_bsh_residual.push_back(K::compute_residual_norm(world_, response, next));
-      if (record_function_metrics_)
-        evidence.function_residuals.push_back(measure_function_residuals(world_, response, next));
-      evidence.last_x_norm.push_back(storage_norm(world_, response));
-    }
-    return evidence;
   }
 
   /// Apply only requested criteria to the genuine input or reassessed output.
@@ -778,9 +740,7 @@ public:
 
   bool converged(const State& state) const {
     if (state.diverged || state.stalled) return true; // loop exit, never eligibility
-    return madness::convergence::converged(policy_.decider,
-                                           legacy_converged(state),
-                                           requested_criteria_met(state));
+    return legacy_converged(state);
   }
 
   /// B5: how this solve's protocol level ends after `iterations` iterations of this
@@ -790,22 +750,8 @@ public:
   stop_reason(const State& state, int iterations, int cap,
               int forced_iterations, bool final_protocol = true) const {
     return madness::convergence::protocol_level_exit(
-        {policy_.decider, engine_check_passed(state),
-         requested_criteria_met(state), state.stalled, iterations, cap,
+        {engine_check_passed(state), state.stalled, iterations, cap,
          forced_iterations, final_protocol});
-  }
-
-  /// Every written target met on the solver's input and on the saved state
-  /// (B8; the latter is evaluated in criteria mode only).
-  [[nodiscard]] bool requested_criteria_met(const State& state) const {
-    if (policy_.explicit_accuracy_targets.empty()
-        || state.explicit_accuracy.size() != state.responses.size()
-        || state.saved_explicit_accuracy.size() != state.responses.size())
-      return false;
-    for (const auto* evidence : {&state.explicit_accuracy, &state.saved_explicit_accuracy})
-      for (const auto& criterion : *evidence)
-        if (criterion.at("status") != "satisfied") return false;
-    return true;
   }
 
   /// ||x|| / ||rho1|| of leg c, or 0 when not recorded (a state loaded from

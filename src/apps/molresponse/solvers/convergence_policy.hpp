@@ -59,13 +59,10 @@ inline std::string stall_change(double now, double then) {
 }
 
 struct ConvergencePolicy {
-  // Named FD only (DESIGN B8): the written targets. Which check stops a solve
-  // is `decider`: the engine check (default) or these targets; both are
-  // always evaluated and recorded. No driven-response energy is manufactured.
+  // Named FD only: the written targets. They are evaluated and recorded; the
+  // engine check alone stops a solve. No driven-response energy is manufactured.
   nlohmann::json explicit_accuracy_targets = nlohmann::json::object();
   nlohmann::json explicit_progress_configuration = nlohmann::json::object();
-  madness::convergence::Decider decider
-      = madness::convergence::Decider::engine_check;
   // User-facing density-convergence target. The effective target at each
   // protocol is a multiple of max(thresh, dconv_user) — see
   // effective_for_thresh.
@@ -374,18 +371,14 @@ inline bool es_root_within(double density_residual, double omega_residual,
          && omega_residual < t.omega_residual;
 }
 
-/// D-092: the sample protocol_level_exit judges an excited-state bundle on. The
-/// bundle's solve stops on the engine check in both modes (the decider is
-/// engine_check whatever the stage wrote, criteria_met false): a written
-/// econv is the stage verdict's target, judged outside the loop, never the
-/// loop's, so no bundle protocol level runs to its cap for a target the loop does not
-/// watch. The sample says what decided.
+/// The sample protocol_level_exit judges an excited-state bundle on. The
+/// bundle's solve stops on the engine check: a written econv is the stage
+/// verdict's target, judged outside the loop, never the loop's, so no bundle
+/// protocol level runs to its cap for a target the loop does not watch.
 [[nodiscard]] inline madness::convergence::ProtocolLevelSample
 bundle_protocol_level_sample(bool engine_check_passed, bool stalled, int iterations,
                    int cap, int forced_iterations) {
-  return {madness::convergence::Decider::engine_check,
-          engine_check_passed,
-          /*criteria_met=*/false,
+  return {engine_check_passed,
           stalled,
           iterations,
           cap,

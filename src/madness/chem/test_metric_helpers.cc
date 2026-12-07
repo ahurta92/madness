@@ -1,5 +1,5 @@
 #include <madness/chem/MetricHelpers.h>
-#include <madness/chem/ConvergenceSettings.h>
+#include <madness/chem/ConvergenceDecision.h>
 #include <madness/chem/SCFEvaluationPolicy.h>
 #include <cmath>
 #include <iostream>

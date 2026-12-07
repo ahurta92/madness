@@ -3251,8 +3251,6 @@ std::optional<iteration::Decision> SCF::solve_impl(World& world, std::optional<i
     last_fock_alpha = last_fock_beta = tensorT();
     const auto explicit_targets = checkpoint_observer ? requested_targets(param) : json::object();
     const bool collect_kinetic = checkpoint_observer || explicit_targets.contains("absolute_kinetic_trace_change");
-    const auto decider = param.get<bool>(convergence::use_default_criteria_key)
-        ? convergence::Decider::engine_check : convergence::Decider::requested_criteria;
     if (!control) validate_progress_controls();
     const int progress_window = param.get<int>("progress.window");
     const double progress_improvement = param.get<double>("progress.minimum_relative_improvement");
@@ -3467,8 +3465,7 @@ std::optional<iteration::Decision> SCF::solve_impl(World& world, std::optional<i
                                                      molecule.natom(), param.get<bool>("conv_only_dens"));
             const bool engine_passed = comparable && da < limits.density && db < limits.density &&
                                        (!limits.bsh_checked || raw.maximum < limits.bsh);
-            const bool criteria_met = !explicit_targets.empty() && accuracy.at("status") == "satisfied";
-            const auto stop = convergence::protocol_level_exit({decider, engine_passed, criteria_met, stalled, iter,
+            const auto stop = convergence::protocol_level_exit({engine_passed, stalled, iter,
                 iteration_limit, /*forced_iterations=*/0, !checkpoint_observer || !has_next_supplied_protocol_level});
             return IterationCheckpoint{iter, FunctionDefaults<3>::get_thresh(), state.energy, da, db,
                 raw.maximum, comparable, false, state.kinetic, de, dt, arho_old, brho_old,

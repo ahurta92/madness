@@ -130,16 +130,12 @@ int main() {
   }
 
   {
-    // D-092: the bundle's protocol level exits on the engine check whatever the
-    // stage's decider; the sample carries engine_check as what decided.
-    using madness::convergence::Decider;
+    // The bundle's protocol level exits on the engine check.
     using madness::convergence::protocol_level_exit;
     using madness::convergence::StopReason;
     std::printf(
-        "\n=== bundle_protocol_level_sample: the engine check in both modes ===\n");
+        "\n=== bundle_protocol_level_sample: the engine check decides ===\n");
     const auto passed = bundle_protocol_level_sample(true, false, 3, 20, 0);
-    expect(passed.decider == Decider::engine_check && !passed.criteria_met,
-           "the sample's decider is the engine check, criteria_met false");
     expect(protocol_level_exit(passed) == StopReason::converged,
            "engine check passed -> converged, whatever the stage wrote");
     expect(protocol_level_exit(bundle_protocol_level_sample(false, false, 20, 20, 0))

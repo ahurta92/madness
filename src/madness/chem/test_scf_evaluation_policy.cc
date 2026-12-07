@@ -16,8 +16,7 @@ int main() {
         auto assess = [&] {
             ++assessments;
             return Assessment{madness::convergence::protocol_level_exit({
-                madness::convergence::Decider::engine_check, cached_residual < 0.5,
-                false, false, updates, 1, 0, true}), cached_residual};
+                cached_residual < 0.5, false, updates, 1, 0, true}), cached_residual};
         };
         const auto result = madness::scf_continuation::assess_prepared_endpoint(assess, [&] {
             ++preparations;

@@ -1,5 +1,6 @@
 #pragma once
 #include <madness/chem/CalculationParameters.h>
+#include <madness/chem/ConvergenceDecision.h>
 
 namespace madness {
 inline CalculationParameters read_scf_parameters(World& world, const commandlineparser& parser) {

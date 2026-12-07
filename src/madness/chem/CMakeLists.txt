@@ -251,8 +251,6 @@ if(BUILD_TESTING)
   if(ENABLE_MPI)
     add_mpi_tests(chem test_density_changes "2" "MADchem" "unittests;short")
   endif()
-  # The planner, plan_ladder (DESIGN B6, D7): pure, a table of cases.
-  add_unittests(chem "test_plan_ladder.cc" "MADworld;nlohmann_json::nlohmann_json" "unittests;short")
   # Where a ground state starts (saved state, named seed, guess) and the seed input checks: pure.
   add_unittests(chem "test_ground_start.cc" "MADworld" "unittests;short")
   # Who decides convergence and the settings table (DESIGN B8, B9): pure.

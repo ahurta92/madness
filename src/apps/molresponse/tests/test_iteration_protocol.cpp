@@ -43,7 +43,7 @@ struct Solver {
                             int forced, bool final_protocol = true) const {
     const bool met = checks_pass && state.protocol_level_iter >= 2
                      && (!transient_convergence || state.protocol_level_iter == 2);
-    cv::ProtocolLevelSample sample{cv::Decider::engine_check, met, met, state.stalled,
+    cv::ProtocolLevelSample sample{met, state.stalled,
                           iterations, cap, forced};
     sample.final_protocol = final_protocol;
     return cv::protocol_level_exit(sample);

@@ -12,7 +12,7 @@ void check(bool condition, const char* message) {
     if (!condition) { ++failures; std::cerr << "FAILED: " << message << '\n'; }
 }
 void current_state_case(World& world, const std::string& name, const std::string& xc,
-                        int atom, const std::string& localization, bool immediate = false) {
+                        int atom, const std::string& localization) {
     Molecule molecule;
     molecule.add_atom(0.0, 0.0, 0.0, double(atom), atom);
     if (atom == 8) {
@@ -30,10 +30,6 @@ void current_state_case(World& world, const std::string& name, const std::string
     p.set_user_defined_value("print_level", name == "water_localized" ? 2 : 0);
     p.set_user_defined_value("save", true);
     p.set_user_defined_value("prefix", name);
-    if (immediate) {
-        p.set_user_defined_value(convergence::use_default_criteria_key, false);
-        p.set_user_defined_value("accuracy.bsh_residual", 10.0);
-    }
     SCF scf(world, p, molecule);
     std::vector<SCF::IterationCheckpoint> samples;
     scf.checkpoint_observer = [&](World& w, const SCF&, const SCF::IterationCheckpoint& step) {
@@ -67,10 +63,9 @@ void current_state_case(World& world, const std::string& name, const std::string
     };
     MolecularEnergy energy(world, scf);
     energy.value(molecule.get_all_coords().flat());
-    check(samples.size() == (immediate ? 1u : 2u), "evaluations count only allowed updates");
+    check(samples.size() == 2u, "evaluations count only allowed updates");
     check(!samples.empty() && samples.back().final_rotation, "capped state is prepared and evaluated");
-    check(!samples.empty() && samples.back().iteration == (immediate ? 0 : 1), "terminal evaluation consumes no update");
-    if (immediate) check(scf.last_calculation_outcome->complete, "satisfied initial residual needs no KAIN update");
+    check(!samples.empty() && samples.back().iteration == 1, "terminal evaluation consumes no update");
     const auto final_energy = scf.current_energy;
     scf.load_mos(world);
     auto saved = scf.evaluate_orbitals(world);
@@ -142,7 +137,6 @@ int main(int argc, char** argv) {
             current_state_case(world, "he_lda", "lda", 2, "new");
             current_state_case(world, "li_hf", "hf", 3, "new");
             current_state_case(world, "water_hf", "hf", 8, "canon");
-            current_state_case(world, "he_immediate", "hf", 2, "canon", true);
             current_state_case(world, "water_localized", "hf", 8, "new");
             }
         }

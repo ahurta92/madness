@@ -1395,8 +1395,8 @@ public:
 
   /// DESIGN B5: how this protocol level ends after `iterations` iterations of this
   /// attempt, by the shared protocol_level_exit; this solver only supplies its
-  /// verdicts. The bundle's protocol level exits on the engine check whatever the
-  /// stage's decider (D-092 (a), bundle_protocol_level_sample): a written econv is the
+  /// verdicts. The bundle's protocol level exits on the engine check
+  /// (bundle_protocol_level_sample): a written econv is the
   /// shared verdict's to judge, outside the loop. iterate<> checks
   /// divergence before asking.
   [[nodiscard]] madness::convergence::StopReason
