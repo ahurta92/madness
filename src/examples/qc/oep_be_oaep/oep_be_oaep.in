@@ -14,7 +14,8 @@
 dft
     xc       hf
     k        7
-    maxiter  3
+    # 6 iterations let the HF reference converge, so the OEP step runs.
+    maxiter  6
     econv    1e-4
     # single-level protocol: this is a cheap smoke test, not a converged
     # calculation. `econv` no longer truncates the protocol (nemo now

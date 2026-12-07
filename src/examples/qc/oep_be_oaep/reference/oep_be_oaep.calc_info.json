@@ -6,12 +6,12 @@
     "tasks": [
         {
             "convergence": {
-                "converged_for_dconv": 10000000000.0,
-                "converged_for_thresh": 10000000000.0
+                "converged_for_dconv": 0.001,
+                "converged_for_thresh": 0.0001
             },
             "convergence_info": {
-                "converged_for_dconv": 10000000000.0,
-                "converged_for_thresh": 10000000000.0
+                "converged_for_dconv": 0.001,
+                "converged_for_thresh": 0.0001
             },
             "hamiltonian": {
                 "dispersion": "none",
@@ -19,10 +19,16 @@
                 "dispersion_functional": "none",
                 "localize": "new",
                 "ncf": "slater:2.000000",
+                "psp_calc": false,
+                "psp_file": "none",
+                "pure_ae": true,
                 "xc": "hf"
             },
             "metadata": {
-                "mpi_size": 1
+                "clock_scope": "driver_rank",
+                "elapsed_time": 8.23635105,
+                "mpi_size": 4,
+                "nthreads": 10
             },
             "model": "scf",
             "molecule": {
@@ -43,6 +49,7 @@
                     ],
                     "no_orient": false,
                     "psp_calc": false,
+                    "psp_file": "none",
                     "pure_ae": true,
                     "source_name": "oep_be_oaep.in",
                     "source_type": "inputfile",
@@ -67,6 +74,7 @@
                         ],
                         "no_orient": false,
                         "psp_calc": false,
+                        "psp_file": "none",
                         "pure_ae": true,
                         "source_name": "tbd",
                         "source_type": "inputfile",
@@ -79,6 +87,10 @@
                 "max_step": 0.0,
                 "nsteps": 0
             },
+            "outcome": {
+                "complete": true,
+                "reason": "converged"
+            },
             "properties": {
                 "dipole": {
                     "dims": [
@@ -87,12 +99,12 @@
                     "ndim": 1,
                     "size": 3,
                     "vals": [
-                        -3.9213197111038934e-14,
-                        -2.1626948195610903e-14,
-                        -5.176957443414382e-14
+                        2.888109750252757e-15,
+                        -5.1109794771884784e-14,
+                        -4.633476559062823e-14
                     ]
                 },
-                "energy": 0.0,
+                "energy": -14.572894192548304,
                 "gradient": {
                     "dims": [
                         3
@@ -100,9 +112,9 @@
                     "ndim": 1,
                     "size": 3,
                     "vals": [
-                        7.283063041541027e-14,
-                        -1.7319479184152442e-14,
-                        -2.1316282072803006e-14
+                        -9.781064846947629e-14,
+                        7.327471962526033e-14,
+                        -1.192379528447418e-13
                     ]
                 }
             },
@@ -132,6 +144,7 @@
                         ],
                         "no_orient": false,
                         "psp_calc": false,
+                        "psp_file": "none",
                         "pure_ae": true,
                         "source_name": "oep_be_oaep.in",
                         "source_type": "inputfile",
@@ -150,12 +163,12 @@
                         "ndim": 1,
                         "size": 3,
                         "vals": [
-                            -3.9213197111038934e-14,
-                            -2.1626948195610903e-14,
-                            -5.176957443414382e-14
+                            2.888109750252757e-15,
+                            -5.1109794771884784e-14,
+                            -4.633476559062823e-14
                         ]
                     },
-                    "energy": 0.0,
+                    "energy": -14.572894192548304,
                     "gradient": {
                         "dims": [
                             3
@@ -163,9 +176,9 @@
                         "ndim": 1,
                         "size": 3,
                         "vals": [
-                            7.283063041541027e-14,
-                            -1.7319479184152442e-14,
-                            -2.1316282072803006e-14
+                            -9.781064846947629e-14,
+                            7.327471962526033e-14,
+                            -1.192379528447418e-13
                         ]
                     }
                 },
@@ -177,8 +190,8 @@
                     "ndim": 1,
                     "size": 2,
                     "vals": [
-                        -4.731038603060352,
-                        -0.3098630188212078
+                        -4.7319679285275456,
+                        -0.3101001187353126
                     ]
                 },
                 "scf_eigenvalues_b": {
@@ -189,7 +202,7 @@
                     "ndim": -1,
                     "size": 0
                 },
-                "scf_total_energy": 0.0
+                "scf_total_energy": -14.572894192548304
             },
             "scf_eigenvalues_a": {
                 "dims": [
@@ -198,8 +211,8 @@
                 "ndim": 1,
                 "size": 2,
                 "vals": [
-                    -4.731038603060352,
-                    -0.3098630188212078
+                    -4.7319679285275456,
+                    -0.3101001187353126
                 ]
             },
             "scf_eigenvalues_b": {
@@ -210,23 +223,23 @@
                 "ndim": -1,
                 "size": 0
             },
-            "scf_total_energy": 0.0
+            "scf_total_energy": -14.572894192548304
         },
         {
-            "E_kin_HF": 14.571082524508036,
-            "E_kin_KS": 14.912471997159397,
-            "Econv": -14.56068434075151,
-            "Ex_HF": -2.666716345161773,
-            "Ex_conv": -2.7100640227254336,
-            "Ex_vir": -3.061422392724566,
+            "E_kin_HF": 14.57195518202531,
+            "E_kin_KS": 14.912530951539956,
+            "Econv": -14.560683841359317,
+            "Ex_HF": -2.6667362797254563,
+            "Ex_conv": -2.710068829948234,
+            "Ex_vir": -3.0614905724639456,
             "citations": {
                 "dftd3": false,
                 "libxc": false,
                 "pcm": false
             },
-            "devir14": -0.3513583699991325,
-            "devir17": 0.28807289773992917,
-            "drho": 0.19611739057410993,
+            "devir14": -0.3514217425157118,
+            "devir17": 0.28639724629080465,
+            "drho": 0.19639960656113073,
             "is_opt": false,
             "model": "oaep",
             "molecule": {
@@ -241,6 +254,7 @@
                     ],
                     "no_orient": false,
                     "psp_calc": false,
+                    "psp_file": "none",
                     "pure_ae": true,
                     "source_name": "tbd",
                     "source_type": "inputfile",
@@ -257,12 +271,12 @@
                     "ndim": 1,
                     "size": 3,
                     "vals": [
-                        -3.788708496819477e-14,
-                        1.6136718572430184e-15,
-                        -4.174827010591905e-14
+                        2.1774664028230036e-15,
+                        -5.04452181043588e-14,
+                        -4.579506086432188e-14
                     ]
                 },
-                "energy": -14.56068434075151,
+                "energy": -14.560683841359317,
                 "gradient": {
                     "dims": [
                         3
@@ -270,9 +284,9 @@
                     "ndim": 1,
                     "size": 3,
                     "vals": [
-                        4.773959005888173e-15,
-                        -1.1501910535116622e-13,
-                        5.417888360170764e-14
+                        -1.2417844530432376e-13,
+                        2.220446049250313e-16,
+                        -2.5146551507759796e-14
                     ]
                 }
             },
@@ -284,15 +298,15 @@
                 "ndim": 1,
                 "size": 2,
                 "vals": [
-                    -4.622075403638529,
-                    -0.3229246990482013
+                    -4.622082700814508,
+                    -0.32292154971913145
                 ]
             },
             "scf_fock_a": {
                 "ndim": -1,
                 "size": 0
             },
-            "scf_total_energy": -14.56068434075151
+            "scf_total_energy": -14.560683841359317
         }
     ]
 }

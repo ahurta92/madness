@@ -72,7 +72,7 @@ if (BUILD_TESTING AND Python3_EXECUTABLE)
     add_qctest(mp2_he_corr       madqc "qctest;verylong;applications")  # 790 s
     add_qctest(lrcc2_he_excited  madqc "qctest;verylong;applications")  # 6744 s (1h52m)
   endif()
-  add_qctest(oep_be_oaep       madqc "qctest;medium;applications")    #  28 s
+  add_qctest(oep_be_oaep       madqc "qctest;long;applications")      #  40 s
   # localization invariance: same energy from all three `localize` settings
   add_qctest(nemo_h2o_canon    madqc "qctest;long;applications")      #  75 s
   add_qctest(nemo_h2o_boys     madqc "qctest;long;applications")      #  83 s
