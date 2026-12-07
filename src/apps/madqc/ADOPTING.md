@@ -16,8 +16,9 @@ may not exist yet in the tree you are reading.
   convergence targets (`convergence.bsh_residual`, `convergence.density_change`,
   ...) say how converged the answer must be. The protocol (`protocol [1e-4,
   1e-6]`) is the sequence of numerical precisions the solver climbs to reach it.
-- **One run folder is one calculation**: one geometry, one model, one accuracy.
-  Everything a run produces lives in that folder.
+- **One run folder holds one point**: one geometry and one model (section 2).
+  Everything a run produces lives in that folder, and a tighter accuracy can be
+  asked for later in the same folder.
 - **A saved state is a node folder.** Each solved thing (the ground state, a
   driven response state, a set of excited roots) is saved in its own folder
   under `states/`, with its functions, a description of what it is, and its
@@ -43,10 +44,11 @@ and the protocol level into a decision, and never touches a function.
   when there is neither a saved state nor a seed.
 - **Protocol level**: one entry of the protocol, a threshold `tau` and the
   polynomial order `k` that goes with it. The last entry is the final level.
-- **Point**: one geometry, a point on the potential energy surface. Since a
-  run folder is one calculation, another point is another calculation: a saved
-  state solved at a different geometry is not reused, because the geometry is
-  part of its model (section 4c).
+- **Point**: one geometry and one model (method, functional, charge and spin,
+  pseudopotentials). A run folder holds one point. The accuracy is what the
+  run asks for, and it can be tightened later in the same folder: the saved
+  state is judged again and resumed. A different geometry or a different model
+  is a different point and needs its own folder.
 - **Iteration**: within one solve, the number of updates made at the current
   protocol level; iteration 0 is the state before the first update.
   (task, protocol level, iteration) identifies the state being judged
