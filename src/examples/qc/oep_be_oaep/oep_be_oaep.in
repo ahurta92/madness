@@ -5,9 +5,11 @@
 # the OEP diagnostics: drho (density difference from the reference), the
 # virial-based exchange energies Ex_vir / Ex_conv, and devir14 / devir17.
 #
-# `oep_maxiter 3` truncates the potential iteration to keep the case affordable;
-# the diagnostics are meaningful but not converged. Fixed `k` -- the OEP step,
-# like the correlated ones, takes the reference at a single resolution.
+# The potential iteration is not capped here: it runs up to the oep block's
+# default `maxiter` (150) and stops on its own test against this deck's loose
+# `econv 1e-4` and `dconv 1e-3`, so the diagnostics are converged to that level
+# only. Fixed `k` -- the OEP step, like the correlated ones, takes the reference
+# at a single resolution.
 #
 # Run:   ./run.sh          (or: madqc --wf=oep oep_be_oaep.in)
 
