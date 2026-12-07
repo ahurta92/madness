@@ -225,14 +225,26 @@ given level; `decide` applies them to one iteration.
   the final level, `finish_protocol` at an intermediate one. Otherwise `update`.
   There is no stall exit.
 
+The response measures, per state: the residual as the maximum over its stored
+functions (X and Y, both spins) of the raw fixed-point residual before KAIN;
+the density change as the L2 change of the kernel-induced density
+(`4 sum phi x` static, `2 sum phi x` TDA, `2 sum phi (x + y)` full, for a real
+closed shell).
+
 These defaults reproduce the earlier behaviour: the old SCF engine check
 (residual and density change against `5 x max(tau, dconv)`, never the energy)
 and the old response rule. They are interim; measured defaults are later work.
-Two things do differ from the old code on purpose. The shared response residual
-is the per-function maximum, where the old one was the combined norm
-`sqrt(sum_i ||r_i||^2)` (`max <= combined <= sqrt(N) x max`, so no constant
-converts one into the other). And measurements describe the state before the
-update, where the old SCF compared the previous update's residual.
+Some things do differ from the old code on purpose:
+- The shared response residual is the per-function maximum, where the old one
+  was the combined norm `sqrt(sum_i ||r_i||^2)`. Since
+  `max <= combined <= sqrt(N) x max`, no constant converts one into the other.
+- Measurements describe the state before the update. The old SCF compared the
+  previous update's residual.
+- Excited states now require the residual; the old rule only reported it.
+- The comparison is `<=`; the old SCF and excited-state checks used `<`.
+- Under the scaled rule the relative coefficient is the target itself at every
+  level; the old driven-response coefficient grew with `max(tau, dconv)`, so
+  relative limits at coarse levels differ.
 
 ## 7. On disk
 
