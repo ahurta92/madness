@@ -510,7 +510,8 @@ public:
         std::function<void(const iteration::IterationInfo&, const iteration::IterationTiming&)> timing_observer;
     };
     /// SCF model for the active solve. Frozen occupied changes are inapplicable.
-    /// Written targets override defaults; the floor applies at every protocol.
+    /// Written targets override defaults. The floor raises a target at an
+    /// intermediate protocol level only; the final level judges it as written.
     iteration::ModelMetrics iteration_model() const;
     static std::map<iteration::Metric, std::string> iteration_metric_set();
     static nlohmann::json iteration_metric_definitions();

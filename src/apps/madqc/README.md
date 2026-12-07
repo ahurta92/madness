@@ -425,7 +425,8 @@ for excited states. `[1e-4, 1e-6]` thus gives `5e-4` on both levels, a single
 levels. A written target is judged as written. Driven states keep the scaled
 rule `T * (1 + scale)`. These are interim defaults that reproduce the old
 behaviour. Selecting kinetic change requires an explicit tolerance.
-Each metric also accepts `.relative` (default zero). Full calibration is later work.
+`convergence.<metric>.relative` is retired: the limit rule belongs to the solver, so
+only the target is written. Full calibration is later work.
 The residual is the maximum over the stored X/Y functions before KAIN. Density
 change uses the kernel's induced density. Kinetic change uses the positive,
 unit-weighted sum over those functions. Energy change is inapplicable to a
@@ -468,6 +469,9 @@ the saved native functions; each property records its exact qualified sources.
 An unfinished prerequisite is recorded and blocks dependent computation with a
 nonzero exit status. Nemo and remaining adapters retain their existing records
 (`calc_info.json`) and controls until they adopt the shared modules.
+[ADOPTING.md](ADOPTING.md) is the guide to adopting them: what an application
+supplies, the convergence rule, the node folder and the results file, with the
+ground state as the worked example.
 Existing optional HDF5 analysis/import code remains; shared HDF5 restart is a
 future feature.
 
