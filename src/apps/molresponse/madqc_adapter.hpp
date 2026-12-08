@@ -562,8 +562,8 @@ struct molresponse_v3_lib {
       // the subworlds write native archives at subworld-rank-count, but
       // property assembly reloads them at universe scale — the native np-guard
       // then aborts AFTER the full solve. Warn up front so the user isn't
-      // surprised late; the HDF5 backend gathers to one client and reloads at
-      // any np. (Single-node subworlds, where writer==reader np, are fine.)
+      // surprised late. (Single-node subworlds, where writer==reader np, are
+      // fine.) Saved states are native archives only: HDF5 is not available.
 #ifdef MADNESS_HAS_HDF5
       const bool hdf5_on = hdf5_io_enabled();
 #else
@@ -573,8 +573,7 @@ struct molresponse_v3_lib {
         print("response: NOTE — subworlds with the NATIVE backend: per-subworld "
               "archives are treated as np-portable by default at property "
               "assembly (nio=1); set MADRESPONSE_STRICT_NP=1 to hard-block a "
-              "cross-np reload instead. `response { io { backend hdf5 } }` "
-              "sidesteps the question entirely on multi-node runs.");
+              "cross-np reload instead.");
     }
     in.settings.policy.dconv_user = rp.dconv();
     // The frequency response's iteration settings (freq.*, step 6.4). This

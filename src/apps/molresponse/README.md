@@ -45,7 +45,7 @@ and derivative state set; partial selections return derivative components.
 - **[`docs/FEATURE_STATUS.md`](docs/FEATURE_STATUS.md)** — the capability matrix.
 - **[`../madqc/RESPONSE_PROPERTIES.md`](../madqc/RESPONSE_PROPERTIES.md)** — run
   recipes and the deck reference; **[`../madqc/HDF5_IO.md`](../madqc/HDF5_IO.md)** —
-  optional HDF5 I/O.
+  HDF5: saved states are native archives only; the HDF5 function tools.
 
 ## Using it
 

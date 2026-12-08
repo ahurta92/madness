@@ -80,4 +80,5 @@ if item["status"] == "complete":
 
 Filter on `status` rather than assuming, and select items by their identifying
 fields. See [example output](example_output.md) for a real run, and
-[`madqc/HDF5_IO.md`](../../../madqc/HDF5_IO.md) for the optional HDF5 backend.
+[`madqc/HDF5_IO.md`](../../../madqc/HDF5_IO.md) for HDF5, which is not available
+for saved states.

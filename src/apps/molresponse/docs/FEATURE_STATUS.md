@@ -29,7 +29,7 @@ detail is in the [feature guides](guides/).
 | State-parallel FD | ✅ Stable | `--fd-subworlds=P` (per node; 0 = single-world) | Faster + much less per-rank memory via node-aligned subworlds | [parallelism](guides/parallelism.md) |
 | FD exchange tensor | ✅ Stable (opt-in) | `--fd-tensor` (FD), `--es-tensor` (ES γ) | Shared convolution tensors + per-protocol g0 cache + tiling (bounds n² memory; required at n≳34) | [parallelism](guides/parallelism.md), [formalism](guides/formalism.md) |
 | DALTON warm-start | ✅ Stable | `seed dalton` in the deck; `seed_from_dalton` tool (used with response `seed dalton`) | Seed the SCF, response and excited-state solves from a DALTON calculation — fewer iterations and correct root selection; uses the explicitly requested protocol ladder | [DALTON warm-start](guides/dalton_warm_start.md) |
-| HDF5 analysis utilities | Separate optional tools; shared restart deferred | deck `response.hdf5 true` or `io { backend hdf5 }` (build `-DMADNESS_ENABLE_HDF5=ON`) | Interop/inspection with HDF5 tooling; auto-detecting readers; backend stamped per entry in metadata | [`madqc/HDF5_IO.md`](../../madqc/HDF5_IO.md) |
+| HDF5 analysis utilities | Separate optional tools; saved states in HDF5 not available | tools `seed_es_from_hdf5`, `dump_mra_trees --coeffs` (build `-DMADNESS_ENABLE_HDF5=ON`); deck `io { backend hdf5 }` and response `hdf5` are refused | Interop/inspection of single functions with HDF5 tooling | [`madqc/HDF5_IO.md`](../../madqc/HDF5_IO.md) |
 | MRA visualization export | ✅ Stable (NP=1) | build `-DMADNESS_ENABLE_VTK`; `dump_mra_trees --htg/--amr/--coeffs` | Inspect trees + response orbitals/ρ⁽¹⁾ in ParaView; native `.mad.h5` coefficient archive | — |
 
 ## Response properties

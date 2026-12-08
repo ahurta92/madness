@@ -189,5 +189,5 @@ Response states are saved as node folders and are **restartable**: a re-run
 reuses a state whose stored metrics meet the request, and otherwise resumes or
 climbs from what is saved rather than starting over. See
 [`madqc/RESPONSE_PROPERTIES.md`](../../../madqc/RESPONSE_PROPERTIES.md) for the
-full deck reference and [`madqc/HDF5_IO.md`](../../../madqc/HDF5_IO.md) if you
-want these archives as HDF5 instead of the native format.
+full deck reference. The saved states are native MADNESS archives; HDF5 is not
+available for them ([`madqc/HDF5_IO.md`](../../../madqc/HDF5_IO.md)).

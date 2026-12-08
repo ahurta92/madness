@@ -30,7 +30,9 @@ recorded when the program is built, so it names the commit of the last build
 (`git rev-parse HEAD` then), with `-dirty` appended when tracked files had
 uncommitted changes.
 `threads_per_process` counts the pool threads and the main thread, as
-`timings.json` does. `archive_io` is `native` or `hdf5`.
+`timings.json` does. `archive_io` is `native`: saved states are native MADNESS
+archives, and HDF5 is not available
+([`madqc/HDF5_IO.md`](../../../madqc/HDF5_IO.md)).
 `pseudopotential_file` and `pseudopotential_functional` are present only when
 the ground state used GTH pseudopotentials: the data file read (its resolved
 path) and the functional the file says it was fitted for (the `functional`

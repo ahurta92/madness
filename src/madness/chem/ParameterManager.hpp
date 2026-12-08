@@ -79,12 +79,11 @@ struct OptimizationParameters : public QCCalculationParametersBase {
   }
 };
 
-/// Deck-level `io` block (roadmap change 5): run-wide I/O configuration.
-/// `backend` selects the restart-archive family every task that persists
-/// MRA state writes (today: response; moldft & friends as they adopt it) —
-/// it generalizes the response-only `response.hdf5` knob, which is kept as
-/// a working alias. Future parallel-HDF5 knobs (collective I/O, per-dataset
-/// compression) belong in this block, not per-task.
+/// Deck-level `io` block: run-wide output settings. `backend` names the
+/// archive family of saved states. `native` (the MADNESS archive) is the only
+/// supported value; `hdf5` is kept as a value only so that madqc can refuse it
+/// by name (HDF5 is planned as a second backend of the saved-state layer). The
+/// response block's `hdf5` key is retired.
 struct IOParameters : public QCCalculationParametersBase {
   static constexpr const char *tag = "io";
   IOParameters(const IOParameters &other) = default;
@@ -96,9 +95,8 @@ struct IOParameters : public QCCalculationParametersBase {
   IOParameters() {
     initialize<std::string>(
         "backend", "native",
-        "restart-archive backend for tasks that support it: native "
-        "(MADNESS parallel archives) or hdf5 (single .h5 blobs; requires a "
-        "-DMADNESS_ENABLE_HDF5=ON build)",
+        "archive format of saved states: native (the MADNESS archive) is the "
+        "only supported value; hdf5 is refused (not available yet)",
         {"native", "hdf5"});
     initialize<std::string>(
         "dalton.dir", "",

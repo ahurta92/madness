@@ -141,9 +141,10 @@ stays shared. *Acceptance:* full-tensor h2o Raman from displacements matching
 the archived v2 reference.
 
 ### 5. Parallel HDF5 (L, design decision first)
-Today: native parallelism is nio-routed multi-file POSIX; the HDF5 restart
-backend is a rank-0 gather at nio=1, covering closed-shell response states
-only (no SCF path). A real parallel story needs:
+Today: saved states are native archives only, with nio-routed multi-file
+POSIX parallelism; HDF5 saving is not available (`io backend hdf5` and the
+response `hdf5` key are refused at input, see HDF5_IO.md). A real parallel
+HDF5 backend needs:
 - MPI-IO file access (`H5Pset_fapl_mpio`) + hyperslab-partitioned datasets;
 - coverage: open-shell + ES/VBC states + (decision) the SCF `.restartdata`;
 - one deck-level I/O block (`io { backend hdf5; nio N; }`) governing all apps,
