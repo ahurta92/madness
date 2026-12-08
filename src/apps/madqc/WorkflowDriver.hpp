@@ -246,6 +246,9 @@ inline void run_workflow(madness::World &world,
     if (world.rank() == 0) {
       print_header1("Calculation parameters");
       pm.get<Molecule>().print();
+      // The run-wide io block, in the same form as the drivers' blocks.
+      static_cast<const QCCalculationParametersBase &>(pm.get<IOParameters>())
+          .print(IOParameters::tag, "end");
       wf.print_parameters(world);
       print("");
       print_header1("Starting calculations");
