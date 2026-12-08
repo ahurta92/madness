@@ -48,14 +48,15 @@ inline std::string launch_started_at() {
 }
 
 /// Collective. A run folder written before the states moved to node folders
-/// has a checkpoints/ folder; it is refused, never read.
+/// has a checkpoints/ folder; it is refused (records::Refused), never read.
 inline void require_current_run_folder(World& world, const std::filesystem::path& root) {
-    madness::saved_state::detail::on_root(world, [&] {
-        if (std::filesystem::exists(std::filesystem::symlink_status(root / "checkpoints")))
-            throw std::runtime_error("the run folder " + root.string() +
-                                     " was written by an older version of madqc; use a new output prefix");
-        return std::string{};
+    const auto older = madness::saved_state::detail::on_root(world, [&] {
+        return std::filesystem::exists(std::filesystem::symlink_status(root / "checkpoints"))
+            ? std::string("older") : std::string{};
     });
+    if (!older.empty())
+        throw madness::saved_state::records::Refused("the run folder " + root.string() +
+                                                     " was written by an older version of madqc; use a new output prefix");
 }
 
 /// The archive I/O backend this launch writes saved states with, for the

@@ -105,11 +105,16 @@ say. Version 7 added these two keys.
 - `citations` appears on the `ground_state` entry: which external libraries
   the ground state used (`dftd3`, `libxc`, `pcm`, each true or false). `madqc`
   prints the matching citations at the end of the log from it.
-- **A failed calculation.** When a calculation ends in an error or a refusal,
+- **A failed calculation.** When this folder's calculation ends in an error,
   its entry is written with `"status": "failed"` and `"error": {"task_index":
   <i>, "message": "<text>"}`, replacing any entry an earlier launch left under the
   same id. Such an entry has no properties; `summary.txt` opens with it in its
   `NOT COMPLETE` block.
+- **A refused launch** asks for another calculation than the one the folder
+  holds (for example the ground-state model differs from the saved state). It
+  stops before any solve with a message in the log and a non-zero exit, and
+  writes nothing into the run folder: `results.json`, `summary.txt`,
+  `timings.json` and the saved states stay as the earlier launches left them.
 
 ## One property
 

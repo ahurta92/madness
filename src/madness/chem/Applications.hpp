@@ -2,6 +2,7 @@
 
 #include <madness/chem/CalculationOutcome.h>
 #include <madness/chem/IterationOutput.h>
+#include <madness/chem/MetricRecords.h>
 #include <madness/chem/InputWriter.hpp>
 #include <madness/chem/ParameterManager.hpp>
 #include <madness/chem/PathManager.hpp>
@@ -11,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -410,6 +412,27 @@ public:
       // constructed, because a flag set afterwards never reached the ctor -- is
       // therefore gone along with the boolean it set.
       world_.gop.fence();
+      // The engine is built from a regenerated input (mad.in) and echoes its
+      // parameters (<prefix>.parameters.txt) in this folder before its saved
+      // state can be judged. A refused launch writes nothing into the run
+      // folder, so their earlier contents are kept and put back on a refusal.
+      const auto kept = [&] {
+        std::vector<std::pair<std::filesystem::path, std::optional<std::string>>> files;
+        if constexpr (std::is_same_v<Calc, SCF>) {
+          if (world_.rank() == 0 && !shared_run_root_.empty())
+            for (const auto &name : {std::string("mad.in"),
+                                     params_.get<CalculationParameters>().prefix() + ".parameters.txt"}) {
+              const auto path = std::filesystem::absolute(name);
+              std::optional<std::string> text;
+              if (std::filesystem::is_regular_file(path)) {
+                std::ifstream in(path, std::ios::binary);
+                text = std::string(std::istreambuf_iterator<char>(in), {});
+              }
+              files.emplace_back(path, std::move(text));
+            }
+        }
+        return files;
+      }();
       set_calc_workdir(pm.dir());
       const auto reference = [this]() {
         if constexpr (std::is_same_v<Calc, SCF>) return calc();
@@ -472,7 +495,16 @@ public:
         // engine's own decision (plan_restart, from the archive header), so the
         // distinction survives only as a diagnostic. The action is still passed
         // through for the log rather than hardcoding one.
-        scf_results = lib_.run(world_, params_, action);
+        try {
+          scf_results = lib_.run(world_, params_, action);
+        } catch (const madness::saved_state::records::Refused &) {
+          for (const auto &[path, text] : kept) {
+            std::error_code ec;
+            if (!text) std::filesystem::remove(path, ec);
+            else std::ofstream(path, std::ios::binary | std::ios::trunc) << *text;
+          }
+          throw;
+        }
         // Ok also goes through the native restart planner. A saved JSON report
         // cannot qualify reprojected/padded functions or a different operator.
         // The engine reuses a qualified archive without solving; otherwise it

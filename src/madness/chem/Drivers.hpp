@@ -171,11 +171,15 @@ public:
         failed["type"] = "task_failed";
         failed["task_index"] = i;
         bool entry_written = false;  // the application wrote its own results.json entry
+        bool refused = false;        // the launch does not belong to the run folder
         try {
           throw;
         } catch (const madness::iteration::ResultsRecorded &e) {
           failed["error"] = e.what();
           entry_written = true;
+        } catch (const madness::saved_state::records::Refused &e) {
+          failed["error"] = e.what();
+          refused = true;
         } catch (const std::exception &e) {
           failed["error"] = e.what();
         } catch (...) {
@@ -183,7 +187,9 @@ public:
         }
         all_["tasks"].push_back(failed);
         if (writes_calc_info_) write_calc_info(prefix);
-        if (!entry_written) record_failure(ctx, *drivers_[i], failed);
+        // A refused launch (records::Refused) writes nothing into the run
+        // folder; a failure of this folder's calculation is recorded.
+        if (!entry_written && !refused) record_failure(ctx, *drivers_[i], failed);
         throw;
       }
       append_summary(drivers_[i]->summary());
@@ -205,7 +211,8 @@ private:
   /// A failed calculation's entry in the shared run's results.json: status
   /// "failed" and the error, as calc_info.json records it when written. It replaces any entry an
   /// earlier launch left under the same id. Not written when the application
-  /// threw ResultsRecorded: its own entry of this launch is the record. A
+  /// threw ResultsRecorded: its own entry of this launch is the record, nor
+  /// when the launch was refused (records::Refused): it is not this folder's. A
   /// failure to write it must not hide the error being reported, so it is only printed.
   static void record_failure(const madness::StepContext &ctx, const Driver &driver,
                              const nlohmann::json &failed) {

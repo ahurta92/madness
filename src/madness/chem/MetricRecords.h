@@ -15,6 +15,20 @@ inline void require(bool valid, const std::string &why) {
   if (!valid)
     throw std::runtime_error("checkpoint record: " + why);
 }
+/// A launch refused before any solve starts: it asks for another calculation
+/// than the one the run folder holds (another model, a state of another kind
+/// or layout, a folder of an older version). It does not belong to the folder,
+/// so nothing is written under it: no failure entry in results.json, no
+/// timings, no history row. A failure while this folder's calculation runs is
+/// any other exception, and is recorded.
+struct Refused : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+/// As require, but the stop is a refusal (Refused), with the same message.
+inline void refuse_unless(bool valid, const std::string &why) {
+  if (!valid)
+    throw Refused("checkpoint record: " + why);
+}
 inline void identifier(const std::string &id) {
   require(!id.empty() && id.front() != '.' &&
               id.find('/') == std::string::npos &&

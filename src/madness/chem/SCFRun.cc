@@ -412,7 +412,14 @@ double run_scf(World& world, SCF& scf) {
         const auto seed_kind = seed_kind_from_string(scf.param.seed());
         const bool skip_saved = !frozen && restart_use == SavedStateUse::none;
         const auto folder = frozen ? virtuals_node(root) : ground_state_node(root);
-        write_launch_header(world, folder);
+        // The node's launch row is written once this launch is known to belong
+        // to the node: after its saved state was planned and not refused.
+        bool launch_header_written = false;
+        const auto launch_header = [&] {
+            if (launch_header_written) return;
+            write_launch_header(world, folder);
+            launch_header_written = true;
+        };
         timing.begin("prepare");
         scf.xc.initialize(scf.param.xc(), !scf.param.spin_restricted(), world, false);
         scf.dispersion = DispersionCorrection(scf.param.dispersion(), scf.param.xc(),
@@ -474,6 +481,7 @@ double run_scf(World& world, SCF& scf) {
                 step_down = saved;
             else if (!skip_saved) {
                 const auto restart = measured("checkpoint_planning", [&] { return binding.plan(ladder, request); });
+                launch_header();
                 if (restart.plan.action != it::RestartAction::fresh) {
                     start = restart.plan.start_protocol;
                     measured("prepare", [&] { prepare(world, scf, ladder[start]); });
@@ -541,6 +549,7 @@ double run_scf(World& world, SCF& scf) {
                 timing.end();
             }
         }
+        if (!step_down) launch_header();
         // The nv_extra step-down: converge extra virtuals first, then drop them
         // stepwise. Each stage saves into the same node as an unfinished state
         // with its larger bundle; the final save replaces it.
@@ -566,6 +575,7 @@ double run_scf(World& world, SCF& scf) {
                     {"protocol", cp::records::protocol_record(ladder.front())}});
                 SCFCheckpoint first(world, scf, folder, {task, preparation_context}, lineage);
                 const auto restart = measured("checkpoint_planning", [&] { return first.plan({ladder.front()}, prep_request); });
+                launch_header();
                 measured("load", [&] { first.load(restart, true); }); // intermediate step-down reporting only
                 // A step-down state is never a qualified result.
                 scf.last_calculation_outcome = CalculationOutcome{false, "fresh_evaluation_required"};
@@ -656,7 +666,14 @@ double run_scf(World& world, SCF& scf) {
         try { std::rethrow_exception(original); }
         catch (const std::exception& error) { reason = error.what(); }
         catch (...) {}
-        try { publish_timing(reason); } catch (...) {} // preserve the solver/publication failure
+        // A refused launch writes nothing into the run folder.
+        bool refused = false;
+        try { std::rethrow_exception(original); }
+        catch (const cp::records::Refused&) { refused = true; }
+        catch (...) {}
+        if (!refused) {
+            try { publish_timing(reason); } catch (...) {} // preserve the solver/publication failure
+        }
         std::rethrow_exception(original);
     }
 }

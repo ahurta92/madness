@@ -19,6 +19,7 @@ Methodology:
 """
 
 import argparse
+import hashlib
 import inspect
 import json
 import os
@@ -248,9 +249,30 @@ def started_from_restart(dir_path: str, prefix: str) -> bool:
 SCF_MODEL_STOP = "SCF model differs from the saved state"
 
 
-def expect_model_stop(res: "TestCaseResult", rc: int, out: str, what: str) -> bool:
+def folder_digest(dir_path: str, prefix: str) -> Dict[str, str]:
+    """md5 of every file under the run folder <dir>/<prefix>, by relative path."""
+    root = os.path.join(dir_path, prefix)
+    digest = {}
+    for here, _, files in os.walk(root):
+        for name in files:
+            path = os.path.join(here, name)
+            with open(path, "rb") as f:
+                digest[os.path.relpath(path, root)] = hashlib.md5(f.read()).hexdigest()
+    return digest
+
+
+def expect_model_stop(
+    res: "TestCaseResult",
+    rc: int,
+    out: str,
+    what: str,
+    before: Optional[Dict[str, str]] = None,
+    after: Optional[Dict[str, str]] = None,
+) -> bool:
     """madqc stops, rather than starting afresh, when a run asks a run folder's
-    saved ground state for another SCF model (step 7.5). True when it did."""
+    saved ground state for another SCF model (step 7.5). True when it did.
+    With `before` and `after` (folder_digest of the run folder around the
+    refused launch), the refusal must also have written nothing in it."""
     res.expected["stop"] = SCF_MODEL_STOP
     res.observed["exit_code"] = rc
     if rc == 0 or SCF_MODEL_STOP not in out:
@@ -259,8 +281,18 @@ def expect_model_stop(res: "TestCaseResult", rc: int, out: str, what: str) -> bo
             f"{what}: exit code {rc}, expected a non-zero exit with '{SCF_MODEL_STOP}'"
         )
         return False
+    if before is not None and after is not None and before != after:
+        changed = sorted(
+            k for k in set(before) | set(after) if before.get(k) != after.get(k)
+        )
+        res.observed["changed_files"] = changed
+        res.error_category = "REFUSED_LAUNCH_WROTE_FILES"
+        res.details = f"{what}: stopped, but changed files in the run folder: {changed}"
+        return False
     res.passed = True
     res.details = f"{what}: stopped with '{SCF_MODEL_STOP}' (exit code {rc})"
+    if before is not None and after is not None:
+        res.details += f"; the {len(before)} files of the run folder are unchanged"
     return True
 
 
@@ -961,10 +993,13 @@ geometry
 end
 """
             )
+        before = folder_digest(tmpdir, prefix)
         rc2, out2 = run_command([madqc, in_psp], tmpdir, verbose=verbose)
         # The AE state saved under the same prefix is another SCF model: madqc
-        # stops; it neither reuses the AE energy nor starts the PSP run afresh.
-        expect_model_stop(res, rc2, out2, "PSP run on the saved AE state")
+        # stops; it neither reuses the AE energy nor starts the PSP run afresh,
+        # and writes nothing into the run folder.
+        expect_model_stop(res, rc2, out2, "PSP run on the saved AE state",
+                          before, folder_digest(tmpdir, prefix))
         return res
 
 
@@ -1020,10 +1055,58 @@ geometry
 end
 """
             )
+        before = folder_digest(tmpdir, prefix)
         rc2, out2 = run_command([madqc, in_pbe], tmpdir, verbose=verbose)
         res.observed["e_lda"] = e_lda
-        # PBE on the saved LDA state is another SCF model: madqc stops.
-        expect_model_stop(res, rc2, out2, "PBE run on the saved LDA state")
+        # PBE on the saved LDA state is another SCF model: madqc stops and
+        # writes nothing into the run folder.
+        expect_model_stop(res, rc2, out2, "PBE run on the saved LDA state",
+                          before, folder_digest(tmpdir, prefix))
+        return res
+
+
+def test_t2_10_moved_atom_refused(madqc: str, verbose: bool) -> TestCaseResult:
+    """T2.10: a moved atom is another SCF model; the refused launch writes nothing."""
+    res = TestCaseResult(
+        "T2.10", 2, "Moved atom: saved H2 state -> run stops, run folder unchanged"
+    )
+    with run_dir(prefix="madqc_e2e_t2_10_") as tmpdir:
+        prefix = "h2_moved"
+
+        def deck(z: float) -> str:
+            return f"""dft
+  xc lda
+  protocol [1e-3]
+  k 6
+  maxiter 25
+  prefix {prefix}
+end
+
+geometry
+  units bohr
+  no_orient true
+  H 0.0 0.0 {-z}
+  H 0.0 0.0 {z}
+end
+"""
+
+        in_first = os.path.join(tmpdir, "h2_first.in")
+        with open(in_first, "w") as f:
+            f.write(deck(0.7))
+        rc1, _ = run_command([madqc, in_first], tmpdir, verbose=verbose)
+        if rc1 != 0:
+            res.error_category = "SETUP_FAILED"
+            res.details = f"Step 1 H2 run failed with exit code {rc1}"
+            return res
+
+        # One coordinate changed (the second H moves by 0.1 bohr), same prefix.
+        in_moved = os.path.join(tmpdir, "h2_moved.in")
+        with open(in_moved, "w") as f:
+            f.write(deck(0.7).replace(f"H 0.0 0.0 {0.7}", "H 0.0 0.0 0.8"))
+        before = folder_digest(tmpdir, prefix)
+        rc2, out2 = run_command([madqc, in_moved], tmpdir, verbose=verbose)
+        expect_model_stop(res, rc2, out2, "moved-atom run on the saved H2 state",
+                          before, folder_digest(tmpdir, prefix))
         return res
 
 
@@ -2282,6 +2365,7 @@ ALL_TESTS = [
     ("T2.7", test_t2_7_forces_mixed_vs_fd),
     ("T2.8", test_t2_8_forces_pure_psp_vs_fd),
     ("T2.9", lambda m, v, nw=None: test_t2_9_forces_nwchem_pspw(m, nw, v)),
+    ("T2.10", test_t2_10_moved_atom_refused),
     # Tier 3
     ("T3.1", test_t3_1_mixed_ae_psp_restart),
     ("T3.2", test_t3_2_refine_cross_functional),

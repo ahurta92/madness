@@ -221,6 +221,13 @@ int main(int argc, char **argv) {
       }
       madqc::run_workflow(world, parser, &summary);
     }
+  } catch (const madness::saved_state::records::Refused &e) {
+    // A refused launch wrote nothing into the run folder: its results.json is
+    // an earlier launch's, so its summary is not printed as this one's.
+    rc = 1;
+    summary.reset();
+    if (world.rank() == 0)
+      print(e.what());
   } catch (const MadnessException &e) {
     rc = 1;
     if (world.rank() == 0)

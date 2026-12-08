@@ -213,12 +213,12 @@ SCFCheckpoint::Restart SCFCheckpoint::plan(const std::vector<it::Protocol>& prot
     std::optional<it::SavedTask> task;
     if (saved) {
         const auto& d = *saved;
-        cp::records::require(d.kind == kind(), "the SCF node holds another kind of state");
-        cp::records::require(d.details.at("scf_node_version") == 1, "unsupported SCF node version");
-        cp::records::require(same_scf_model(d.settings, settings_),
+        cp::records::refuse_unless(d.kind == kind(), "the SCF node holds another kind of state");
+        cp::records::refuse_unless(d.details.at("scf_node_version") == 1, "unsupported SCF node version");
+        cp::records::refuse_unless(same_scf_model(d.settings, settings_),
                              "SCF model differs from the saved state; use a new output prefix or an explicit seed");
-        cp::records::require(loadable(orbitals(d)), "unsupported SCF archive conversion");
-        cp::records::require(!scf_.param.freeze_occupied() || same_occupation_request(d.settings, settings_),
+        cp::records::refuse_unless(loadable(orbitals(d)), "unsupported SCF archive conversion");
+        cp::records::refuse_unless(!scf_.param.freeze_occupied() || same_occupation_request(d.settings, settings_),
             "frozen occupation request changed; rebuild from the qualified occupied source");
         task = it::SavedTask{};
         task->metrics = it::stored_metrics(d, {identity_.task_id, d.protocol, 0, identity_.context_id});
