@@ -268,18 +268,18 @@ def expect_model_stop(
     what: str,
     before: Optional[Dict[str, str]] = None,
     after: Optional[Dict[str, str]] = None,
+    stop: str = SCF_MODEL_STOP,
 ) -> bool:
     """madqc stops, rather than starting afresh, when a run asks a run folder's
-    saved ground state for another SCF model (step 7.5). True when it did.
-    With `before` and `after` (folder_digest of the run folder around the
-    refused launch), the refusal must also have written nothing in it."""
-    res.expected["stop"] = SCF_MODEL_STOP
+    saved ground state for another SCF model (step 7.5), or, with `stop`,
+    when another refusal names it. True when it did. With `before` and `after`
+    (folder_digest of the run folder around the refused launch), the refusal
+    must also have written nothing in it."""
+    res.expected["stop"] = stop
     res.observed["exit_code"] = rc
-    if rc == 0 or SCF_MODEL_STOP not in out:
+    if rc == 0 or stop not in out:
         res.error_category = "MODEL_MISMATCH_NOT_STOPPED"
-        res.details = (
-            f"{what}: exit code {rc}, expected a non-zero exit with '{SCF_MODEL_STOP}'"
-        )
+        res.details = f"{what}: exit code {rc}, expected a non-zero exit with '{stop}'"
         return False
     if before is not None and after is not None and before != after:
         changed = sorted(
@@ -290,7 +290,7 @@ def expect_model_stop(
         res.details = f"{what}: stopped, but changed files in the run folder: {changed}"
         return False
     res.passed = True
-    res.details = f"{what}: stopped with '{SCF_MODEL_STOP}' (exit code {rc})"
+    res.details = f"{what}: stopped with '{stop}' (exit code {rc})"
     if before is not None and after is not None:
         res.details += f"; the {len(before)} files of the run folder are unchanged"
     return True
@@ -1107,6 +1107,64 @@ end
         rc2, out2 = run_command([madqc, in_moved], tmpdir, verbose=verbose)
         expect_model_stop(res, rc2, out2, "moved-atom run on the saved H2 state",
                           before, folder_digest(tmpdir, prefix))
+        return res
+
+
+RESPONSE_FREQUENCY_STOP = "response frequency conflicts with saved task identity"
+
+
+def test_t2_11_response_refused_after_reuse(madqc: str, verbose: bool) -> TestCaseResult:
+    """T2.11: a response launch refused after its ground state was reused writes nothing."""
+    res = TestCaseResult(
+        "T2.11",
+        2,
+        "Response refused after a reused ground state: run stops, run folder unchanged",
+    )
+    with run_dir(prefix="madqc_e2e_t2_11_") as tmpdir:
+        prefix = "h2_response"
+
+        def deck(frequency: str) -> str:
+            return f"""dft
+  xc hf
+  protocol [1e-2, 1e-4]
+  maxiter 30
+  prefix {prefix}
+end
+
+response
+  properties [polarizability]
+  dipole.directions z
+  dipole.frequencies [{frequency}]
+end
+
+geometry
+  units angstrom
+  no_orient true
+  H 0.0 0.0 -0.37
+  H 0.0 0.0 0.37
+end
+"""
+
+        in_first = os.path.join(tmpdir, "h2_first.in")
+        with open(in_first, "w") as f:
+            f.write(deck("0.1"))
+        rc1, _ = run_command([madqc, "--wf=response", in_first], tmpdir, timeout=600, verbose=verbose)
+        if rc1 != 0:
+            res.error_category = "SETUP_FAILED"
+            res.details = f"Step 1 H2 response run failed with exit code {rc1}"
+            return res
+
+        # Same ground state (reused), but a frequency that names the same
+        # saved driven state (f0.10000) with another value: the response
+        # refuses it after the ground state was reused.
+        in_second = os.path.join(tmpdir, "h2_second.in")
+        with open(in_second, "w") as f:
+            f.write(deck("0.100001"))
+        before = folder_digest(tmpdir, prefix)
+        rc2, out2 = run_command([madqc, "--wf=response", in_second], tmpdir, timeout=600, verbose=verbose)
+        res.observed["ground_state_reused"] = "from its saved state" in out2
+        expect_model_stop(res, rc2, out2, "response run at 0.100001 on the saved 0.1 state",
+                          before, folder_digest(tmpdir, prefix), stop=RESPONSE_FREQUENCY_STOP)
         return res
 
 
@@ -2366,6 +2424,7 @@ ALL_TESTS = [
     ("T2.8", test_t2_8_forces_pure_psp_vs_fd),
     ("T2.9", lambda m, v, nw=None: test_t2_9_forces_nwchem_pspw(m, nw, v)),
     ("T2.10", test_t2_10_moved_atom_refused),
+    ("T2.11", test_t2_11_response_refused_after_reuse),
     # Tier 3
     ("T3.1", test_t3_1_mixed_ae_psp_restart),
     ("T3.2", test_t3_2_refine_cross_functional),

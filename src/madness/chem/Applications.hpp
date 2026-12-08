@@ -3,6 +3,7 @@
 #include <madness/chem/CalculationOutcome.h>
 #include <madness/chem/IterationOutput.h>
 #include <madness/chem/MetricRecords.h>
+#include <madness/chem/RunFiles.h>
 #include <madness/chem/InputWriter.hpp>
 #include <madness/chem/ParameterManager.hpp>
 #include <madness/chem/PathManager.hpp>
@@ -505,6 +506,15 @@ public:
           }
           throw;
         }
+        // A reused ground state holds its records until the launch is
+        // accepted (iteration::launch_write); should a later step refuse the
+        // launch, these files go back as they were too.
+        for (const auto &[path, text] : kept)
+          iteration::on_launch_refused([path = path, text = text] {
+            std::error_code ec;
+            if (!text) std::filesystem::remove(path, ec);
+            else std::ofstream(path, std::ios::binary | std::ios::trunc) << *text;
+          });
         // Ok also goes through the native restart planner. A saved JSON report
         // cannot qualify reprojected/padded functions or a different operator.
         // The engine reuses a qualified archive without solving; otherwise it

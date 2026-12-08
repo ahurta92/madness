@@ -126,16 +126,10 @@ public:
         timing_(std::move(timing)),verbosity_(verbosity) {
     timing_.end(); // reference/input setup began before loading the ground state
     timing_.begin("checkpoint_planning");
-    // Group timing files left by an earlier launch that failed are not this launch's.
-    if(scope_.group<0) cp::detail::on_root(world_,[&] {
-      const auto directory=root_/"analysis"/"response";
-      if(std::filesystem::is_directory(directory))
-        for(const auto& entry:std::filesystem::directory_iterator(directory)) {
-          const auto name=entry.path().filename().string();
-          if(name.starts_with("group-") && name.ends_with(".timings.json")) std::filesystem::remove(entry.path());
-        }
-      return std::string{};
-    });
+    // Planning every state can still refuse the launch (records::Refused):
+    // until it is done, the launch's run-folder writes are held
+    // (it::launch_write), the reused ground state's among them.
+    if(scope_.group<0) it::hold_launch_writes();
     for (const auto& task : definitions) {
       cp::records::require(!states.contains(task.id) && !excited.contains(task.id),"ambiguous response task identity");
       if(task.settings.contains("excited_model")) {
@@ -146,6 +140,20 @@ public:
       }
       specifications_[task.id]=task;
       states.emplace(task.id,bind(task));
+    }
+    if(scope_.group<0) {
+      // Every state is planned: the launch belongs to this run folder.
+      // Group timing files left by an earlier launch that failed are not this launch's.
+      cp::detail::on_root(world_,[&] {
+        const auto directory=root_/"analysis"/"response";
+        if(std::filesystem::is_directory(directory))
+          for(const auto& entry:std::filesystem::directory_iterator(directory)) {
+            const auto name=entry.path().filename().string();
+            if(name.starts_with("group-") && name.ends_with(".timings.json")) std::filesystem::remove(entry.path());
+          }
+        return std::string{};
+      });
+      it::accept_launch();
     }
     timing_.end();
   }

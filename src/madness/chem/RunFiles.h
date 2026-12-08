@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -45,6 +46,58 @@ inline std::string launch_started_at() {
     char fraction[8];
     std::snprintf(fraction, sizeof fraction, ".%03dZ", static_cast<int>(ms));
     return std::string(text) + fraction;
+}
+
+/// The launch hold. A refused launch writes nothing into the run folder
+/// (saved_state::records::Refused), but some launches can only be refused
+/// after they have started writing: a response launch reuses the ground state,
+/// which reports in results.json and timings.json, before its response states
+/// are planned. madqc arms the hold for such a launch. While it holds, the
+/// run-folder writes that go through launch_write (the results.json entries
+/// and properties, timings.json, the nodes' history launch rows) are kept in
+/// order instead of made; accept_launch makes them, refuse_launch drops them.
+/// Per process: every rank holds and releases the same collective writes.
+struct LaunchHold {
+    bool armed = false;    ///< the workflow accepts the launch explicitly
+    bool holding = false;  ///< writes are kept until accept_launch
+    std::vector<std::function<void()>> writes;  ///< collective, in order
+    std::vector<std::function<void()>> undo;    ///< run by refuse_launch
+};
+inline LaunchHold& launch_hold() {
+    static LaunchHold hold;
+    return hold;
+}
+/// Start holding, when the launch is armed (madqc's response workflow).
+inline void hold_launch_writes() {
+    if (launch_hold().armed) launch_hold().holding = true;
+}
+[[nodiscard]] inline bool launch_writes_held() { return launch_hold().holding; }
+/// Make the collective run-folder write `write` now, or keep it while held.
+inline void launch_write(std::function<void()> write) {
+    if (launch_writes_held()) launch_hold().writes.push_back(std::move(write));
+    else write();
+}
+/// While held: `undo` puts back a file this launch already changed, should the
+/// launch be refused.
+inline void on_launch_refused(std::function<void()> undo) {
+    if (launch_writes_held()) launch_hold().undo.push_back(std::move(undo));
+}
+/// Collective. The launch is accepted: the held writes are made, in order, and
+/// nothing is held from now on.
+inline void accept_launch() {
+    auto& hold = launch_hold();
+    auto writes = std::move(hold.writes);
+    hold = LaunchHold{};
+    for (auto& write : writes) write();
+}
+/// The launch is refused: the held writes are dropped and the undo steps run.
+inline void refuse_launch() {
+    auto& hold = launch_hold();
+    auto undo = std::move(hold.undo);
+    hold = LaunchHold{};
+    for (auto& step : undo) {
+        try { step(); } catch (...) {}
+    }
 }
 
 /// Collective. A run folder written before the states moved to node folders
@@ -250,6 +303,10 @@ inline nlohmann::json finish_results_properties(nlohmann::json properties, const
 /// metric that has a target, and the energy change. Convergence and targets are written to three
 /// significant figures.
 inline void write_results_entry(World& world, const std::filesystem::path& root, nlohmann::json entry) {
+    if (launch_writes_held()) {
+        launch_write([&world, root, entry]() mutable { write_results_entry(world, root, std::move(entry)); });
+        return;
+    }
     namespace cp = madness::saved_state;
     const auto provenance = results_provenance(world);
     const auto state_metrics = entry.value("state_metrics", nlohmann::json::object());
@@ -291,6 +348,10 @@ inline void write_results_entry(World& world, const std::filesystem::path& root,
 /// for all its values.
 inline void add_results_properties(World& world, const std::filesystem::path& root, const std::string& id,
                                    const nlohmann::json& properties) {
+    if (launch_writes_held()) {
+        launch_write([&world, root, id, properties] { add_results_properties(world, root, id, properties); });
+        return;
+    }
     namespace cp = madness::saved_state;
     cp::detail::on_root(world, [&] {
         const auto path = root / "results.json";
@@ -317,9 +378,15 @@ inline void add_results_properties(World& world, const std::filesystem::path& ro
 /// A run publishes a snapshot of its whole record each time: passing the part
 /// back replaces that run's steps; a new run (no part) appends after the others.
 /// With more than one part, the top-level wall interval is the time from the
-/// launch start to this write; a failure is kept on the entry.
+/// launch start to this write; a failure is kept on the entry. While the
+/// launch hold holds, the write is kept and 0 returned: only a run that starts
+/// first in its launch (the ground state) writes while held, and its part is 0.
 inline std::size_t write_timing_entry(World& world, const std::filesystem::path& root, const nlohmann::json& entry,
                                       std::optional<std::size_t> part = std::nullopt) {
+    if (launch_writes_held()) {
+        launch_write([&world, root, entry, part] { write_timing_entry(world, root, entry, part); });
+        return 0;
+    }
     namespace cp = madness::saved_state;
     using json = nlohmann::json;
     const auto written = cp::detail::on_root(world, [&] {

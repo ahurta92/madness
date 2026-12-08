@@ -181,6 +181,11 @@ inline void run_workflow(madness::World &world,
     const bool is_response_wf =
         workflow_builders::workflow_kind_from_name(user_workflow) ==
         workflow_builders::WorkflowKind::Response;
+    // A response launch can be refused by its response states after the
+    // ground state was reused: arm the launch hold, so the reused ground state
+    // writes nothing until the response session has planned every state.
+    if (is_response_wf && shared_output)
+      madness::iteration::launch_hold().armed = true;
     const bool deck_io_hdf5 = pm.get<IOParameters>().hdf5();
     if (deck_io_hdf5 && is_response_wf) {
 #ifdef MADNESS_HAS_HDF5

@@ -113,10 +113,14 @@ say. Version 7 added these two keys.
   same id. Such an entry has no properties; `summary.txt` opens with it in its
   `NOT COMPLETE` block.
 - **A refused launch** asks for another calculation than the one the folder
-  holds (for example the ground-state model differs from the saved state). It
-  stops before any solve with a message in the log and a non-zero exit, and
-  writes nothing into the run folder: `results.json`, `summary.txt`,
-  `timings.json` and the saved states stay as the earlier launches left them.
+  holds (for example the ground-state model differs from the saved state, or
+  a requested response state conflicts with the one saved for it). It stops
+  before any solve with a message in the log and a non-zero exit, and writes
+  nothing into the run folder: `results.json`, `summary.txt`, `timings.json`
+  and the saved states stay as the earlier launches left them. In a response
+  launch the reused ground state's entry, its timings and the states' launch
+  rows in `history.jsonl` are therefore written only once every response
+  state has been planned.
 
 ## One property
 

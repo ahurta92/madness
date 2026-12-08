@@ -160,6 +160,7 @@ public:
       try {
         drivers_[i]->execute(taskDir, ctx);
       } catch (const WorkflowStopped &) {
+        madness::iteration::accept_launch();
         append_summary(drivers_[i]->summary());
         if (writes_calc_info_) write_calc_info(prefix);
         throw;
@@ -188,13 +189,24 @@ public:
         all_["tasks"].push_back(failed);
         if (writes_calc_info_) write_calc_info(prefix);
         // A refused launch (records::Refused) writes nothing into the run
-        // folder; a failure of this folder's calculation is recorded.
-        if (!entry_written && !refused) record_failure(ctx, *drivers_[i], failed);
+        // folder: what the launch hold kept is dropped. A failure of this
+        // folder's calculation is recorded, after what was held.
+        if (refused) {
+          madness::iteration::refuse_launch();
+        } else {
+          try { madness::iteration::accept_launch(); } catch (const std::exception &e) {
+            if (madness::World::get_default().rank() == 0)
+              std::cerr << "could not write the held run records: " << e.what() << std::endl;
+          }
+          if (!entry_written) record_failure(ctx, *drivers_[i], failed);
+        }
         throw;
       }
       append_summary(drivers_[i]->summary());
       if (writes_calc_info_) write_calc_info(prefix);
     }
+    // Every step finished: a launch still held is accepted.
+    madness::iteration::accept_launch();
   }
 
   /// Aggregated results of all drivers (the calc_info JSON, kept in memory

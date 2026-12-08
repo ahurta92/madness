@@ -3,6 +3,7 @@
 #include <madness/chem/IterationOutput.h>
 #include <madness/chem/SCFScientificSettings.h>
 #include <madness/chem/RootCoordination.h>
+#include <madness/chem/RunFiles.h>
 #include <madness/misc/info.h>
 #include <unistd.h>
 #include <chrono>
@@ -67,19 +68,23 @@ std::optional<it::NodeDescription> read_node(World& world, const std::filesystem
 }
 
 // One header row per launch, before its update rows, so a node's history
-// reads as one continuous record across restarts.
+// reads as one continuous record across restarts. While the launch hold holds
+// (it::launch_write), the row is written when the launch is accepted, with
+// the time it was asked for.
 void write_launch_header(World& world, const std::filesystem::path& folder) {
-    cp::detail::on_root(world, [&] {
-        const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-        std::tm utc{};
-        gmtime_r(&now, &utc);
-        char time[32], host[256] = {};
-        std::strftime(time, sizeof time, "%Y-%m-%dT%H:%M:%SZ", &utc);
-        gethostname(host, sizeof host - 1);
-        it::append_history(it::Node(folder).history(), {{"launch", {{"time", time},
-            {"code_version", info::git_commit()}, {"host", host}, {"processes", world.size()},
-            {"threads", ThreadPool::size() + 1}}}});
-        return std::string{};
+    const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm utc{};
+    gmtime_r(&now, &utc);
+    char time[32], host[256] = {};
+    std::strftime(time, sizeof time, "%Y-%m-%dT%H:%M:%SZ", &utc);
+    gethostname(host, sizeof host - 1);
+    const json row{{"launch", {{"time", time}, {"code_version", info::git_commit()}, {"host", host},
+                               {"processes", world.size()}, {"threads", ThreadPool::size() + 1}}}};
+    it::launch_write([&world, folder, row] {
+        cp::detail::on_root(world, [&] {
+            it::append_history(it::Node(folder).history(), row);
+            return std::string{};
+        });
     });
 }
 

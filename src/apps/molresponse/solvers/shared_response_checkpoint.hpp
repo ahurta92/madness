@@ -116,10 +116,10 @@ inline TaskDefinition driven_task() {
   return {{{"subject","response"},{"fd_checkpoint_version",1}}, metric_set(), definitions(),
       [](it::Protocol finest) {return model(finest);},
       [](const json& previous,const json& current) {
-        cp::records::require(previous.at("frequency")==current.at("frequency") &&
+        cp::records::refuse_unless(previous.at("frequency")==current.at("frequency") &&
             previous.at("perturbation")==current.at("perturbation"),
             "response frequency conflicts with saved task identity; use a new output prefix");
-        cp::records::require(previous.at("layout")==current.at("layout"),
+        cp::records::refuse_unless(previous.at("layout")==current.at("layout"),
             "unsupported driven checkpoint block layout");
       },
       "driven response",metric_labels(),
@@ -272,7 +272,6 @@ public:
     context_=json{{"settings",settings_},{"inputs",json::array()}}.dump();
     lineage_={{"ground_state",ground.identity}};
     folder_=std::filesystem::absolute(root)/driven_folder(name_);
-    if(launch_header) madness::write_launch_header(world_,folder_);
     saved_=madness::read_node(world_,folder_); // collective; a half-present node is an error
     own_=saved_.has_value();source_=folder_;
     if(!saved_ && start_from && *start_from!=name_) {
@@ -283,9 +282,9 @@ public:
     std::optional<it::SavedTask> saved;
     if(saved_) {
       const auto& d=*saved_;
-      cp::records::require(d.kind=="driven" && d.details.at("driven_node_version")==1,
+      cp::records::refuse_unless(d.kind=="driven" && d.details.at("driven_node_version")==1,
           "unsupported driven-state node: "+source_.string());
-      cp::records::require(madness::scf_model_settings(d.settings.at("ground_settings"))==
+      cp::records::refuse_unless(madness::scf_model_settings(d.settings.at("ground_settings"))==
                            madness::scf_model_settings(settings_.at("ground_settings")),
           "response ground-state model differs from its saved checkpoint");
       if(own_) definition_.validate_settings(d.settings,settings_);
@@ -315,6 +314,8 @@ public:
     restart_plan_=it::plan_restart(protocols_,request_,definition_.model(protocols_.back()),expected(),saved);
     activate(protocols_.at(restart_plan_.start_protocol));
     reused_=reusable_;
+    // The launch row, once the saved state is planned and not refused.
+    if(launch_header) madness::write_launch_header(world_,folder_);
   }
   // Re-read this node after another process group saved it.
   void refresh() {

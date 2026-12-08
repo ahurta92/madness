@@ -41,7 +41,7 @@ inline TaskDefinition excited_task(std::size_t roots) {
         return metrics;
       },
       [](const json& previous,const json& current) {
-        cp::records::require(previous.at("layout")==current.at("layout"),
+        cp::records::refuse_unless(previous.at("layout")==current.at("layout"),
             "unsupported excited checkpoint block layout");
       },"excited states",excited_metric_labels()};
 }
@@ -152,7 +152,6 @@ public:
     context_=json{{"settings",settings_},{"inputs",json::array()}}.dump();
     lineage_={{"ground_state",ground.identity}};
     folder_=std::filesystem::absolute(root)/excited_folder(settings_.at("excited_model"));
-    madness::write_launch_header(world_,folder_);
     const auto record=cp::records::subjects(definition_.record);
     subjects_.assign(record.begin(),record.end());
     requested_=subjects_.size();
@@ -160,10 +159,10 @@ public:
     std::optional<it::SavedTask> saved;
     if(saved_) {
       const auto& full=*saved_;
-      cp::records::require(full.kind=="excited_set" && full.details.at("excited_node_version")==1,
+      cp::records::refuse_unless(full.kind=="excited_set" && full.details.at("excited_node_version")==1,
           "unsupported excited-state node: "+folder_.string());
       const auto& d=*in_use_;
-      cp::records::require(madness::scf_model_settings(d.settings.at("ground_settings"))==
+      cp::records::refuse_unless(madness::scf_model_settings(d.settings.at("ground_settings"))==
                            madness::scf_model_settings(settings_.at("ground_settings")),
           "response ground-state model differs from its saved checkpoint");
       definition_.validate_settings(d.settings,settings_);
@@ -178,7 +177,7 @@ public:
       }
       const auto wanted=expected().states;
       const std::set<std::string> have(previous.begin(),previous.end()),want(wanted.begin(),wanted.end());
-      cp::records::require(!previous.empty() && have.size()==previous.size() &&
+      cp::records::refuse_unless(!previous.empty() && have.size()==previous.size() &&
           std::includes(want.begin(),want.end(),have.begin(),have.end()),
           "the saved excited-state set holds roots that are not requested; use a new output prefix");
       saved=it::SavedTask{};
@@ -205,12 +204,14 @@ public:
     // one that would move to another level cannot keep them beside roots of a
     // different level, so it is refused before anything is solved.
     if(holds_unused_roots() && !reusable_)
-      cp::records::require(saved_->protocol==protocols_.back() &&
+      cp::records::refuse_unless(saved_->protocol==protocols_.back() &&
           protocols_.at(restart_plan_.start_protocol)==saved_->protocol,
           "the lowest "+std::to_string(requested_)+" of the "+std::to_string(saved_->details.at("roots").size())+
           " roots saved in "+excited_folder(settings_.at("excited_model")).generic_string()+
           " need work at another protocol level, which would drop the other saved roots; request all "+
           std::to_string(saved_->details.at("roots").size())+" roots, or use a new output prefix");
+    // The launch row, once the saved set is planned and not refused.
+    madness::write_launch_header(world_,folder_);
   }
   [[nodiscard]] const it::RestartPlan& plan() const {return restart_plan_;}
   [[nodiscard]] const json& scientific_settings() const {return settings_;}

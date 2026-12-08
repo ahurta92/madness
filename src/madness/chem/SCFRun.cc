@@ -481,6 +481,10 @@ double run_scf(World& world, SCF& scf) {
                 step_down = saved;
             else if (!skip_saved) {
                 const auto restart = measured("checkpoint_planning", [&] { return binding.plan(ladder, request); });
+                // A reused state writes nothing until the launch is accepted
+                // (it::hold_launch_writes; madqc arms it when a later step can
+                // still refuse the launch).
+                if (restart.plan.action == it::RestartAction::reuse) it::hold_launch_writes();
                 launch_header();
                 if (restart.plan.action != it::RestartAction::fresh) {
                     start = restart.plan.start_protocol;
