@@ -30,6 +30,8 @@
 #include <functional>
 #include <madness/chem/IterationOutput.h>
 #include <madness/chem/ConvergenceSettings.h>
+#include <madness/chem/ConvergenceDecision.h>
+#include "study_switch.hpp"
 
 namespace molresponse_v3::solvers {
 
@@ -54,7 +56,23 @@ madness::iteration::Decision iterate_shared(
     const auto metrics = solver.evaluate(state, info);
     timing.steps.emplace_back("evaluate", timer.lap());
     progress.state_valid = !state.diverged;
-    const auto decision = it::decide(settings, expected, progress, metrics, final_protocol);
+    auto decision = it::decide(settings, expected, progress, metrics, final_protocol);
+    // Study switch (off unless MADQC_STUDY_FIXED_UPDATES lists this level): a
+    // fixed number of updates, whatever the measurements. A decision that
+    // stopped on an invalid state or context is left alone.
+    if (const auto fixed = study::fixed_updates(settings.protocol.thresh);
+        fixed && (decision.reason == "criteria_unmet" || decision.reason == "iteration_limit" ||
+                  decision.reason == "final_criteria_met" || decision.reason == "intermediate_criteria_met")) {
+      if (progress.main_updates < *fixed) {
+        decision.action = it::Action::update;
+        decision.reason = "study_fixed_updates";
+        decision.checkpoint = false;
+      } else {
+        decision.action = final_protocol ? it::Action::complete : it::Action::finish_protocol;
+        decision.reason = "study_fixed_updates_done";
+        decision.checkpoint = true;
+      }
+    }
     timing.steps.emplace_back("decide", timer.lap());
     observe(state, metrics, decision, progress);
     timing.steps.emplace_back("checkpoint/report", timer.lap());

@@ -45,6 +45,10 @@
 #include "../solvers/es_solver.hpp"
 #include "../solvers/fd_solver.hpp"
 #include "../solvers/iterate_protocol.hpp"
+#include "../solvers/study_switch.hpp"
+#include <madness/chem/atomutil.h>
+#include <chrono>
+#include <fstream>
 #include "../solvers/node_subworlds.hpp"
 #include "../solvers/response_state.hpp"
 #include "../solvers/saved_states.hpp"
@@ -489,8 +493,83 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
     if constexpr (std::is_same_v<Shell,ClosedShell>)
       if (ctx.diagnostic_properties && pert.kind==Perturbation::Kind::Dipole)
         for (int column:ctx.diagnostic_dipole_axes) dipoles[column]=dipole_perturbation(world,gs,column);
+    // Residual-scaling study (MADQC_STUDY_DIR; off when unset). Operators and
+    // the source norms are built once per level; each evaluation reads the
+    // evaluated functions and a deep copy of the density, nothing else.
+    const std::string study_dir=study::record_dir();
+    std::optional<nlohmann::json> study_pending;
+    real_function_3d study_own;
+    std::array<real_function_3d,3> study_mu;
+    nlohmann::json study_fixed=nlohmann::json::object();
+    if constexpr (std::is_same_v<Shell,ClosedShell>) if (!study_dir.empty()) {
+      study_own=perturbation_operator(world,gs,pert);
+      study_mu=dipole_operators(world);
+      std::vector<double> source_norms;
+      for (const auto& f:solver.target().responses.front().source.flatten()) source_norms.push_back(f.norm2());
+      double smax=0.0,ssq=0.0;
+      for (double v:source_norms) {smax=std::max(smax,v);ssq+=v*v;}
+      nlohmann::json atoms=nlohmann::json::array();
+      for (std::size_t a=0;a<gs.molecule().natom();++a) {
+        const auto& atom=gs.molecule().get_atom(a);
+        atoms.push_back({{"Z",atom.atomic_number},{"q",atom.q},{"symbol",atomic_number_to_symbol(atom.atomic_number)},
+                         {"xyz",{atom.x,atom.y,atom.z}}});
+      }
+      study_fixed={{"state",binding.name()},{"perturbation",pert.description()},{"frequency",freq},
+                   {"kind",pert.kind==Perturbation::Kind::Dipole ? "dipole" : "nuclear"},{"axis",pert.axis},
+                   {"thresh",FunctionDefaults<3>::get_thresh()},{"k",FunctionDefaults<3>::get_k()},
+                   {"final_level",binding.final_level()},{"atoms",atoms},
+                   {"rhs_function_norms",source_norms},{"rhs_max",smax},{"rhs_combined",std::sqrt(ssq)}};
+      if (pert.kind==Perturbation::Kind::NuclearDisplacement) {
+        study_fixed["atom"]=pert.atom;
+        study_fixed["element"]=atomic_number_to_symbol(gs.molecule().get_atom(pert.atom).atomic_number);
+      }
+      if (world.rank()==0) std::filesystem::create_directories(study_dir);
+    }
     const auto observe=[&](const typename Solver::State& state,const it::IterationMetrics& metrics,
                            const it::Decision& decision,const it::Progress& progress) {
+      if constexpr (std::is_same_v<Shell,ClosedShell>) if (!study_dir.empty()) {
+        it::ElapsedTimer<> study_timer;
+        nlohmann::json line=study_fixed;
+        const auto& subject=metrics.states.front();
+        line["iteration"]=metrics.info.iteration;
+        line["action"]=it::action_name(decision.action);
+        line["reason"]=decision.reason;
+        // Residual measures from the solver's own per-function evidence.
+        const auto& bsh=subject.metrics.at(it::Metric::bsh_residual);
+        std::vector<double> rn,fn;
+        double rmax=0.0,rsq=0.0,fmax=0.0,fsq=0.0,ratio=0.0;bool ratio_ok=true;
+        for (const auto& c:bsh.evidence.components) {
+          const double f=c.function_norm.value_or(0.0);
+          rn.push_back(c.residual_norm);fn.push_back(f);
+          rmax=std::max(rmax,c.residual_norm);rsq+=c.residual_norm*c.residual_norm;
+          fmax=std::max(fmax,f);fsq+=f*f;
+          if (f>0.0) ratio=std::max(ratio,c.residual_norm/f); else ratio_ok=false;
+        }
+        line["component_ids"]=nlohmann::json::array();
+        for (const auto& c:bsh.evidence.components) line["component_ids"].push_back(c.id);
+        line["residual_norms"]=rn;line["function_norms"]=fn;
+        line["bsh_value"]=bsh.value ? nlohmann::json(*bsh.value) : nlohmann::json();
+        line["res_max"]=rmax;line["res_combined"]=std::sqrt(rsq);
+        line["res_ratio_max"]=ratio_ok ? nlohmann::json(ratio) : nlohmann::json();
+        line["x_max"]=fmax;line["x_combined"]=std::sqrt(fsq);
+        // This evaluation's BSH proposal (at the first evaluation of a fresh
+        // first level, the first iterate).
+        std::vector<double> pn;double pmax=0.0,psq=0.0;
+        for (const auto& f:solver.evaluated_proposal(0).flatten()) {const double v=f.norm2();pn.push_back(v);pmax=std::max(pmax,v);psq+=v*v;}
+        line["proposal_function_norms"]=pn;line["proposal_max"]=pmax;line["proposal_combined"]=std::sqrt(psq);
+        // Density change and induced-density norm, as measured.
+        const auto& density=subject.metrics.at(it::Metric::density_change);
+        line["drho"]=density.value ? nlohmann::json(*density.value) : nlohmann::json();
+        line["rho_norm"]=density.evidence.current_norm ? nlohmann::json(*density.evidence.current_norm) : nlohmann::json();
+        line["rho_prev_norm"]=density.evidence.previous_norm ? nlohmann::json(*density.evidence.previous_norm) : nlohmann::json();
+        // Cheap properties from a deep copy of the evaluated density.
+        auto rho=madness::copy(solver.evaluated_density(0));
+        line["own_property_raw"]=inner(study_own,rho);
+        line["mu_rho_raw"]={inner(study_mu[0],rho),inner(study_mu[1],rho),inner(study_mu[2],rho)};
+        line["study_seconds"]=study_timer.seconds();
+        line["unix_time"]=std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+        study_pending=std::move(line);
+      }
       std::vector<it::Diagnostic> diagnostics;
       if constexpr (std::is_same_v<Shell,ClosedShell>)
         for (const auto& [column,v]:dipoles) {
@@ -518,6 +597,17 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
     const auto decision=solvers::iterate_shared(solver,s0,binding.controls(),binding.final_level(),binding.expected(),
         binding.info(),binding.previous_updates(),observe,
         [&](const it::IterationInfo& info,const it::IterationTiming& timing) {
+          if (study_pending) {
+            (*study_pending)["iteration_seconds"]=timing.seconds;
+            nlohmann::json steps=nlohmann::json::object();
+            for (const auto& [name,seconds]:timing.steps) steps[name]=seconds;
+            (*study_pending)["steps"]=steps;
+            if (world.rank()==0) {
+              std::ofstream out(std::filesystem::path(study_dir)/(binding.name()+".jsonl"),std::ios::app);
+              out<<study_pending->dump()<<'\n';
+            }
+            study_pending.reset();
+          }
           ctx.shared_response->record_iteration(info,timing);
           if (world.rank()==0 && it::prints(ctx.verbosity,it::needed::iteration_timing))
             it::write_iteration_timing(std::cout,"response",info,timing);

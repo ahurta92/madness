@@ -519,6 +519,13 @@ public:
     return result;
   }
 
+  // Study only (study/residual-scaling): this evaluation's BSH proposal and
+  // density, read before advance() consumes them. Readers must not modify them.
+  const Storage& evaluated_proposal(std::size_t channel) const { return shared_proposal_.at(channel); }
+  const madness::real_function_3d& evaluated_density(std::size_t channel) const {
+    return shared_density_.at(channel);
+  }
+
   void advance(State& state) {
     MADNESS_CHECK_THROW(shared_state_ == &state && !state.diverged &&
         shared_info_.iteration == static_cast<std::size_t>(state.iter),
