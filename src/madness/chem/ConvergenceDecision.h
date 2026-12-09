@@ -156,12 +156,13 @@ inline MetricCheck check_metric(const ResolvedCriterion& criterion, const Metric
     }
     if (criterion.metric != Metric::bsh_residual) {
         const auto& comparison = measurement.comparison ? measurement.comparison : predecessor;
-        // A comparison at this level must be an earlier update of this solve.
+        // A comparison must be an earlier update of this solve at this level;
+        // one from another protocol level is never accepted.
         if (!comparison || comparison->subject.empty()
             || comparison->task_id != info.task_id
             || !std::isfinite(comparison->protocol.thresh) || comparison->protocol.thresh <= 0.0
             || comparison->protocol.k <= 0
-            || (comparison->protocol == info.protocol && comparison->iteration >= info.iteration)) {
+            || comparison->protocol != info.protocol || comparison->iteration >= info.iteration) {
             check.reason = "comparison_unavailable"; return check;
         }
     }
@@ -226,7 +227,8 @@ inline Assessment assess(const ResolvedSettings& settings, const ExpectedTask& e
 
 // Actions: stop on invalid state or context; complete (final) or finish the
 // level (intermediate) when all are met, or at the cap (final: stop); else
-// update. There is no stall exit; limits do not depend on the level's role.
+// update. There is no stall exit. The limits do depend on the level's role:
+// resolve applies the floor at intermediate levels only.
 inline Decision decide(const ResolvedSettings& settings, const ExpectedTask& expected,
                        const Progress& progress, const IterationMetrics& metrics, bool final_protocol) {
     auto assessment = assess(settings, expected, metrics);
@@ -250,8 +252,10 @@ inline Decision decide(const ResolvedSettings& settings, const ExpectedTask& exp
     } else {
         decision.action = Action::update; decision.reason = "criteria_unmet";
     }
+    // The cadence counts updates at this level across attempts, but a resumed
+    // run does not save before its own first update.
     decision.checkpoint = decision.action != Action::update
-        || (settings.checkpoint_interval > 0 && progress.updates_at_protocol > 0
+        || (settings.checkpoint_interval > 0 && progress.main_updates > 0 && progress.updates_at_protocol > 0
             && progress.updates_at_protocol % settings.checkpoint_interval == 0);
     return decision;
 }
