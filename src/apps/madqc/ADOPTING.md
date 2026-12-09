@@ -227,7 +227,8 @@ given level; `decide` applies them to one iteration.
 - **The decision.** All criteria met: `complete` at the final level,
   `finish_protocol` at an intermediate one. Iteration limit reached: `stop` at
   the final level, `finish_protocol` at an intermediate one. Otherwise `update`.
-  There is no stall exit.
+  There is no stall exit. A limit of zero is allowed: the state is evaluated
+  once and judged, with no update.
 
 The response measures, per state: the residual as the maximum over its stored
 functions (X and Y, both spins) of the raw fixed-point residual before KAIN;

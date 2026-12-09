@@ -14,6 +14,7 @@ namespace madness::iteration {
 struct Request {
     std::map<Metric, double> targets;
     std::optional<double> floor_factor;  // absent: model value, else shared default
+    // Zero is allowed: the state is evaluated once and judged, with no update.
     std::size_t max_updates = 0;
     std::size_t checkpoint_interval = 0; // zero: endpoints only
 };
