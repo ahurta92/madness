@@ -13,6 +13,7 @@ cmake_minimum_required(VERSION 3.12)
 # recompiles nothing. The configure-time values are used only when git or
 # .git is absent (a source tarball); when the commit is read but git describe
 # fails, the description is "unknown" rather than a stale configure-time value.
+# Nothing here writes to the source tree.
 #
 set(revision "${FALLBACK_REVISION}")
 set(description "${FALLBACK_DESCRIPTION}")
@@ -27,17 +28,21 @@ if(GIT_EXECUTABLE AND EXISTS "${SOURCE_DIR}/.git")
     set(description "unknown")
     # Uncommitted changes to tracked files (as git describe --dirty counts
     # them; untracked files do not count) mark the build: <commit>-dirty.
+    set(dirty "")
     execute_process(COMMAND "${GIT_EXECUTABLE}" status --porcelain --untracked-files=no
                     WORKING_DIRECTORY "${SOURCE_DIR}" RESULT_VARIABLE status
                     OUTPUT_VARIABLE output ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
     if(status EQUAL 0 AND NOT output STREQUAL "")
-      string(APPEND revision "-dirty")
+      set(dirty "-dirty")
     endif()
-    execute_process(COMMAND "${GIT_EXECUTABLE}" describe --always --dirty
+    string(APPEND revision "${dirty}")
+    # Not describe --dirty: it writes .git/index back whatever
+    # GIT_OPTIONAL_LOCKS says. The status result above gives the same suffix.
+    execute_process(COMMAND "${GIT_EXECUTABLE}" describe --always
                     WORKING_DIRECTORY "${SOURCE_DIR}" RESULT_VARIABLE status
                     OUTPUT_VARIABLE output ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
     if(status EQUAL 0)
-      set(description "${output}")
+      set(description "${output}${dirty}")
     endif()
   endif()
 endif()
