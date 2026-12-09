@@ -42,10 +42,11 @@ Request bsh_request() {
 ExpectedTask expected() { return {"scf", "model1", {"ground"}}; }
 IterationMetrics iteration_metrics() {
     IterationMetrics e;
-    e.info = {"scf", {1e-6, 8}, 0, "model1"};
+    // After one update at the fine level, compared with the state before it.
+    e.info = {"scf", {1e-6, 8}, 1, "model1"};
     StateMetrics s;
     s.id = "ground";
-    s.comparison = Comparison{"scf", {1e-4, 6}, 7, "ground"};
+    s.comparison = Comparison{"scf", {1e-6, 8}, 0, "ground"};
     s.metrics[Metric::bsh_residual] = MetricValue::measured(5e-6, 1.0);
     s.metrics[Metric::energy_change] = MetricValue::measured(5e-7, 75.0);
     e.states.push_back(s);
@@ -92,9 +93,9 @@ void assessments() {
     check(assess(settings, expected(), e).all_met, "same prepared sample satisfies both criteria");
     e.states[0].comparison.reset();
     check(!assess(settings, expected(), e).all_met, "zero or small change without predecessor cannot pass");
-    e.states[0].metrics[Metric::energy_change].comparison = Comparison{"scf", {1e-4, 6}, 7, "ground"};
-    check(assess(settings, expected(), e).all_met, "metric-specific predecessor can supply the comparison");
     e.states[0].metrics[Metric::energy_change].comparison = Comparison{"scf", {1e-6, 8}, 0, "ground"};
+    check(assess(settings, expected(), e).all_met, "metric-specific predecessor can supply the comparison");
+    e.states[0].metrics[Metric::energy_change].comparison = Comparison{"scf", {1e-6, 8}, 1, "ground"};
     check(!assess(settings, expected(), e).all_met, "loaded state cannot be its own predecessor");
     e = iteration_metrics(); e.states[0].metrics[Metric::bsh_residual] = MetricValue::unavailable("not_measured");
     check(!assess(settings, expected(), e).all_met, "missing metric cannot be a measured zero");
@@ -148,11 +149,11 @@ void scales() {
 }
 void decisions() {
     auto r = request(); auto e = iteration_metrics(); auto settings = resolve(r, model(), e.info.protocol, true);
-    Progress p;
+    Progress p{1, 1, true};
     bool final_level = true;
     auto d = decide(settings, expected(), p, e, final_level);
-    check(d.action == Action::complete && d.checkpoint && d.info.iteration == 0,
-          "converged live sample requests endpoint publication before any update");
+    check(d.action == Action::complete && d.checkpoint && d.info.iteration == 1,
+          "converged live sample requests endpoint publication");
     p.main_updates = 2; p.updates_at_protocol = 2; e.info.iteration = 2;
     check(decide(settings, expected(), p, e, final_level).action == Action::complete,
           "criteria passing at cap still completes");
@@ -167,12 +168,17 @@ void decisions() {
     p.main_updates = 2; p.updates_at_protocol = 2; e.info.iteration = 2;
     check(decide(settings, expected(), p, e, final_level).action == Action::finish_protocol,
           "intermediate cap permits advancement without completion");
-    p.main_updates = 0; e.info.iteration = 0; e = iteration_metrics();
+    p.main_updates = 1; p.updates_at_protocol = 1; e = iteration_metrics();
     check(decide(settings, expected(), p, e, final_level).action == Action::finish_protocol,
           "intermediate targets passing early finish only that protocol");
+    // A resumed run: 2 updates at the level in all, 1 of them in this run.
     e.states[0].metrics[Metric::bsh_residual].value = 1.0;
-    settings.checkpoint_interval = 2; p.updates_at_protocol = 2;
-    check(decide(settings, expected(), p, e, final_level).checkpoint, "optional interval requests publication");
+    settings.checkpoint_interval = 2; p.main_updates = 1; p.updates_at_protocol = 2;
+    check(decide(settings, expected(), p, e, final_level).checkpoint,
+          "optional interval requests publication once a resumed run has updated");
+    p.main_updates = 0; e.info.iteration = 0;
+    check(!decide(settings, expected(), p, e, final_level).checkpoint,
+          "a resumed run does not publish before its own first update");
     p.updates_at_protocol = 0;
     check(!decide(settings, expected(), p, e, final_level).checkpoint, "zero updates does not trigger interval save");
     p.state_valid = false;
@@ -194,13 +200,13 @@ void coupled_and_terminal() {
     e.states.push_back(second);
     auto task = expected(); task.states = {"root1", "root2"};
     auto settings = resolve(r, bsh_model(), e.info.protocol, true);
-    const auto choice = decide(settings, task, {}, e, true);
+    const auto choice = decide(settings, task, {1, 1, true}, e, true);
     check(choice.action == Action::update && choice.checks.size() == 2
           && choice.checks[0].result == CheckResult::met && choice.checks[1].result == CheckResult::unmet,
           "one passing root cannot complete a coupled bundle with an unmet root");
     check(!saved_completion(settings, task, e, true), "coupled reuse requires every root to pass");
     std::swap(e.states[0], e.states[1]);
-    check(decide(settings, task, {}, e, true).action == Action::update, "root order does not alter membership or policy");
+    check(decide(settings, task, {1, 1, true}, e, true).action == Action::update, "root order does not alter membership or policy");
 
     e = iteration_metrics(); e.states[0].metrics[Metric::bsh_residual].value = 1.0;
     Progress progress;
@@ -222,19 +228,21 @@ void iteration_identity() {
     auto r = request(); auto e = iteration_metrics();
     auto settings = resolve(r, model(), e.info.protocol, true);
     auto& comparison = e.states[0].comparison;
-    comparison = Comparison{"scf", {1e-6, 8}, 0, "ground"};
+    comparison = Comparison{"scf", {1e-6, 8}, 1, "ground"};
     check(!assess(settings, expected(), e).all_met, "same task/protocol/iteration cannot compare with itself");
-    comparison->iteration = 1;
+    comparison->iteration = 2;
     check(!assess(settings, expected(), e).all_met, "a future iteration cannot be a predecessor in the same solve");
     comparison->iteration = 0;
     comparison->protocol = {1e-4, 6};
-    check(assess(settings, expected(), e).all_met, "same iteration at a different protocol has distinct identity");
+    check(!assess(settings, expected(), e).all_met, "a comparison from another protocol level is rejected");
+    comparison->protocol = {1e-6, 8};
+    check(assess(settings, expected(), e).all_met, "the earlier update at the same level is a valid predecessor");
     comparison->task_id = "another_task";
     check(!assess(settings, expected(), e).all_met, "comparison cannot silently come from another task");
     e = iteration_metrics();
-    const auto stale = decide(settings, expected(), {1, 1, true}, e, true);
+    const auto stale = decide(settings, expected(), {2, 2, true}, e, true);
     check(stale.action == Action::stop && !stale.checkpoint && stale.reason == "iteration_context_mismatch",
-          "metrics for iteration zero cannot drive iteration one");
+          "metrics for iteration one cannot drive iteration two");
     const auto reused = saved_completion(settings, expected(), e, true);
     check(reused && reused->info == e.info, "saved evidence retains its full producing iteration identity");
 }
