@@ -123,15 +123,20 @@ Molecule::Molecule(World &world, const commandlineparser &parser)
     for (int i = 0; i < 3; ++i)
       field(i) = parameters.field()[i];
   } catch (const std::exception& error) {
-    // the cause goes with the message (a missing pseudopotential file, say)
-    std::cout << "\n\nsomething went wrong in the molecule input" << std::endl;
-    std::cout << "molecule parameters " << std::endl << std::endl;
-    parameters.print("molecule", "end");
+    // the cause goes with the message (a missing pseudopotential file, say);
+    // every rank throws, rank 0 alone prints
+    if (world.rank() == 0) {
+      std::cout << "\n\nsomething went wrong in the molecule input" << std::endl;
+      std::cout << "molecule parameters " << std::endl << std::endl;
+      parameters.print("molecule", "end");
+    }
     throw std::runtime_error(std::string("faulty molecule input: ") + error.what());
   } catch (...) {
-    std::cout << "\n\nsomething went wrong in the molecule input" << std::endl;
-    std::cout << "molecule parameters " << std::endl << std::endl;
-    parameters.print("molecule", "end");
+    if (world.rank() == 0) {
+      std::cout << "\n\nsomething went wrong in the molecule input" << std::endl;
+      std::cout << "molecule parameters " << std::endl << std::endl;
+      parameters.print("molecule", "end");
+    }
     throw madness::MadnessException("faulty molecule input", 0, 1, __LINE__, __FUNCTION__, __FILE__);
   }
 }
