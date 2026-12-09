@@ -217,7 +217,8 @@ given level; `decide` applies them to one iteration.
   - response: `5 x max(tau, 100 x finest threshold)` for each metric the solver
     requires (driven states: residual and density change, scaled rule; excited
     states: residual, density change and excitation-energy change, plain rule).
-- **Energy change** is always reported and is required only when written.
+- **Energy change** (ground state) is always reported and is required only
+  when written. Excited states require the excitation-energy change, as above.
 - **The comparison is `value <= limit`.** Plain: limit = T. Scaled: limit =
   T x (1 + scale), with the scale the application measured (for the residual
   the largest current function norm, for the density change the larger of the
@@ -335,7 +336,8 @@ convergence values are illustrative):
   states and `dropped_work`.
 
 The full description, including derived quantities and `summary.txt`, is
-`src/apps/molresponse/docs/guides/results_file.md`.
+`src/apps/molresponse/docs/guides/results_file.md` (that file arrives with a
+later pull request; it is not in this one).
 
 ## 9. A checklist for adopting
 

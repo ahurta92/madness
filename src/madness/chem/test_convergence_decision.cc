@@ -354,6 +354,143 @@ int main() {
                     }
     }
 
+    // ---- Change metrics and their comparison ----
+    {
+        // Density change at the final level, plain 1e-3; the solve is at update 2.
+        const IterationInfo now{"scf", fine, 2, "ctx"};
+        const Comparison earlier{"scf", fine, 1, "ground"};
+        ResolvedCriterion density{Metric::density_change, 1e-3, 0.0, 1e-3, LimitRule::plain};
+        auto value = MetricValue::measured(1e-4);
+        check(check_metric(density, value, earlier, now).result == CheckResult::met,
+              "a valid subject-level comparison is accepted");
+        auto own = value; own.comparison = earlier;
+        check(check_metric(density, own, std::nullopt, now).result == CheckResult::met,
+              "a valid per-metric comparison is accepted");
+        auto other_task = earlier; other_task.task_id = "other";
+        auto other_level = earlier; other_level.protocol = coarse;
+        auto same_iteration = earlier; same_iteration.iteration = 2;
+        auto later_iteration = earlier; later_iteration.iteration = 3;
+        auto no_subject = earlier; no_subject.subject.clear();
+        for (const auto& bad : {other_task, other_level, same_iteration, later_iteration, no_subject}) {
+            check(check_metric(density, value, bad, now).reason == "comparison_unavailable",
+                  "a mismatched subject-level comparison is rejected");
+            auto per_metric = value; per_metric.comparison = bad;
+            check(check_metric(density, per_metric, earlier, now).reason == "comparison_unavailable",
+                  "a mismatched per-metric comparison is rejected, even with a valid subject-level one");
+        }
+        // Fix: a comparison from another level is rejected whatever its iteration.
+        for (std::size_t iteration : {0, 1, 5}) {
+            const Comparison coarser{"scf", coarse, iteration, "ground"};
+            check(check_metric(density, value, coarser, now).reason == "comparison_unavailable",
+                  "a comparison from another protocol level is rejected");
+            check(check_metric(density, value, coarser, {"scf", fine, 0, "ctx"}).reason == "comparison_unavailable",
+                  "the first update at a level cannot compare with the level before");
+        }
+        // Energy change uses the same rule.
+        ResolvedCriterion energy{Metric::energy_change, 1e-6, 0.0, 1e-6, LimitRule::plain};
+        check(check_metric(energy, MetricValue::measured(1e-7), earlier, now).result == CheckResult::met
+                  && check_metric(energy, MetricValue::measured(1e-7), Comparison{"scf", coarse, 1, "ground"}, now)
+                             .reason == "comparison_unavailable",
+              "energy change: same level accepted, another level rejected");
+        // Through decide: the subject comparison of a state reaches the check.
+        Request r; r.targets[Metric::density_change] = 1e-3; r.max_updates = 5;
+        const ModelMetrics model{{Metric::density_change, {Support::supported, false, {}, LimitRule::plain, 0.0}}};
+        const auto s = resolve(r, model, fine, true);
+        IterationMetrics m{now, {{"ground", earlier, {{Metric::density_change, MetricValue::measured(1e-4)}}}}};
+        check(decide(s, task, {2, 2, true}, m, true).action == Action::complete, "decide: a valid comparison completes");
+        m.states[0].comparison = Comparison{"scf", coarse, 1, "ground"};
+        check(decide(s, task, {2, 2, true}, m, true).action == Action::update,
+              "decide: a comparison from another level does not complete");
+    }
+
+    // ---- All criteria and all subjects must be met ----
+    {
+        Request r; r.targets[Metric::bsh_residual] = 1e-3; r.targets[Metric::energy_change] = 1e-6; r.max_updates = 5;
+        const ModelMetrics model{{Metric::bsh_residual, {Support::supported, false, {}, LimitRule::plain, 0.0}},
+                                 {Metric::energy_change, {Support::supported, false, {}, LimitRule::plain, {}}}};
+        const auto s = resolve(r, model, fine, true);
+        const ExpectedTask two{"scf", "ctx", {"a", "b"}};
+        const auto state = [](const std::string& id, double bsh, double energy) {
+            return StateMetrics{id, Comparison{"scf", fine, 0, id},
+                                {{Metric::bsh_residual, MetricValue::measured(bsh)},
+                                 {Metric::energy_change, MetricValue::measured(energy)}}};
+        };
+        const auto run = [&](double a_bsh, double a_e, double b_bsh, double b_e) {
+            return decide(s, two, {1, 1, true},
+                          IterationMetrics{{"scf", fine, 1, "ctx"}, {state("a", a_bsh, a_e), state("b", b_bsh, b_e)}},
+                          true);
+        };
+        const auto all = run(1e-4, 1e-7, 1e-4, 1e-7);
+        check(all.action == Action::complete && all.checks.size() == 4, "every criterion of every subject met: complete");
+        check(run(1.0, 1e-7, 1e-4, 1e-7).action == Action::update, "one subject, one criterion unmet: update");
+        check(run(1e-4, 1e-7, 1e-4, 1.0).action == Action::update, "the other subject, the other criterion unmet: update");
+        check(run(1e-4, 1.0, 1.0, 1e-7).action == Action::update, "each subject meets a different criterion: update");
+        check(run(1.0, 1.0, 1e-4, 1e-7).action == Action::update, "one subject met entirely, the other not: update");
+        // A duplicate subject is rejected, even when the expected set matches.
+        IterationMetrics dup{{"scf", fine, 1, "ctx"}, {state("a", 0.0, 0.0), state("b", 0.0, 0.0), state("a", 0.0, 0.0)}};
+        const auto d = decide(s, two, {1, 1, true}, dup, true);
+        check(d.action == Action::stop && d.reason == "duplicate_subject", "a duplicate subject is rejected");
+    }
+
+    // ---- Progress: the cap and the cadence ----
+    {
+        // A resumed solve: 2 updates in this run, 4 at the level in all.
+        const auto s = bsh_settings(1e-3, fine, 3);
+        const auto unmet = [](std::size_t n) { return bsh_only(1.0, n); };
+        auto d = decide(s, task, {2, 4, true}, unmet(2), true);
+        check(d.action == Action::update, "the cap counts updates in this run (main_updates), not at the level");
+        d = decide(s, task, {3, 4, true}, unmet(3), true);
+        check(d.action == Action::stop && d.reason == "iteration_limit", "the cap is reached by main_updates");
+        auto cadence = s; cadence.checkpoint_interval = 4;
+        check(decide(cadence, task, {2, 4, true}, unmet(2), true).checkpoint,
+              "the cadence counts updates at the level (updates_at_protocol)");
+        cadence.checkpoint_interval = 2;
+        check(!decide(cadence, task, {2, 5, true}, unmet(2), true).checkpoint,
+              "off the cadence of updates_at_protocol: no save, whatever main_updates is");
+        // Fix: a resumed run does not save before its own first update.
+        cadence.checkpoint_interval = 4;
+        check(!decide(cadence, task, {0, 4, true}, unmet(0), true).checkpoint,
+              "a resumed run does not save at its iteration 0");
+        check(decide(cadence, task, {0, 4, true}, bsh_only(1e-4, 0), true).checkpoint,
+              "a resumed run that completes at iteration 0 still saves its endpoint");
+        // main_updates may not exceed updates_at_protocol.
+        d = decide(s, task, {2, 1, true}, unmet(2), true);
+        check(d.action == Action::stop && d.reason == "iteration_context_mismatch",
+              "main_updates above updates_at_protocol is rejected");
+        // Converging on the last allowed update completes; it does not stop.
+        d = decide(s, task, {3, 3, true}, bsh_only(1e-4, 3), true);
+        check(d.action == Action::complete && d.reason == "final_criteria_met",
+              "converged on the last allowed update: complete, not stop");
+    }
+
+    // ---- The measured scale ----
+    {
+        auto energy = MetricValue::measured(1e-6);
+        energy.evidence.current = -3.0; energy.evidence.previous = -2.0;
+        auto e = measurement_scale(Metric::energy_change, energy);
+        check(e.status == Availability::measured && e.value && *e.value == 3.0,
+              "energy scale: the larger magnitude of current and previous");
+        auto kinetic = MetricValue::measured(1e-6);
+        kinetic.evidence.current = 1.5; kinetic.evidence.previous = 4.0;
+        e = measurement_scale(Metric::kinetic_change, kinetic);
+        check(e.status == Availability::measured && e.value && *e.value == 4.0, "kinetic scale from its evidence");
+        auto density = MetricValue::measured(1e-6);
+        density.evidence.current_norm = 2.0; density.evidence.previous_norm = 2.5;
+        e = measurement_scale(Metric::density_change, density);
+        check(e.status == Availability::measured && e.value && *e.value == 2.5,
+              "density scale: the larger of the two norms");
+        auto half = MetricValue::measured(1e-6); half.evidence.current = 1.0;
+        check(measurement_scale(Metric::energy_change, half).status == Availability::unavailable,
+              "energy scale without the previous value is unavailable");
+        auto given = energy; given.scale = Scale::measured(7.0);
+        check(*measurement_scale(Metric::energy_change, given).value == 7.0, "a measured scale is taken as given");
+    }
+
+    // ---- Metric names ----
+    for (auto metric : {Metric::bsh_residual, Metric::density_change, Metric::energy_change, Metric::kinetic_change})
+        check(metric_from_name(metric_name(metric)) == metric, "metric_from_name(metric_name(m)) == m");
+    rejects([] { metric_from_name("residual"); }, {"residual"}, "an unknown metric name is rejected");
+
     // ---- Saved states ----
     {
         const auto saved = bsh_only(1e-4, 7);
@@ -366,6 +503,7 @@ int main() {
         check(!saved_completion(tight, task, saved, true), "met an older, looser request but not the current one: nothing");
         auto foreign = saved; foreign.info.task_id = "other";
         check(!saved_completion(loose, task, foreign, true), "invalid saved measurements return nothing");
+        check(completion && !completion->checkpoint, "a saved completion does not ask for a save");
     }
 
     if (failures == 0) std::cout << "test_convergence_decision passed\n";

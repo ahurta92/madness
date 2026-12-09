@@ -257,8 +257,9 @@ if(BUILD_TESTING)
   add_unittests(chem "test_convergence_settings.cc" "MADworld;nlohmann_json::nlohmann_json" "unittests;short")
   # Measurement-based shared policy; pure scalar fixtures, no numerical solve.
   add_unittests(chem "test_iteration_metrics.cc" "MADworld;nlohmann_json::nlohmann_json" "unittests;short")
-  # Convergence decision module (step 1): header-only, plain values, no runtime.
-  add_unittests(chem "test_convergence_decision.cc" "MADworld" "unittests;short")
+  # Convergence decision module (step 1): header-only, plain values, no runtime
+  # and no MADNESS library.
+  add_unittests(chem "test_convergence_decision.cc" "" "unittests;short")
   # Per-update history row (step 2): header-only, plain values, no runtime.
   add_unittests(chem "test_iteration_history.cc" "MADworld;nlohmann_json::nlohmann_json" "unittests;short")
   # Timing record of one launch, verbosity, printing rules (step 3): header-only, plain values.
