@@ -310,16 +310,16 @@ class Molecule {
     bool psp_calc() const { return get<bool>("psp_calc"); }
     bool pure_ae() const { return get<bool>("pure_ae"); }
     std::string psp_file() const { return get<std::string>("psp_file"); }
+    bool no_orient() const { return get<bool>("no_orient"); }
+    double symtol() const { return get<double>("symtol"); }
 
     /// A saved molecule carries the parameter set of the code that wrote it.
     /// A key registered since then is added with its default, so a molecule
     /// saved before `psp_file` existed reads it as "none".
     void add_missing_defaults() {
-      const GeometryParameters defaults;
+      static const GeometryParameters defaults;
       for (const auto& [key, parameter] : defaults.parameters) parameters.try_emplace(key, parameter);
     }
-    bool no_orient() const { return get<bool>("no_orient"); }
-    double symtol() const { return get<double>("symtol"); }
 
     static std::string derive_source_type_from_name(const std::string name, const commandlineparser &parser) {
       if (name == parser.value("input")) return "inputfile";

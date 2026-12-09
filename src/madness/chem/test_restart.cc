@@ -648,9 +648,11 @@ void test_molecule_saved_before_psp_file() {
     // A restart file written before `psp_file` was registered holds a molecule
     // whose parameter set has no such key. Reading it must give the default
     // ("none"), and the restart check that compares pseudopotential files must
-    // not fail on it.
+    // not fail on it. A saved parameter with a non-default value must survive
+    // the read, so filling in the missing key cannot reset the others.
     Molecule old = lih();
     OlderGeometryParameters parameters(old.parameters);
+    parameters.set_user_defined_value<bool>("no_orient", true);
     parameters.drop("psp_file");
     old.parameters = parameters;
 
@@ -670,6 +672,7 @@ void test_molecule_saved_before_psp_file() {
         readable = read.parameters.psp_file() == "none";
     } catch (const std::exception&) {}
     check(readable, "a molecule saved without psp_file reads it as none");
+    check(read.parameters.no_orient(), "a saved non-default parameter survives the read");
 
     try {
         const auto moldft = RestartCapabilities::all();
