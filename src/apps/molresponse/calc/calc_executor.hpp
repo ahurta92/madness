@@ -53,6 +53,8 @@
 #include <madness/world/MADworld.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -64,6 +66,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace molresponse_v3 {
@@ -1033,6 +1036,37 @@ struct CalcManagerPolicy {
 // time), save each; stop when nothing is left, or when a batch repeats
 // unchanged (no progress possible).
 // ===========================================================================
+namespace detail_exec {
+/// The key of the wait that ends a fan-out pass (a type of its own, so it
+/// shares no lazy_sync key with any other user of the runtime).
+struct FanoutPassKey {
+  long pass = 0;
+  bool operator==(const FanoutPassKey &other) const { return pass == other.pass; }
+  template <typename Archive> void serialize(Archive &ar) { ar & pass; }
+};
+inline madness::hashT hash_value(const FanoutPassKey &key) {
+  return madness::hash_value(key.pass);
+}
+
+/// Returns once every rank of `world` has called it with the same `pass`.
+/// The subworlds of a fan-out finish at different times: one that is done
+/// first may wait for hours for the slowest. A collective (gop.max, fence)
+/// waits in ThreadPool::await, which throws after MAD_WAIT_TIMEOUT seconds
+/// without work; the ranks that threw then left the subworld phase through
+/// the failure path and blocked in other collectives than the ranks still
+/// working, and the run hung. This wait does not time out: the main
+/// thread sleeps until an asynchronous barrier (gop.lazy_sync, run by the
+/// pool threads) reports that every rank has arrived. It is entered by every
+/// rank, after a failing subworld has caught its error too, so the collectives
+/// after it match on every rank.
+inline void wait_for_every_rank(madness::World &world, long pass) {
+  auto arrived = std::make_shared<std::atomic<bool>>(false);
+  world.gop.lazy_sync(FanoutPassKey{pass}, [arrived]() { arrived->store(true, std::memory_order_release); });
+  while (!arrived->load(std::memory_order_acquire))
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+}
+} // namespace detail_exec
+
 class CalcManager {
 public:
   using Policy = CalcManagerPolicy;
@@ -1325,6 +1359,10 @@ public:
             if (!fan_err.empty())
               madness::print("[FANOUT-ERROR] universe rank", world.rank(),
                              "(gid", info.gid, "):", fan_err);
+            // Every rank, whether its subworld finished, failed or is the
+            // slowest, waits here for all the others without a timeout, so
+            // the collectives below start on every rank together.
+            detail_exec::wait_for_every_rank(world, pass);
             int fan_bad = fan_err.empty() ? 0 : 1;
             world.gop.max(fan_bad);
             if (fan_bad) {
