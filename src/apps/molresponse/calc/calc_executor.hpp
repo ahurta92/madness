@@ -1007,6 +1007,9 @@ struct CalcManagerPolicy {
   // The nuclear charge of each atom, by atom index: before any state has been
   // timed, a fan-out pass takes the displacement states of heavier atoms first.
   std::vector<double> nuclear_charges;
+  // Called on every rank after each fan-out pass with that pass's record
+  // (wall time, subworlds, busy fraction, each state's wall time), for timings.json.
+  std::function<void(const nlohmann::json&)> record_fanout;
   // The session's plan for every state (D-016); schedule() requires one.
   StatePlans   state_plans;
   // The scheduler trace (each wave's items and actions) prints at `detail`.
@@ -1282,6 +1285,7 @@ public:
             }
           }
           NodeSubworldInfo info;
+          nlohmann::json fan_record;   // this pass's busy record, when it fanned out
           std::shared_ptr<madness::World> sub;
           std::string pool_err;
           try {
@@ -1364,6 +1368,7 @@ public:
             std::string fan_err;
             std::vector<double> mine_seconds;
             const bool sub_root = sub->rank() == 0;
+            const auto pass_start = std::chrono::steady_clock::now();
             // Save the universe's CURRENT pmap object and restore THAT object
             // afterwards. set_default_pmap(world) builds a NEW map, so every
             // function created after the fan-out (seed bundles reloaded from
@@ -1393,6 +1398,8 @@ public:
             // slowest, waits here for all the others without a timeout, so
             // the collectives below start on every rank together.
             detail_exec::wait_for_every_rank(world, pass);
+            double pass_seconds =
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - pass_start).count();
             int fan_bad = fan_err.empty() ? 0 : 1;
             world.gop.max(fan_bad);
             if (fan_bad) {
@@ -1402,17 +1409,28 @@ public:
                   "(see [FANOUT-ERROR]); aborting collectively", 0);
             }
             // Each state's wall time, from the first rank of its subworld:
-            // the cost of the state at the next level.
+            // the cost of the state at the next level (part of balancing) and
+            // the busy fraction of this pass.
             std::vector<double> item_seconds(fan_items.size(), 0.0);
             if (sub_root)
               for (std::size_t k = 0; k < mine_index.size() && k < mine_seconds.size(); ++k)
                 item_seconds[mine_index[k]] = mine_seconds[k];
             world.gop.sum(item_seconds.data(), item_seconds.size());
+            world.gop.max(pass_seconds);
             for (std::size_t i = 0; i < fan_items.size(); ++i)
               measured_seconds_[fan_items[i].node->id] = item_seconds[i];
+            fan_record = fanout_record(pass, wthresh, wk, G, pass_seconds, fan_items,
+                                       group, costs, item_seconds);
           }
           world.gop.fence();
           if(policy_.collect_subworlds) policy_.collect_subworlds();
+          if (!fan_record.is_null()) {
+            if (world.rank() == 0)
+              madness::print("SUBWORLD_PASS  pass=", pass, "  wall=", fan_record.at("seconds").get<double>(),
+                             "s  subworlds=", fan_record.at("subworlds").get<int>(), "  busy_fraction=",
+                             fan_record.at("busy_fraction").get<double>());
+            if (policy_.record_fanout) policy_.record_fanout(fan_record);
+          }
         } else if ((policy_.fd_subworlds > 0 || policy_.fd_subworld_ranks > 0) && !rest.empty() &&
                    world.rank() == 0) {
           // Review MED: this wave is ES-only (ES is deliberately excluded from
@@ -1462,6 +1480,28 @@ private:
       c.seconds[i] = c.measured ? measured_seconds_.at(items[i].node->id)
                                 : (c.charge[i] > 0.0 ? std::sqrt(c.charge[i]) : 1.0);
     return c;
+  }
+
+  /// The record of one fan-out pass for timings.json: its wall time, the
+  /// number of subworlds, the busy fraction (the states' summed wall time over
+  /// subworlds times the pass wall time) and each state's subworld and time.
+  static nlohmann::json fanout_record(int pass, double thresh, int k, int G, double pass_seconds,
+                                      const std::vector<WorkItem> &items, const std::vector<int> &group,
+                                      const ExpectedCosts &costs, const std::vector<double> &seconds) {
+    double busy = 0.0;
+    nlohmann::json states = nlohmann::json::array();
+    for (std::size_t i = 0; i < items.size(); ++i) {
+      busy += seconds[i];
+      states.push_back({{"id", items[i].node->id}, {"subworld", group[i]},
+                        {"expected_cost", costs.seconds[i]}, {"wall_seconds", seconds[i]}});
+    }
+    const double fraction = pass_seconds > 0.0 ? busy / (G * pass_seconds) : 0.0;
+    return {{"name", "subworld_pass"}, {"pass", pass},
+            {"protocol", {{"threshold", thresh}, {"k", k}}},
+            {"seconds", pass_seconds}, {"subworlds", G}, {"busy_fraction", fraction},
+            {"states_wall_seconds", busy},
+            {"expected_costs", costs.measured ? "measured" : "estimated"},
+            {"states", states}};
   }
 
   /// Coarse->fine union of every node's protocol ladder.
