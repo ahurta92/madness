@@ -1004,6 +1004,9 @@ struct CalcManagerPolicy {
   SeedStrategy seed = SeedStrategy::NearestConverged;
   int          fd_subworlds = 0;   // F2f: subworlds PER NODE (0=off, 1=node-aligned)
   int          fd_subworld_ranks = 0;   // ranks per subworld; >0 = universe split (may span nodes)
+  // The nuclear charge of each atom, by atom index: before any state has been
+  // timed, a fan-out pass takes the displacement states of heavier atoms first.
+  std::vector<double> nuclear_charges;
   // The session's plan for every state (D-016); schedule() requires one.
   StatePlans   state_plans;
   // The scheduler trace (each wave's items and actions) prints at `detail`.
@@ -1102,11 +1105,12 @@ public:
   /// F2 (doc 32 §5): inner per-subworld solve — build the ground state in `sub`
   /// from the archive, solve exactly `items` (its owned FD subset) at `thresh`,
   /// and save them to their node folders. Supplied by the orchestrator (which
-  /// holds the archive path). Empty ⇒ the single-World path.
+  /// holds the archive path). Empty ⇒ the single-World path. Returns the
+  /// wall time of each item's solve, in seconds, in the order of `items`.
   using SubworldSolve =
-      std::function<void(madness::World &sub, const std::vector<WorkItem> &items,
-                         double thresh, int gid,
-                         const std::string &log_prefix)>;
+      std::function<std::vector<double>(madness::World &sub, const std::vector<WorkItem> &items,
+                                        double thresh, int gid,
+                                        const std::string &log_prefix)>;
 
   nlohmann::json run(madness::World &world, ICalcExecutor &exec,
                      SubworldSolve fan_out = {}) {
@@ -1306,10 +1310,18 @@ public:
             sub.reset();
             for (const auto &it : fan_items) exec.run_protocol(it);
           } else {
-            std::vector<WorkItem> mine;   // round-robin by global gid (deterministic)
-            for (size_t i = 0; i < fan_items.size(); ++i)
-              if (static_cast<int>(i) % G == info.gid)
+            // Balance the items over the subworlds by expected cost, up front
+            // (deterministic: every rank computes the same assignment).
+            const auto costs = expected_costs(fan_items);
+            const auto order = detail_calc::fanout_order(costs.seconds, costs.charge);
+            const auto group = detail_calc::balance_by_cost(costs.seconds, order, G);
+            std::vector<WorkItem> mine;           // most expensive first
+            std::vector<std::size_t> mine_index;  // their places in fan_items
+            for (const std::size_t i : order)
+              if (group[i] == info.gid) {
                 mine.push_back(fan_items[i]);
+                mine_index.push_back(i);
+              }
             // F2d: per-subworld log tag "[g{gid}/{G} {host}] " (doc 32 §5.6).
             const std::string lp = "[g" + std::to_string(info.gid) + "/" +
                                    std::to_string(G) + " " + info.hostname + "] ";
@@ -1323,6 +1335,22 @@ public:
                                              : "  (right-sized from deck subworlds="),
                              (G_universe > 0 ? policy_.fd_subworld_ranks : policy_.fd_subworlds),
                              ")");
+            if (world.rank() == 0 &&
+                madness::iteration::prints(policy_.verbosity, madness::iteration::Verbosity::detail)) {
+              std::vector<double> load(static_cast<std::size_t>(G), 0.0);
+              std::vector<std::string> names(static_cast<std::size_t>(G));
+              for (const std::size_t i : order) {
+                load[group[i]] += costs.seconds[i];
+                std::ostringstream one;
+                one << " " << fan_items[i].node->id << "(" << costs.seconds[i] << ")";
+                names[group[i]] += one.str();
+              }
+              madness::print("SUBWORLD_ASSIGN  pass=", pass, "  expected costs:",
+                             costs.measured ? "measured wall seconds of the previous level"
+                                            : "estimated (no state timed yet)");
+              for (int g = 0; g < G; ++g)
+                madness::print("    g", g, " total", load[g], ":", names[g]);
+            }
             // S1 pmap discipline: point the default pmap at the subworld so
             // everything built inside is subworld-local; restore BEFORE reset.
             // Exception safety: a subworld-local throw must NOT skip the pmap
@@ -1334,6 +1362,8 @@ public:
             // is inherently unrecoverable in MPI — this handles the
             // synchronized-failure cases: archive open, shard save, guards.)
             std::string fan_err;
+            std::vector<double> mine_seconds;
+            const bool sub_root = sub->rank() == 0;
             // Save the universe's CURRENT pmap object and restore THAT object
             // afterwards. set_default_pmap(world) builds a NEW map, so every
             // function created after the fan-out (seed bundles reloaded from
@@ -1347,7 +1377,7 @@ public:
             const auto universe_pmap = madness::FunctionDefaults<3>::get_pmap();
             madness::FunctionDefaults<3>::set_default_pmap(*sub);
             try {
-              fan_out(*sub, mine, wthresh, info.gid, lp);
+              mine_seconds = fan_out(*sub, mine, wthresh, info.gid, lp);
               sub->gop.fence();
             } catch (const std::exception &e) {
               fan_err = e.what();
@@ -1371,6 +1401,15 @@ public:
                   "subworld fan-out failed on at least one subworld "
                   "(see [FANOUT-ERROR]); aborting collectively", 0);
             }
+            // Each state's wall time, from the first rank of its subworld:
+            // the cost of the state at the next level.
+            std::vector<double> item_seconds(fan_items.size(), 0.0);
+            if (sub_root)
+              for (std::size_t k = 0; k < mine_index.size() && k < mine_seconds.size(); ++k)
+                item_seconds[mine_index[k]] = mine_seconds[k];
+            world.gop.sum(item_seconds.data(), item_seconds.size());
+            for (std::size_t i = 0; i < fan_items.size(); ++i)
+              measured_seconds_[fan_items[i].node->id] = item_seconds[i];
           }
           world.gop.fence();
           if(policy_.collect_subworlds) policy_.collect_subworlds();
@@ -1396,6 +1435,35 @@ public:
   }
 
 private:
+  /// The expected cost of each item of a fan-out pass. When every item has
+  /// been timed (its wall time at the previous level), that time; otherwise
+  /// an estimate for all of them: a nuclear displacement state costs the
+  /// square root of the atom's nuclear charge, any other state 1 (in water the
+  /// oxygen displacement states took 2.5 to 3.5 times a dipole state at every
+  /// level). `charge` is the displaced atom's charge, or -1.
+  struct ExpectedCosts {
+    std::vector<double> seconds;
+    std::vector<double> charge;
+    bool measured = true;
+  };
+  ExpectedCosts expected_costs(const std::vector<WorkItem> &items) const {
+    ExpectedCosts c;
+    c.seconds.resize(items.size());
+    c.charge.assign(items.size(), -1.0);
+    for (std::size_t i = 0; i < items.size(); ++i) {
+      const CalcNode &node = *items[i].node;
+      if (node.kind != CalcKind::VBC &&
+          node.pert.kind == Perturbation::Kind::NuclearDisplacement && node.pert.atom >= 0 &&
+          static_cast<std::size_t>(node.pert.atom) < policy_.nuclear_charges.size())
+        c.charge[i] = policy_.nuclear_charges[static_cast<std::size_t>(node.pert.atom)];
+      if (!measured_seconds_.contains(node.id)) c.measured = false;
+    }
+    for (std::size_t i = 0; i < items.size(); ++i)
+      c.seconds[i] = c.measured ? measured_seconds_.at(items[i].node->id)
+                                : (c.charge[i] > 0.0 ? std::sqrt(c.charge[i]) : 1.0);
+    return c;
+  }
+
   /// Coarse->fine union of every node's protocol ladder.
   std::vector<double> global_ramp() const {
     std::vector<double> all;
@@ -1498,6 +1566,7 @@ private:
   Policy                policy_;
   std::vector<CalcNode> dag_;
   SolvedProtocolLevels           solved_;   // protocol levels this run solved (planned states)
+  std::map<std::string, double>  measured_seconds_;   // node id -> wall s of its latest fan-out solve
 };
 
 // ---------------------------------------------------------------------------

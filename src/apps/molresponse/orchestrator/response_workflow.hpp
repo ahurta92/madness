@@ -22,6 +22,7 @@
 #include <madness/mra/mra.h>
 #include <madness/world/MADworld.h>
 
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -135,6 +136,8 @@ run_response_with_ground_impl(madness::World &world, GroundState &gs, double L,
     };
   }
 
+  for (std::size_t atom = 0; atom < gs.molecule().natom(); ++atom)
+    mgr_policy.nuclear_charges.push_back(gs.molecule().get_atom(atom).q);
   CalcManager mgr(in.plan, in.settings.calc_dir, mgr_policy);
   mgr.build(gs.molecule().natom());
   timing["plan_build"] = t_build.lap();
@@ -190,8 +193,14 @@ run_response_with_ground_impl(madness::World &world, GroundState &gs, double L,
         settings.log_prefix=log_prefix;
         ExecutorContext context(sub,gs_s,L_,fock,settings);
         FdResponseExecutor executor(context);
-        for(const auto& item:items) executor.run_protocol(item);
+        std::vector<double> seconds;   // each item's wall time, for balancing the next level
+        for(const auto& item:items) {
+          const auto start=std::chrono::steady_clock::now();
+          executor.run_protocol(item);
+          seconds.push_back(std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count());
+        }
         shared->timing().end();shared->timing().end();shared->publish_timings();
+        return seconds;
       } catch(const std::exception& error) {
         try {shared->publish_timings(error.what());} catch(...) {}
         throw;

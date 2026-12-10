@@ -283,6 +283,39 @@ inline const nlohmann::json *es_entry(const nlohmann::json &meta,
   return es_entry_matches(e, node) ? &e : nullptr;
 }
 
+/// The subworld each item of a fan-out pass goes to, so that the summed
+/// expected cost per subworld is as even as it can be made up front: items
+/// are taken most expensive first (`order`, see fanout_order) and each goes to
+/// the subworld with the least cost so far (the lowest index on a tie).
+/// Deterministic: every rank computes the same assignment from the same costs.
+inline std::vector<int> balance_by_cost(const std::vector<double> &costs,
+                                        const std::vector<std::size_t> &order,
+                                        int n_subworlds) {
+  std::vector<int> group(costs.size(), 0);
+  std::vector<double> load(static_cast<std::size_t>(std::max(1, n_subworlds)), 0.0);
+  for (const std::size_t i : order) {
+    const auto least = std::min_element(load.begin(), load.end()) - load.begin();
+    group[i] = static_cast<int>(least);
+    load[static_cast<std::size_t>(least)] += costs[i];
+  }
+  return group;
+}
+
+/// The order a fan-out pass takes its items: largest expected cost first; on
+/// equal cost a nuclear displacement before any other state and the larger
+/// nuclear charge first (`charge` < 0 for a state that is not a displacement),
+/// then the wave's own order.
+inline std::vector<std::size_t> fanout_order(const std::vector<double> &costs,
+                                             const std::vector<double> &charge) {
+  std::vector<std::size_t> order(costs.size());
+  for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+  std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+    if (costs[a] != costs[b]) return costs[a] > costs[b];
+    return charge[a] > charge[b];
+  });
+  return order;
+}
+
 } // namespace detail_calc
 
 // ---------------------------------------------------------------------------
