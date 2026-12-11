@@ -1472,10 +1472,11 @@ public:
 private:
   /// The expected cost of each item of a fan-out pass. When every item has
   /// been timed (its wall time at the previous level), that time; otherwise
-  /// an estimate for all of them: a nuclear displacement state costs the
-  /// square root of the atom's nuclear charge, any other state 1 (in water the
-  /// oxygen displacement states took 2.5 to 3.5 times a dipole state at every
-  /// level). `charge` is the displaced atom's charge, or -1.
+  /// an estimate for all of them: a state with a nuclear displacement (first
+  /// or second order) costs the square root of the displaced atom's nuclear
+  /// charge, any other state 1 (in water the oxygen displacement states took
+  /// 2.5 to 3.5 times a dipole state at the first level). `charge` is the
+  /// displaced atom's charge, or -1.
   struct ExpectedCosts {
     std::vector<double> seconds;
     std::vector<double> charge;
@@ -1487,10 +1488,18 @@ private:
     c.charge.assign(items.size(), -1.0);
     for (std::size_t i = 0; i < items.size(); ++i) {
       const CalcNode &node = *items[i].node;
-      if (node.kind != CalcKind::VBC &&
-          node.pert.kind == Perturbation::Kind::NuclearDisplacement && node.pert.atom >= 0 &&
-          static_cast<std::size_t>(node.pert.atom) < policy_.nuclear_charges.size())
+      // A second-order state takes the charge of its displaced atom too (in
+      // water the second-order states with an oxygen displacement took 1.6
+      // times those with a hydrogen one).
+      const auto displaced = [&](const Perturbation &p) {
+        return p.kind == Perturbation::Kind::NuclearDisplacement && p.atom >= 0 &&
+               static_cast<std::size_t>(p.atom) < policy_.nuclear_charges.size();
+      };
+      if (displaced(node.pert))
         c.charge[i] = policy_.nuclear_charges[static_cast<std::size_t>(node.pert.atom)];
+      if (node.kind == CalcKind::VBC && displaced(node.pert_c))
+        c.charge[i] = std::max(c.charge[i],
+                               policy_.nuclear_charges[static_cast<std::size_t>(node.pert_c.atom)]);
       if (!measured_seconds_.contains(node.id)) c.measured = false;
     }
     for (std::size_t i = 0; i < items.size(); ++i)
