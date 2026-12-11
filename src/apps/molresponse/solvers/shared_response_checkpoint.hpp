@@ -419,6 +419,36 @@ public:
   [[nodiscard]] json measured_values(std::string subject = {}) const {
     return response_shared::measured_values(stored(description()),std::move(subject));
   }
+  // This node's last save as a row of a pass table (step 8.10): the number of
+  // evaluations at its saved level (updates + 1), its judged values and the
+  // outcome in words. Null without a save of its own.
+  [[nodiscard]] json level_summary() const {
+    if(!own_) return json();
+    const auto& d=*saved_;
+    const bool final=d.protocol==protocols_.back();
+    const auto frame=stored(d);
+    json row{{"its",d.updates_at_protocol+1}};
+    if(!frame.states.empty())
+      for(const auto& [metric,key]:{std::pair{it::Metric::bsh_residual,"bsh"},std::pair{it::Metric::density_change,"dens"}}) {
+        const auto found=frame.states.front().metrics.find(metric);
+        if(found!=frame.states.front().metrics.end() && found->second.status==it::Availability::measured)
+          row[key]=*found->second.value;
+      }
+    std::string outcome;
+    if(reused_) outcome="reused";
+    else if(!d.level_finished) outcome=final ? "stopped at the limit" : "not finished";
+    else {
+      bool met=false;
+      try {
+        const auto resolved=it::resolve(level_request(final),definition_.model(protocols_.back()),d.protocol,final,
+                                        definition_.application);
+        met=it::assess(resolved,expected(),frame).all_met;
+      } catch(const std::exception&) {}
+      outcome=final ? (met ? "met" : "finished, unmet") : (met ? "next level" : "next level, at the limit");
+    }
+    row["outcome"]=outcome;
+    return row;
+  }
   [[nodiscard]] std::size_t previous_updates() const {
     return own_ && saved_->protocol==settings.protocol ? saved_->updates_at_protocol : 0;
   }

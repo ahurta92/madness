@@ -47,6 +47,7 @@
 #include "../solvers/iterate_protocol.hpp"
 #include "../solvers/node_subworlds.hpp"
 #include "../solvers/response_state.hpp"
+#include "../solvers/driven_log.hpp"
 #include "../solvers/saved_states.hpp"
 
 #include <madness/mra/mra.h>
@@ -384,6 +385,12 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
   using Solver = FDSolver<Type, Shell>;
   World &world = ctx.world;
   GroundState &gs = ctx.gs;
+  // Step 8.10: the state's log lines (driven_log.hpp) name its subworld and
+  // the state; the whole of this level's solve is the state's wall time.
+  madness::iteration::ElapsedTimer<> state_timer;
+  const std::string log_tag=driven_log::subworld_tag(driven_log::group_of_prefix(ctx.log_prefix));
+  const std::string log_state=detail_exec::is_static_freq(freq) ? pert.description()
+      : pert.description()+"@"+driven_log::frequency(freq).substr(2);
   {
     auto& timing=ctx.shared_response->timing();
     timing.begin("protocol",{{"protocol",saved_state::records::protocol_record({thresh,default_k_for_thresh(thresh)})}});
@@ -393,7 +400,10 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
 
   // Bring FunctionDefaults<3> + the ground state to this protocol so the
   // source builders and try_load (which keys on protocol_key()) are correct.
-  const bool gs_verbose = ctx.log_prefix.empty();  // F2d-ii: quiet in subworlds
+  // F2d-ii: quiet in subworlds; step 8.10: the per-state ground-state
+  // preparation prints only at debug.
+  const bool gs_verbose = ctx.log_prefix.empty() &&
+      madness::iteration::prints(ctx.verbosity,madness::iteration::Verbosity::debug);
   set_response_protocol(world, ctx.L, thresh, /*override_k=*/-1, gs_verbose);
   const double t0 = FunctionDefaults<3>::get_thresh();
   {
@@ -439,6 +449,11 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
   // Suppress the legacy stopping table; report the shared controller's checks.
   Solver solver(world,std::move(tgt),ctx.policy,PrintLevel::Silent,ctx.log_prefix);
   solver.set_print_level(ctx.print_level);
+  // The line log at progress and up; the full per-iteration block (the
+  // decision table, the step timing, the start and checkpoint notes) at debug.
+  const bool line_log=world.rank()==0 && it::prints(ctx.verbosity,it::Verbosity::progress);
+  const bool block_log=world.rank()==0 && it::prints(ctx.verbosity,it::Verbosity::debug);
+  std::string log_source="guess";
   if (binding.has_saved()) {
     it::ElapsedTimer<> load_timer;
     const auto started_from=binding.started_from();
@@ -448,15 +463,20 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
     ctx.shared_response->timing().append({{"name","load"},{"seconds",load_seconds}});
     if (started_from) {
       // Only a starting guess: no measured value or update count is carried.
-      if (world.rank()==0 && it::prints(ctx.verbosity,it::needed::start_source))
+      log_source="saved state of "+*started_from;
+      if (block_log)
         it::write_start_source(std::cout,pert.description(),freq,
                                binding.source_settings().at("frequency").template get<double>());
-    } else if (world.rank()==0 && it::prints(ctx.verbosity,it::needed::restart_summary)) {
-      const auto saved=binding.saved_metrics();
-      it::write_restart_summary(std::cout,"response",saved,binding.controls().protocol,
-          it::assess(binding.controls(),binding.expected(),saved),binding.reusable(),response_shared::metric_labels());
+    } else {
+      const auto& d=binding.description();
+      log_source="saved state ("+driven_log::level(d.protocol)+", "+std::to_string(d.updates_at_protocol+1)+" its there)";
+      if (block_log) {
+        const auto saved=binding.saved_metrics();
+        it::write_restart_summary(std::cout,"response",saved,binding.controls().protocol,
+            it::assess(binding.controls(),binding.expected(),saved),binding.reusable(),response_shared::metric_labels());
+      }
     }
-    if (world.rank()==0 && it::prints(ctx.verbosity,it::needed::checkpoint_timing))
+    if (block_log)
       it::write_checkpoint_timing(std::cout,"response",binding.info().task_id,load_seconds);
   }
   // With no saved state to start from, a seed of this node (seeds/), else the
@@ -472,7 +492,8 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
       s0.responses.front()=response_seed::load_driven_seed<typename Solver::Storage>(world,*seed);
       s0.iter=0;imported=true;
       binding.note_guess(seed->guess());
-      if(world.rank()==0 && it::prints(ctx.verbosity,it::needed::start_source))
+      log_source="seed "+seed->shown();
+      if(block_log)
         it::write_seed_start(std::cout,binding.name(),seed->shown());
     }
     if constexpr(std::is_same_v<Type,Full> && std::is_same_v<Shell,ClosedShell>) {
@@ -480,11 +501,24 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
         if(auto guess=dalton_fd_guess(world,gs,ctx.dalton_dir,ctx.calc_dir,pert.axis,freq,ctx.seed_freq_tol)) {
           s0.responses.front()=std::move(*guess);imported=true;
           binding.note_guess({{"kind","dalton"},{"directory",ctx.dalton_dir}});
+          log_source="Dalton guess";
         }
     }
-    if(imported && world.rank()==0) print("response: imported driven guess; fresh convergence checks");
+    if(imported && block_log) print("response: imported driven guess; fresh convergence checks");
     timing.end();
   }
+  // The state's line log: what it must meet at this level, once.
+  const std::size_t level_limit=binding.controls().max_updates;
+  if (line_log && !binding.reusable())
+    // The label already carries a nonzero frequency ("dipole_x@0.1").
+    for (const auto& line:driven_log::start_lines(log_tag,log_state,
+                                                  detail_exec::is_static_freq(freq) ? std::optional<double>(freq) : std::nullopt,
+                                                  binding.controls(),log_source,
+                                                  level_limit,binding.final_level()))
+      std::cout<<line<<'\n';
+  if (line_log && binding.reusable())
+    std::cout<<driven_log::done_line(log_tag,log_state,0,state_timer.seconds(),
+                                     "reused","its saved state meets the request")<<std::endl;
   if (!binding.reusable()) {
     // Diagnostic polarizability row: the assembly's own inner products, at
     // this protocol, from the state just updated. One per requested axis.
@@ -492,6 +526,11 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
     if constexpr (std::is_same_v<Shell,ClosedShell>)
       if (ctx.diagnostic_properties && pert.kind==Perturbation::Kind::Dipole)
         for (int column:ctx.diagnostic_dipole_axes) dipoles[column]=dipole_perturbation(world,gs,column);
+    // What the line log needs from each iteration, and the state's timing.
+    driven_log::Values last_values;
+    bool last_no_response=false;
+    it::Decision last_decision;
+    double eval_seconds=0.0,update_seconds=0.0,save_seconds=0.0;
     const auto observe=[&](const typename Solver::State& state,const it::IterationMetrics& metrics,
                            const it::Decision& decision,const it::Progress& progress) {
       std::vector<it::Diagnostic> diagnostics;
@@ -512,19 +551,21 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
         const auto& bsh=metrics.states[c].metrics.at(it::Metric::bsh_residual);
         const double norm=bsh.evidence.current_norm.value_or(0.0);
         diagnostics.push_back({"no_response",metrics.states[c].id,"",norm});
-        if (world.rank()==0 && it::prints(ctx.verbosity,it::needed::iteration_metrics))
-          print(ctx.log_prefix+"response:",binding.info().task_id,"no response: combined norm",norm,
-                "below the threshold",binding.controls().protocol.thresh,"; the combined residual is judged as it is");
       }
-      if (world.rank()==0 && it::prints(ctx.verbosity,it::needed::iteration_metrics))
+      if (block_log)
         it::write_iteration_metrics(std::cout,"response",metrics,decision,
             response_shared::metric_labels(),binding.final_level());
       binding.record_evaluation(metrics,decision,diagnostics);
+      it::ElapsedTimer<> save_timer;
       binding.publish(metrics,decision,progress,[&](const std::filesystem::path& directory) {
         MADNESS_CHECK_THROW(state.responses.size()==1,"driven task must contain one response state");
         state.responses.front().save(world,madness::native_archive_name((directory/"response").string()),IoBackend::Native);
       });
-      if (decision.checkpoint && world.rank()==0 && it::prints(ctx.verbosity,it::needed::checkpoint_saved))
+      if (decision.checkpoint) save_seconds+=save_timer.seconds();
+      last_values=driven_log::values(metrics,decision,binding.controls());
+      last_no_response=!state.last_no_response.empty() && state.last_no_response.front();
+      last_decision=decision;
+      if (decision.checkpoint && block_log)
         it::write_checkpoint_saved(std::cout,decision);
       if (world.rank()==0 && decision.action==it::Action::stop && decision.reason=="iteration_limit" &&
           it::prints(ctx.verbosity,it::needed::unconverged_diagnostics))
@@ -534,10 +575,31 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
         binding.info(),binding.previous_updates(),observe,
         [&](const it::IterationInfo& info,const it::IterationTiming& timing) {
           ctx.shared_response->record_iteration(info,timing);
-          if (world.rank()==0 && it::prints(ctx.verbosity,it::needed::iteration_timing))
+          for (const auto& [name,seconds]:timing.steps) {
+            if (name=="evaluate") eval_seconds+=seconds;
+            else if (name=="advance") update_seconds+=seconds;
+          }
+          if (line_log) {
+            const bool last=last_decision.action!=it::Action::update;
+            const std::string mark=last_values.met ? "met" : last && last_decision.reason=="iteration_limit" ? "limit" : "";
+            std::cout<<driven_log::iteration_line(log_tag,log_state,info.iteration,last_values,timing.seconds,
+                                                  last_no_response,mark)<<std::endl;
+          }
+          if (block_log)
             it::write_iteration_timing(std::cout,"response",info,timing);
         });
     MADNESS_CHECK_THROW(decision.checkpoint,"driven response stopped without a valid current checkpoint");
+    if (line_log) {
+      const double wall=state_timer.seconds();
+      std::string note=driven_log::allowed_note(last_values);
+      if (last_no_response) note+=std::string(note.empty()?"":"; ")+"no response: the combined residual was judged as it is";
+      std::cout<<driven_log::done_line(log_tag,log_state,decision.info.iteration+1,wall,
+                                       driven_log::outcome(decision,level_limit),note)<<'\n';
+      if (it::prints(ctx.verbosity,it::Verbosity::breakdown))
+        std::cout<<driven_log::timing_line({{"eval",eval_seconds},{"update",update_seconds},{"save",save_seconds},
+            {"other",std::max(0.0,wall-eval_seconds-update_seconds-save_seconds)}})<<'\n';
+      std::cout.flush();
+    }
   }
   ctx.shared_response->timing().end();
   ctx.shared_response->timing().end();
@@ -560,6 +622,7 @@ NodeResult solve_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) 
   auto& world=ctx.world;auto& gs=ctx.gs;auto& session=*ctx.shared_response;
   auto& binding=session.excited_at(es_node_id(std::is_same_v<Type,TDA>,n_roots));
   auto& timing=session.timing();
+  it::ElapsedTimer<> set_timer;
   timing.begin("protocol",{{"protocol",saved_state::records::protocol_record({thresh,default_k_for_thresh(thresh)})}});
   timing.begin("task",{{"task_id",binding.info().task_id}});timing.begin("prepare");
   set_response_protocol(world,ctx.L,thresh);
@@ -579,7 +642,7 @@ NodeResult solve_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) 
       return response_shared::load_excited_functions<Type,ClosedShell>(world,directory,description,binding.controls().protocol);
     });
     timing.end();
-    if(world.rank()==0 && it::prints(ctx.verbosity,it::needed::restart_summary)) {
+    if(world.rank()==0 && it::prints(ctx.verbosity,it::Verbosity::debug)) { // step 8.10: the start line says it
       const auto saved=binding.saved_metrics();
       it::write_restart_summary(std::cout,"response",saved,binding.controls().protocol,
           it::assess(binding.controls(),binding.expected(),saved),binding.reusable(),response_shared::excited_metric_labels());
@@ -642,9 +705,27 @@ NodeResult solve_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) 
     state=std::move(guess);timing.end();
   }
   if(!binding.reusable()) {
+    // Step 8.10: the set's line log, one line per iteration, as a driven
+    // state's; the full block at debug.
+    const bool line_log=world.rank()==0 && it::prints(ctx.verbosity,it::Verbosity::progress);
+    const bool block_log=world.rank()==0 && it::prints(ctx.verbosity,it::Verbosity::debug);
+    const std::string log_tag="g-",log_state=binding.info().task_id;
+    const std::size_t level_limit=binding.controls().max_updates;
+    if(line_log) {
+      const std::string source=binding.has_saved() ? "saved state" : imported_seed ? "seed "+imported_seed->shown() : "guess";
+      for(const auto& line:driven_log::start_lines(log_tag,log_state,std::nullopt,binding.controls(),source,
+                                                   level_limit,binding.final_level()))
+        std::cout<<line<<'\n';
+      std::cout.flush();
+    }
+    driven_log::SetValues last_values;
+    it::Decision last_decision;
+    double eval_seconds=0.0,update_seconds=0.0,save_seconds=0.0;
     const auto observer=[&](const auto& current,const it::IterationMetrics& metrics,const it::Decision& decision,const it::Progress& progress) {
-      if(world.rank()==0 && it::prints(ctx.verbosity,it::needed::iteration_metrics))
+      if(block_log)
         it::write_iteration_metrics(std::cout,"response",metrics,decision,response_shared::excited_metric_labels(),binding.final_level());
+      last_values=driven_log::set_values(metrics,decision);
+      last_decision=decision;
       // Diagnostic excitation energies: already measured, nothing computed.
       std::vector<it::Diagnostic> diagnostics;
       if(ctx.diagnostic_properties)
@@ -668,10 +749,12 @@ NodeResult solve_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) 
         facts["seed_guard"]=guard.to_json();
         timing.append({{"name","seed_comparison"},{"seconds",guard_seconds}});
       }
+      it::ElapsedTimer<> save_timer;
       binding.publish(metrics,decision,progress,current.stable_index,[&](const auto& directory) {
         response_shared::save_excited_functions(world,current,directory);
       },facts);
-      if(decision.checkpoint && world.rank()==0 && it::prints(ctx.verbosity,it::needed::checkpoint_saved))
+      if(decision.checkpoint) save_seconds+=save_timer.seconds();
+      if(decision.checkpoint && block_log)
         it::write_checkpoint_saved(std::cout,decision);
       if(world.rank()==0 && decision.action==it::Action::stop && decision.reason=="iteration_limit" &&
          it::prints(ctx.verbosity,it::needed::unconverged_diagnostics))
@@ -680,9 +763,29 @@ NodeResult solve_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) 
     const auto decision=solvers::iterate_shared(solver,state,binding.controls(),binding.final_level(),binding.expected(),binding.info(),binding.previous_updates(),observer,
       [&](const it::IterationInfo& info,const it::IterationTiming& measured) {
         session.record_iteration(info,measured);
-        if(world.rank()==0 && it::prints(ctx.verbosity,it::needed::iteration_timing)) it::write_iteration_timing(std::cout,"response",info,measured);
+        for(const auto& [name,seconds]:measured.steps) {
+          if(name=="evaluate") eval_seconds+=seconds;
+          else if(name=="advance") update_seconds+=seconds;
+        }
+        if(line_log) {
+          const bool last=last_decision.action!=it::Action::update;
+          const std::string mark=last && (last_decision.action==it::Action::complete ||
+                                          last_decision.reason=="intermediate_criteria_met") ? "met"
+                                 : last && last_decision.reason=="iteration_limit" ? "limit" : "";
+          std::cout<<driven_log::set_iteration_line(log_tag,log_state,info.iteration,last_values,measured.seconds,mark)<<std::endl;
+        }
+        if(block_log) it::write_iteration_timing(std::cout,"response",info,measured);
       });
     MADNESS_CHECK_THROW(decision.checkpoint,"excited bundle stopped without a valid current checkpoint");
+    if(line_log) {
+      const double wall=set_timer.seconds();
+      std::cout<<driven_log::done_line(log_tag,log_state,decision.info.iteration+1,wall,
+                                       driven_log::outcome(decision,level_limit))<<'\n';
+      if(it::prints(ctx.verbosity,it::Verbosity::breakdown))
+        std::cout<<driven_log::timing_line({{"eval",eval_seconds},{"update",update_seconds},{"save",save_seconds},
+            {"other",std::max(0.0,wall-eval_seconds-update_seconds-save_seconds)}})<<'\n';
+      std::cout.flush();
+    }
   }
   timing.end();timing.end();session.publish_timings();
   return {binding.complete(),protocol_key(),{}};
@@ -856,6 +959,13 @@ solve_vbc_closed_shell(ExecutorContext &ctx, const CalcNode &node, double thresh
   GroundState &gs = ctx.gs;
 
   auto& session=*ctx.shared_response;
+  // Step 8.10: a second-order state has the start and done lines of a driven
+  // state; it is built, not iterated.
+  madness::iteration::ElapsedTimer<> state_timer;
+  const std::string log_tag=driven_log::subworld_tag(driven_log::group_of_prefix(ctx.log_prefix));
+  const std::string log_state=driven_log::short_id(node.id);
+  const bool line_log=world.rank()==0 && madness::iteration::prints(ctx.verbosity,madness::iteration::Verbosity::progress);
+  const bool block_log=world.rank()==0 && madness::iteration::prints(ctx.verbosity,madness::iteration::Verbosity::debug);
   session.timing().begin("vbc",{{"task_id",node.id}});
   auto& B_state=session.at(fd_node_id(node.pert,node.freq));
   auto& C_state=session.at(fd_node_id(node.pert_c,node.freq_c));
@@ -867,11 +977,19 @@ solve_vbc_closed_shell(ExecutorContext &ctx, const CalcNode &node, double thresh
       nlohmann::json::array({response_shared::lineage_entry("B",B_state),response_shared::lineage_entry("C",C_state)}));
   if(shared->reusable()) {
     session.timing().end();
+    if(line_log)
+      std::cout<<driven_log::done_line(log_tag,log_state,0,state_timer.seconds(),"reused",
+                                       "built from the current saves of its inputs")<<std::endl;
     return {true,protocol_key(thresh,default_k_for_thresh(thresh)),{}};
   }
+  if(line_log)
+    std::cout<<"start  "<<log_tag<<" "<<log_state<<"  level "
+             <<driven_log::level({thresh,default_k_for_thresh(thresh)})<<"  from "<<B_state.name()<<" and "
+             <<C_state.name()<<"\n       built once from its inputs; no iterations"<<std::endl;
   session.timing().begin("prepare");
 
-  const bool gs_verbose = ctx.log_prefix.empty();  // F2d-ii: quiet in subworlds
+  const bool gs_verbose = ctx.log_prefix.empty() &&
+      madness::iteration::prints(ctx.verbosity,madness::iteration::Verbosity::debug);
   set_response_protocol(world, ctx.L, thresh, /*override_k=*/-1, gs_verbose);
   const double t0 = FunctionDefaults<3>::get_thresh();
   {
@@ -903,7 +1021,7 @@ solve_vbc_closed_shell(ExecutorContext &ctx, const CalcNode &node, double thresh
 
   // The (P,Q) builder sums the two photon orderings in one call.
   auto vbc_src = tpa::quadratic_source(world, g0, *B, *C, VB_op, VC_op);
-  if (world.rank() == 0)
+  if (block_log)
     madness::print(ctx.log_prefix, "[CALC] solve_vbc: source =",
                    "tpa::quadratic_source (P,Q)");
   session.timing().end();session.timing().begin("checkpoint");
@@ -912,13 +1030,15 @@ solve_vbc_closed_shell(ExecutorContext &ctx, const CalcNode &node, double thresh
   });
   session.timing().end();session.timing().end();session.publish_timings();
 
-  if (world.rank() == 0) {
+  if (block_log) {
     if (ctx.log_prefix.empty())
       madness::print("[CALC] solve_vbc: built", node.id, "at", protocol_key());
     else
       madness::print(ctx.log_prefix, "[CALC] solve_vbc: built", node.id, "at",
                      protocol_key());
   }
+  if (line_log)
+    std::cout<<driven_log::done_line(log_tag,log_state,0,state_timer.seconds(),"built")<<std::endl;
   return NodeResult{/*converged=*/true, protocol_key(), {}};
 }
 
@@ -1022,6 +1142,9 @@ struct CalcManagerPolicy {
   // Called on every rank after each fan-out pass with that pass's record
   // (wall time, subworlds, busy fraction, each state's wall time), for timings.json.
   std::function<void(const nlohmann::json&)> record_fanout;
+  // A state's last save as a row of the pass table (its evaluations, judged
+  // values and outcome); null when there is none. Rank 0, not collective.
+  std::function<nlohmann::json(const std::string&)> state_summary;
   // The session's plan for every state (D-016); schedule() requires one.
   StatePlans   state_plans;
   // The scheduler trace (each wave's items and actions) prints at `detail`.
@@ -1246,8 +1369,23 @@ public:
       if (!fan_enabled) {
         // Single-World reference path — byte-for-byte the pre-F2 behaviour
         // (every rank solves each wave item together, in wave order).
-        for (const auto &item : wave)
+        const auto pass_start = std::chrono::steady_clock::now();
+        std::vector<double> item_seconds;
+        for (const auto &item : wave) {
+          const auto item_start = std::chrono::steady_clock::now();
           exec.run_protocol(item);
+          item_seconds.push_back(
+              std::chrono::duration<double>(std::chrono::steady_clock::now() - item_start).count());
+        }
+        if (world.rank() == 0) {
+          nlohmann::json record{
+              {"pass", pass}, {"protocol", {{"threshold", wthresh}, {"k", wk}}},
+              {"seconds", std::chrono::duration<double>(std::chrono::steady_clock::now() - pass_start).count()},
+              {"subworlds", 0}, {"states", nlohmann::json::array()}};
+          for (std::size_t i = 0; i < wave.size(); ++i)
+            record["states"].push_back({{"id", wave[i].node->id}, {"wall_seconds", item_seconds[i]}});
+          print_pass_table(record);
+        }
       } else {
         // F2 (doc 32 §5): split the wave into the fan-out-eligible subset (FD /
         // NuclearFD / VBC — all independent per item) and the remainder (ES, which
@@ -1454,10 +1592,9 @@ public:
           world.gop.fence();
           if(policy_.collect_subworlds) policy_.collect_subworlds();
           if (!fan_record.is_null()) {
-            if (world.rank() == 0)
-              madness::print("SUBWORLD_PASS  pass=", pass, "  wall=", fan_record.at("seconds").get<double>(),
-                             "s  subworlds=", fan_record.at("subworlds").get<int>(), "  busy_fraction=",
-                             fan_record.at("busy_fraction").get<double>());
+            // The pass table (step 8.10) heads with the pass's wall time,
+            // subworlds and busy fraction: the subworld_pass record.
+            if (world.rank() == 0) print_pass_table(fan_record);
             if (policy_.record_fanout) policy_.record_fanout(fan_record);
           }
         } else if ((policy_.fd_subworlds > 0 || policy_.fd_subworld_ranks > 0) && !rest.empty() &&
@@ -1518,6 +1655,35 @@ private:
       c.seconds[i] = c.measured ? measured_seconds_.at(items[i].node->id)
                                 : (c.charge[i] > 0.0 ? std::sqrt(c.charge[i]) : 1.0);
     return c;
+  }
+
+  /// The table of one pass (step 8.10), from its record (fanout_record, or
+  /// the same fields for a pass on the whole World) and each state's last
+  /// save. Rank 0.
+  void print_pass_table(const nlohmann::json &record) const {
+    std::vector<driven_log::PassRow> rows;
+    for (const auto &state : record.at("states")) {
+      driven_log::PassRow row;
+      const auto id = state.at("id").get<std::string>();
+      row.state = driven_log::short_id(id);
+      row.subworld = state.contains("subworld") ? "g" + std::to_string(state.at("subworld").get<int>()) : "-";
+      row.seconds = state.at("wall_seconds").get<double>();
+      const auto summary = policy_.state_summary ? policy_.state_summary(id) : nlohmann::json();
+      if (summary.is_object()) {
+        if (summary.contains("its")) row.evaluations = summary.at("its").get<std::size_t>();
+        if (summary.contains("bsh")) row.bsh = summary.at("bsh").get<double>();
+        if (summary.contains("dens")) row.dens = summary.at("dens").get<double>();
+        row.outcome = summary.value("outcome", std::string("-"));
+      } else row.outcome = "-";
+      rows.push_back(std::move(row));
+    }
+    const auto &p = record.at("protocol");
+    const int subworlds = record.at("subworlds").get<int>();
+    std::optional<double> busy;
+    if (record.contains("busy_fraction")) busy = record.at("busy_fraction").get<double>();
+    driven_log::write_pass_table(std::cout, record.at("pass").get<int>(),
+                                 {p.at("threshold").get<double>(), p.at("k").get<int>()},
+                                 record.at("seconds").get<double>(), subworlds, busy, rows);
   }
 
   /// The record of one fan-out pass for timings.json: its wall time, the

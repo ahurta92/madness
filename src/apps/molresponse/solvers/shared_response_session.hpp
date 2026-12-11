@@ -388,6 +388,14 @@ public:
       }
     }
   }
+  // A task's last save as a row of a pass table (step 8.10); null when this
+  // session has no such state or it has no save. Not collective.
+  [[nodiscard]] json state_summary(const std::string& id) const {
+    if(const auto state=states.find(id);state!=states.end()) return state->second->level_summary();
+    if(const auto node=second_order.find(id);node!=second_order.end())
+      return json{{"outcome",node->second->reusable() ? "built" : "not built"}};
+    return json();
+  }
   void set_properties(const json& properties) {properties_.update(properties);}
   // The scheduler's end of this run, for the response entry of results.json.
   void set_run(const json& run) {run_=run;}

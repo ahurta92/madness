@@ -116,6 +116,7 @@ run_response_with_ground_impl(madness::World &world, GroundState &gs, double L,
     mgr_policy.saved_states=[session]{return detail_exec::session_snapshot(*session);};
     mgr_policy.collect_subworlds=[session]{session->collect_subworlds();};
     mgr_policy.record_fanout=[session](const nlohmann::json& pass){session->timing().append(pass);};
+    mgr_policy.state_summary=[session](const std::string& id){return session->state_summary(id);};
     mgr_policy.dependencies_ready=[session](const CalcNode& node) {
       return std::all_of(node.prerequisites.begin(),node.prerequisites.end(),[&](const auto& id) {
         return session->complete(id);

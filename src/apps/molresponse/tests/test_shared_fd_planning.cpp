@@ -2,6 +2,7 @@
 #include <madness/chem/LadderPlanner.h>
 #include "../solvers/shared_response_input.hpp"
 #include "../solvers/relative_residual.hpp"
+#include "../solvers/driven_log.hpp"
 #include <cmath>
 #include <stdexcept>
 #include <source_location>
@@ -129,6 +130,21 @@ int main() {
     const auto current=molresponse_v3::response_shared::current_definitions(d);
     require(current.metrics[0].at("status")=="unavailable" && current.metrics[0].at("reason")=="earlier_definition" &&
             !current.metrics[0].contains("value") && current.metrics[1].at("status")=="measured");
+  }
+  {
+    // The line log (step 8.10).
+    namespace dl=molresponse_v3::driven_log;
+    require(dl::short_id("fd:nuc_0_x@f0.00000")=="nuc_0_x" && dl::short_id("fd:dipole_x@f0.10000")=="dipole_x@0.1");
+    require(dl::short_id("vbc:dipole_x__nuc_0_x@f0.00000_f0.00000")=="vbc:dipole_x__nuc_0_x");
+    require(dl::group_of_prefix("[g3/6 host] ")==3 && dl::group_of_prefix("")==-1 && dl::subworld_tag(-1)=="g-");
+    require(dl::level({1e-4,6})=="1e-4 k6" && dl::frequency(0.0)=="w=0");
+    dl::Values v;v.bsh=4.9e-4;v.dens=2.3e-4;
+    require(dl::iteration_line("g3","nuc_0_x",14,v,16.0,false,"met")==
+            "g3 nuc_0_x  it 14  bsh 4.9e-04  dens 2.3e-04     16s  met");
+    it::Decision d;d.action=it::Action::finish_protocol;d.reason="iteration_limit";
+    require(dl::outcome(d,15)=="next level, at the limit (15)");
+    d.action=it::Action::complete;d.reason="final_criteria_met";
+    require(dl::outcome(d,25)=="met" && dl::done_line("g3","nuc_0_x",15,241.0,"met")=="done   g3 nuc_0_x  15 its  241s  met");
   }
   require(ResponseParameters::retired_input("dconv"));
   require(ResponseParameters::retired_input("excited.guess_max_iter"));
