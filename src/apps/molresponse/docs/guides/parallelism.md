@@ -23,10 +23,19 @@ solve per World, many Worlds**, and parallelizes over the independent work items
 1. **Within a World** — the existing MADNESS thread pool + rank set runs a single
    solve (one root, or one perturbation@frequency). This is where BSH/exchange
    threading lives; it is left as-is.
-2. **Across Worlds** — the independent solves are distributed over **subworlds**
-   via the MacroTask queue (`MacroTaskQ`). Each subworld pulls a work item
-   (a root, or an FD point), solves it to convergence, and returns the result;
-   the scheduler hands out the next item as subworlds free up.
+2. **Across Worlds** — the independent solves of a pass (the driven states and
+   second-order sources at one protocol level) are distributed over
+   **subworlds**. Before the pass starts, every rank computes the same
+   assignment of each state to one subworld, balanced by expected cost: the
+   state's wall time at the previous level once every state of the pass has
+   one, else an estimate from the charge of its displaced atom (a dipole state
+   costs 1, a displacement state the square root of the atom's nuclear
+   charge). The states are placed most expensive first, each on the subworld
+   with the least expected work so far, and each subworld solves its own
+   states in that order, each to its end at that level. Nothing is handed out
+   while the pass runs: a subworld that finishes early waits for the others,
+   and the pass reports its busy fraction. A queue from which subworlds take
+   the next state as they free up is a possible later design.
 
 This is the same MacroTask machinery the exchange operator already uses, applied
 one level up — at the granularity of whole response solves.
@@ -80,8 +89,12 @@ many-frequency / large-system runs across nodes.
 
 ## Notes on launching
 
-On this deployment, multi-node MPI uses `srun --mpi=pmix` with ≤2 ranks per node;
-`--mpi=pmi2` silently produces singletons. A single rank with threads (no
+Launch multi-node runs with `mpirun`. Measured on SeaWulf's Xeon Max nodes on
+2026-12-11 with OpenMPI 5.0.2: `mpirun` starts the right number of processes at
+2, 8, 16 and 48 ranks per node. `srun --mpi=pmix` works with 2 ranks per node
+and fails at 3 or more; that 2-rank limit belongs to `srun --mpi=pmix`, not to
+the node. `srun` with `--mpi=pmi2`, `--mpi=none` or the default starts separate
+single-process runs. A single rank with threads (no
 launcher) is the simplest mode and exercises the within-World path only. See the
 cluster workflow notes in
 [`madqc/SEAWULF_INTERACTIVE_WORKFLOW.md`](../../../madqc/SEAWULF_INTERACTIVE_WORKFLOW.md).
