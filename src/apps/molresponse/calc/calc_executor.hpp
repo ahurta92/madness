@@ -1043,33 +1043,49 @@ struct CalcManagerPolicy {
 // unchanged (no progress possible).
 // ===========================================================================
 namespace detail_exec {
-/// The key of the wait that ends a fan-out pass (a type of its own, so it
-/// shares no lazy_sync key with any other user of the runtime).
-struct FanoutPassKey {
-  long pass = 0;
-  bool operator==(const FanoutPassKey &other) const { return pass == other.pass; }
-  template <typename Archive> void serialize(Archive &ar) { ar & pass; }
-};
-inline madness::hashT hash_value(const FanoutPassKey &key) {
-  return madness::hash_value(key.pass);
-}
-
-/// Returns once every rank of `world` has called it with the same `pass`.
+/// Returns once every rank of `world` has called it for the same pass.
 /// The subworlds of a fan-out finish at different times: one that is done
 /// first may wait for hours for the slowest. A collective (gop.max, fence)
 /// waits in ThreadPool::await, which throws after MAD_WAIT_TIMEOUT seconds
 /// without work; the ranks that threw then left the subworld phase through
 /// the failure path and blocked in other collectives than the ranks still
-/// working, and the run hung. This wait does not time out: the main
-/// thread sleeps until an asynchronous barrier (gop.lazy_sync, run by the
-/// pool threads) reports that every rank has arrived. It is entered by every
-/// rank, after a failing subworld has caught its error too, so the collectives
-/// after it match on every rank.
-inline void wait_for_every_rank(madness::World &world, long pass) {
-  auto arrived = std::make_shared<std::atomic<bool>>(false);
-  world.gop.lazy_sync(FanoutPassKey{pass}, [arrived]() { arrived->store(true, std::memory_order_release); });
-  while (!arrived->load(std::memory_order_acquire))
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+/// working, and the run hung. This wait does not time out: each rank sends
+/// rank 0 a message and receives one back once rank 0 has heard from every
+/// rank (nonblocking SafeMPI point-to-point on `tag`, a tag reserved for it),
+/// and the main thread sleeps between tests. It is entered by every rank,
+/// after a failing subworld has caught its error too, so the collectives
+/// after it match on every rank. It needs nothing from the task queue or the
+/// active messages of the runtime.
+inline void wait_for_every_rank(madness::World &world, long pass, int tag) {
+  const int n = world.size();
+  if (n <= 1) return;
+  const auto pause = [] { std::this_thread::sleep_for(std::chrono::milliseconds(20)); };
+  const auto done = [&](std::vector<SafeMPI::Request> &requests) {
+    for (auto &request : requests)
+      if (!request.Test()) return false;
+    return true;
+  };
+  if (world.rank() == 0) {
+    std::vector<long> arrived(static_cast<std::size_t>(n), -1);
+    std::vector<SafeMPI::Request> requests;
+    for (int r = 1; r < n; ++r)
+      requests.push_back(world.mpi.Irecv(&arrived[static_cast<std::size_t>(r)], 1, MPI_LONG, r, tag));
+    while (!done(requests)) pause();
+    for (int r = 1; r < n; ++r)
+      MADNESS_CHECK_THROW(arrived[static_cast<std::size_t>(r)] == pass,
+                          "a rank arrived at the end of another fan-out pass");
+    std::vector<SafeMPI::Request> releases;
+    for (int r = 1; r < n; ++r)
+      releases.push_back(world.mpi.Isend(&pass, 1, MPI_LONG, r, tag));
+    while (!done(releases)) pause();
+  } else {
+    long released = -1;
+    std::vector<SafeMPI::Request> requests;
+    requests.push_back(world.mpi.Isend(&pass, 1, MPI_LONG, 0, tag));
+    requests.push_back(world.mpi.Irecv(&released, 1, MPI_LONG, 0, tag));
+    while (!done(requests)) pause();
+    MADNESS_CHECK_THROW(released == pass, "rank 0 released another fan-out pass");
+  }
 }
 } // namespace detail_exec
 
@@ -1397,7 +1413,8 @@ public:
             // Every rank, whether its subworld finished, failed or is the
             // slowest, waits here for all the others without a timeout, so
             // the collectives below start on every rank together.
-            detail_exec::wait_for_every_rank(world, pass);
+            if (fan_tag_ < 0) fan_tag_ = world.mpi.comm().unique_reserved_tag();   // same on every rank: first fan-out
+            detail_exec::wait_for_every_rank(world, pass, fan_tag_);
             double pass_seconds =
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - pass_start).count();
             int fan_bad = fan_err.empty() ? 0 : 1;
@@ -1607,6 +1624,7 @@ private:
   std::vector<CalcNode> dag_;
   SolvedProtocolLevels           solved_;   // protocol levels this run solved (planned states)
   std::map<std::string, double>  measured_seconds_;   // node id -> wall s of its latest fan-out solve
+  int                            fan_tag_ = -1;   // MPI tag of the wait that ends each fan-out pass
 };
 
 // ---------------------------------------------------------------------------
