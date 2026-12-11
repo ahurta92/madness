@@ -110,10 +110,12 @@ struct ResponseParameters : public QCCalculationParametersBase {
                                         "or the shared convergence.energy_change set the excited states' target");
         if ((key == "freq.maxsub" || key == "excited.maxsub") && std::stol(value) < 1)
             throw std::invalid_argument(key + " must be at least 1");
-        if ((key == "freq.maxiter" || key == "excited.maxiter") && std::stol(value) < 1)
+        if ((key == "freq.maxiter" || key == "freq.intermediate_maxiter" || key == "excited.maxiter") &&
+            std::stol(value) < 1)
             throw std::invalid_argument(key + " must be at least 1");
         if (const auto retired = iteration::retired_convergence_input(key)) throw std::invalid_argument(*retired);
-        if (key == "checkpoint.every_iterations" || key == "freq.maxiter" || key == "excited.maxiter" ||
+        if (key == "checkpoint.every_iterations" || key == "freq.maxiter" || key == "freq.intermediate_maxiter" ||
+            key == "excited.maxiter" ||
             key == "freq.maxrotn" || key == "excited.maxrotn" || key == "freq.kain_start_residual" ||
             key == "excited.kain_start_residual" || key == "convergence.floor_factor" ||
             ((key.starts_with("freq.convergence.") || key.starts_with("excited.convergence.")) && convergence_key(key)) ||
@@ -200,7 +202,11 @@ struct ResponseParameters : public QCCalculationParametersBase {
         // How each response solver iterates (step 6.4). The frequency response
         // also solves the derived legs of beta, Raman and two-photon absorption.
         initialize<size_t>("freq.maxiter", 25,
-                           "frequency response: the most iterations at each protocol level");
+                           "frequency response: the most iterations at the final protocol level; a state "
+                           "that reaches it stops with its functions saved, and the next launch resumes it");
+        initialize<size_t>("freq.intermediate_maxiter", 15,
+                           "frequency response: the most iterations at a protocol level that is not the "
+                           "final one; a state that reaches it moves on to the next level");
         initialize<bool>("freq.kain", true, "frequency response: KAIN on or off");
         initialize<size_t>("freq.maxsub", 5,
                            "frequency response: the largest number of previous iterates the KAIN solver keeps");

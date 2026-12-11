@@ -422,15 +422,25 @@ It applies to each metric a solver requires: BSH residual and density change
 for driven states; BSH residual, density change and excitation-energy change
 for excited states. `[1e-4, 1e-6]` thus gives `5e-4` on both levels, a single
 `[1e-4]` gives `5e-2`, and a ladder ending at `1e-8` gives `5e-6` at its fine
-levels. A written target is judged as written. Driven states keep the scaled
-rule `T * (1 + scale)`. These are interim defaults that reproduce the old
-behaviour. Selecting kinetic change requires an explicit tolerance.
+levels. A written target is judged as written. Every check is `value <= T`.
+These defaults are interim. Selecting kinetic change requires an explicit tolerance.
 `convergence.<metric>.relative` is retired: the limit rule belongs to the solver, so
 only the target is written. Full calibration is later work.
-The residual is the maximum over the stored X/Y functions before KAIN. Density
-change uses the kernel's induced density. Kinetic change uses the positive,
+A driven state's BSH residual is relative to the size of the response: the
+combined residual over all its stored functions (X and Y, before KAIN),
+divided by the combined norm of those functions, each combined as the square
+root of the sum of squares. A state whose combined norm is below the level's
+threshold has no response to divide by; its combined residual is judged as it
+is, and the log and the history mark it "no response". An excited state's
+residual is the maximum over its functions. Density change uses the kernel's
+induced density and is absolute. Kinetic change uses the positive,
 unit-weighted sum over those functions. Energy change is inapplicable to a
 driven state because its frequency is an input.
+
+A driven state takes at most `freq.intermediate_maxiter` iterations (default
+15) at a level that is not the final one, then moves on to the next level.
+At the final level `freq.maxiter` (default 25) stops it with its functions
+saved, and the next launch resumes it.
 
 Restart is automatic: satisfying saved measurements are reused without another
 evaluation; otherwise the saved functions resume with fresh KAIN, comparison

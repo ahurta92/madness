@@ -25,13 +25,16 @@ struct GroundSource {
   json identity;
 };
 inline std::map<it::Metric, std::string> metric_set() {
-  return {{it::Metric::bsh_residual, "fd-bsh-v1"},
+  // fd-bsh-v2 (step 8.10): the combined residual over the combined response
+  // norm. v1 was the largest single-function residual; a saved v1 value is
+  // not this measurement (current_definitions).
+  return {{it::Metric::bsh_residual, "fd-bsh-v2"},
           {it::Metric::density_change, "fd-density-v1"},
           {it::Metric::energy_change, "fd-energy-v1"},
           {it::Metric::kinetic_change, "fd-kinetic-v1"}};
 }
 inline std::map<it::Metric, std::string> metric_labels() {
-  return {{it::Metric::bsh_residual, "BSH residual, maximum"},
+  return {{it::Metric::bsh_residual, "BSH residual, relative"},
           {it::Metric::density_change, "Induced-density change"},
           {it::Metric::energy_change, "Energy change (fixed frequency)"},
           {it::Metric::kinetic_change, "Response kinetic change (Ha * amplitude^2)"}};
@@ -45,7 +48,9 @@ inline json definitions() {
         {"metric", it::metric_name(metric)},
         {"meaning",
          residual
-             ? "raw response fixed-point difference before KAIN and restriction"
+             ? "raw response fixed-point difference before KAIN and restriction, combined over all "
+               "functions and divided by the combined response norm; the combined difference itself "
+               "when that norm is below the level's threshold (no response)"
          : density ? "L2 change of kernel-induced response density"
          : metric == it::Metric::kinetic_change
              ? "absolute change in positive gradient kinetic sum"
@@ -60,31 +65,47 @@ inline json definitions() {
          density ? "kernel physical spin and X/Y factors" : "unit weights"},
         {"normalization",
          "existing response amplitude convention; no added rescaling"},
-        {"reduction", residual  ? "maximum"
+        {"reduction", residual  ? "sqrt(sum of squared function residuals) / sqrt(sum of squared function norms)"
                       : density ? "field L2 difference"
                                 : "absolute scalar difference"},
         {"comparison",
          residual ? "none" : "preceding comparable prepared iteration"},
         {"scale",
          residual
-             ? "maximum current per-function L2 norm"
+             ? "combined current response norm (recorded; the rule is plain)"
              : "maximum current/previous quantity magnitude or field norm"}};
   }
   return result;
 }
 // Driven response, as a function of the finest protocol level. An unwritten
 // target follows the legacy rule at every level: 5 * max(tau, d), with
-// d = 100 * the finest threshold (the old derived response dconv). BSH and
-// density use the scaled rule, T * (1 + scale), with the scale this solver
-// measures, so the relative coefficient is the same T. The frequency is fixed
-// input, so an energy change is not applicable.
+// d = 100 * the finest threshold (the old derived response dconv); these
+// defaults are interim. Both criteria use the plain rule, value <= T (step
+// 8.10): the BSH residual is measured relative to the response
+// (relative_residual.hpp), the density change is absolute. The frequency is
+// fixed input, so an energy change is not applicable.
 inline double legacy_response_dconv(it::Protocol finest) { return 100.0 * finest.thresh; }
 inline it::ModelMetrics model(it::Protocol finest) {
   const double d = legacy_response_dconv(finest);
-  return {{it::Metric::bsh_residual, {it::Support::supported, true, d, it::LimitRule::scaled, {}, true}},
-          {it::Metric::density_change, {it::Support::supported, true, d, it::LimitRule::scaled, {}, true}},
+  return {{it::Metric::bsh_residual, {it::Support::supported, true, d, it::LimitRule::plain, {}, true}},
+          {it::Metric::density_change, {it::Support::supported, true, d, it::LimitRule::plain, {}, true}},
           {it::Metric::energy_change, {it::Support::not_applicable, false, {}, it::LimitRule::plain, {}}},
           {it::Metric::kinetic_change, {it::Support::supported, false, {}, it::LimitRule::plain, {}}}};
+}
+
+// A saved driven node with its measurements as this code defines them: a
+// measured value saved under another definition (fd-bsh-v1, the largest
+// single-function residual) is read as unavailable, so it never meets a
+// request and the state resumes from its functions.
+inline it::NodeDescription current_definitions(it::NodeDescription d) {
+  const auto ids=metric_set();
+  for(auto& entry:d.metrics) {
+    const auto found=ids.find(it::metric_from_name(entry.at("metric").get<std::string>()));
+    if(found==ids.end() || entry.value("definition",std::string())==found->second) continue;
+    if(entry.value("status",std::string())!="measured") continue;
+    entry["status"]="unavailable";entry["reason"]="earlier_definition";entry.erase("value");
+  }
+  return d;
 }
 
 // What a saved driven state must share with this one to be its starting
@@ -245,6 +266,9 @@ class DrivenState {
   TaskDefinition definition_;
   it::Request request_;
   std::vector<it::Protocol> protocols_;
+  // The iteration limit of a level not the final one (freq.intermediate_maxiter);
+  // the final level keeps the request's (freq.maxiter).
+  std::optional<std::size_t> intermediate_max_updates_;
   it::RestartPlan restart_plan_;
   it::ResolvedSettings settings;
   bool final_level_=true;
@@ -252,18 +276,24 @@ class DrivenState {
   bool own_=false,reusable_=false,complete_=false,reused_=false;
 
   [[nodiscard]] it::IterationMetrics stored(const it::NodeDescription& d) const {
-    return it::stored_metrics(d,{task_,d.protocol,0,context_});
+    return it::stored_metrics(current_definitions(d),{task_,d.protocol,0,context_});
+  }
+  [[nodiscard]] it::Request level_request(bool final_level) const {
+    auto request=request_;
+    if(!final_level && intermediate_max_updates_) request.max_updates=*intermediate_max_updates_;
+    return request;
   }
 public:
   DrivenState(madness::World& world,const std::filesystem::path& root,const GroundSource& ground,
               std::string task,std::string name,json scientific_settings,const it::Request& request,
               std::vector<it::Protocol> protocols,TaskDefinition definition=driven_task(),
               const std::optional<std::string>& start_from={},bool launch_header=true,
-              it::Verbosity verbosity=it::Verbosity::detail)
+              it::Verbosity verbosity=it::Verbosity::detail,
+              std::optional<std::size_t> intermediate_max_updates={})
       : world_(world),name_(std::move(name)),task_(std::move(task)),
         settings_(std::move(scientific_settings)),definition_(std::move(definition)),request_(request),
-        protocols_(std::move(protocols)),
-        settings(it::resolve(request,definition_.model(protocols_.back()),protocols_.at(0),
+        protocols_(std::move(protocols)),intermediate_max_updates_(intermediate_max_updates),
+        settings(it::resolve(level_request(protocols_.size()==1),definition_.model(protocols_.back()),protocols_.at(0),
                              protocols_.size()==1,definition_.application)) {
     // The ground state's identity in the settings turns saved response
     // states into guesses whenever the ground state is saved again.
@@ -307,7 +337,7 @@ public:
     // targets below the protocol floor.
     for(const auto& protocol:protocols_) {
       const bool final_level=protocol==protocols_.back();
-      const auto resolved=it::resolve(request_,definition_.model(protocols_.back()),protocol,final_level,definition_.application);
+      const auto resolved=it::resolve(level_request(final_level),definition_.model(protocols_.back()),protocol,final_level,definition_.application);
       if(final_level && world_.rank()==0 && it::prints(verbosity,it::needed::targets_below_floor))
         it::write_targets_below_floor(std::cout,"response",task_,resolved,definition_.labels);
     }
@@ -329,7 +359,7 @@ public:
   void activate(it::Protocol protocol) {
     cp::records::require(std::find(protocols_.begin(),protocols_.end(),protocol)!=protocols_.end(),"unrequested response protocol");
     final_level_=protocol==protocols_.back();
-    settings=it::resolve(request_,definition_.model(protocols_.back()),protocol,final_level_,definition_.application);
+    settings=it::resolve(level_request(final_level_),definition_.model(protocols_.back()),protocol,final_level_,definition_.application);
     reusable_=own_ && final_level_ && saved_->settings==settings_ && saved_->protocol==protocol &&
         it::saved_completion(settings,expected(),stored(*saved_),true).has_value();
     complete_=reusable_;

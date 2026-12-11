@@ -1,6 +1,7 @@
 #include "../solvers/shared_response_checkpoint.hpp"
 #include <madness/chem/LadderPlanner.h>
 #include "../solvers/shared_response_input.hpp"
+#include "../solvers/relative_residual.hpp"
 #include <cmath>
 #include <stdexcept>
 #include <source_location>
@@ -16,6 +17,17 @@ int main() {
   // Step 6.4: each solver has its own iteration limit, 25 by default; writing
   // one leaves the other alone, and the dft maxiter no longer reaches either.
   require(defaults->driven.max_updates==25 && defaults->excited.max_updates==25);
+  // Step 8.10: a driven state's limit at a level that is not the final one.
+  require(defaults->driven_intermediate_max_updates==15);
+  {
+    ResponseParameters limits;
+    limits.set_user_defined_value<size_t>("freq.intermediate_maxiter",4);
+    const auto set=molresponse_v3::shared_response_request(limits);
+    require(set->driven_intermediate_max_updates==4 && set->driven.max_updates==25);
+    bool refused=false;
+    try {limits.validate_input_value("freq.intermediate_maxiter","0");} catch(const std::invalid_argument&) {refused=true;}
+    require(refused);
+  }
   {
     ResponseParameters limits;
     limits.set_user_defined_value<size_t>("freq.maxiter",7);
@@ -71,7 +83,8 @@ int main() {
       for(std::size_t i=0;i<ladder.size();++i) {
         const auto s=it::resolve({},molresponse_v3::response_shared::model(ladder.back()),ladder[i],i+1==ladder.size());
         require(s.criteria.size()==2 && close(s.criteria[0].effective,want[i]) && close(s.criteria[1].effective,want[i]));
-        require(s.criteria[0].rule==it::LimitRule::scaled); // relative coefficient: the same target
+        // Step 8.10: both plain; the residual is measured relative to the response.
+        require(s.criteria[0].rule==it::LimitRule::plain && s.criteria[1].rule==it::LimitRule::plain);
       }
     // A written target is judged as written.
     it::Request one; one.targets[it::Metric::bsh_residual]=1e-7;
@@ -80,6 +93,42 @@ int main() {
     require(end.criteria[0].effective==1e-7 && close(end.criteria[1].effective,5e-6));
     const auto mid=it::resolve(one,molresponse_v3::response_shared::model(fine.back()),fine.front(),false);
     require(close(mid.criteria[0].effective,5e-4));
+  }
+  {
+    // The relative residual (step 8.10): combined residual over combined norm.
+    using C=it::ComponentEvidence;
+    const auto r=molresponse_v3::relative_residual({C{"x_alpha:0",3e-3,3.0},C{"y_alpha:0",4e-3,4.0}},1e-4);
+    require(r.metric.status==it::Availability::measured && !r.no_response);
+    require(close(r.combined_residual,5e-3) && close(r.combined_norm,5.0) && close(*r.metric.value,1e-3));
+    require(close(*r.metric.evidence.current,5e-3) && close(*r.metric.evidence.current_norm,5.0) &&
+            *r.metric.evidence.limiting_id=="y_alpha:0" && r.metric.evidence.components.size()==2);
+    const auto [largest,norm]=molresponse_v3::largest_residual_and_norm(r.metric);
+    require(largest==4e-3 && norm==4.0);
+    // Judged plain: met at 1e-3, unmet just below it.
+    const auto controls=[&](double target) {
+      it::Request q;q.targets[it::Metric::bsh_residual]=target;q.targets[it::Metric::density_change]=1.0;
+      return it::resolve(q,molresponse_v3::response_shared::model({1e-4,6}),{1e-4,6},true);
+    };
+    const it::IterationInfo info{"t",{1e-4,6},0,"c"};
+    const auto check=[&](double target) {
+      return it::check_metric(controls(target).criteria[0],r.metric,std::nullopt,info).result;
+    };
+    require(check(1.0001e-3)==it::CheckResult::met && check(0.9999e-3)==it::CheckResult::unmet);
+    // No response: the combined norm below the threshold; the combined
+    // residual is the value.
+    const auto none=molresponse_v3::relative_residual({C{"x_alpha:0",3e-6,3e-5},C{"x_alpha:1",4e-6,4e-5}},1e-4);
+    require(none.no_response && close(*none.metric.value,5e-6));
+    // A component without a norm cannot be divided.
+    require(molresponse_v3::relative_residual({C{"x_alpha:0",1e-3,std::nullopt}},1e-4).metric.status==it::Availability::invalid);
+    // A saved fd-bsh-v1 value is not this measurement: read as unavailable.
+    it::NodeDescription d;
+    d.metrics=nlohmann::json::array({{{"metric","bsh_residual"},{"subject","response"},{"definition","fd-bsh-v1"},
+                            {"status","measured"},{"value",1e-9}},
+                           {{"metric","density_change"},{"subject","response"},{"definition","fd-density-v1"},
+                            {"status","measured"},{"value",1e-9}}});
+    const auto current=molresponse_v3::response_shared::current_definitions(d);
+    require(current.metrics[0].at("status")=="unavailable" && current.metrics[0].at("reason")=="earlier_definition" &&
+            !current.metrics[0].contains("value") && current.metrics[1].at("status")=="measured");
   }
   require(ResponseParameters::retired_input("dconv"));
   require(ResponseParameters::retired_input("excited.guess_max_iter"));

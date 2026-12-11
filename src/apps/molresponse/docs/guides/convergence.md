@@ -9,6 +9,13 @@ internal algorithms described below are not additional accepted madqc inputs.
 Under madqc, an unwritten response target is `5 * max(tau, 100 * finest)` at
 every protocol level, where `tau` is the level's threshold and `finest` the
 smallest threshold in the protocol list; this reproduces the old engine check.
+Since step 8.10 a madqc driven state's BSH residual is relative to the size of
+the response, `sqrt(sum ||r_i||^2) / sqrt(sum ||x_i||^2)` over all its stored
+functions (the combined residual alone when the combined norm is below the
+level's threshold: "no response"), and the density change is absolute; both
+are judged `value <= T`, with no `1 +` term. The legacy gates below are not
+what madqc judges. A driven state takes at most `freq.intermediate_maxiter`
+iterations (default 15) at a level that is not the final one.
 
 How a molresponse solve decides it is done, what the reported residual means for
 the property, and the knobs that control it. Companion to
@@ -106,8 +113,10 @@ stopped as before, and a converging solve is unaffected.
 
 ## What the residual means for a property
 
-With `r_B` the reported BSH residual and `theta = v - W x` the BSH source (the
-quantity applied to the Green's function each iteration):
+With `r_B` the absolute BSH residual and `theta = v - W x` the BSH source (the
+quantity applied to the Green's function each iteration). madqc reports the
+relative residual `r_B / ||x||`; multiply it by the response norm (the
+combined norm in the node history) to use the bounds below:
 
 - Plain estimate `alpha = c <v|x>`: the error is **linear**,
   `|delta alpha| <= |c| ||theta|| ||r_B||`, with `||theta||` a few atomic units for

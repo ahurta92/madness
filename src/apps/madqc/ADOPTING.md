@@ -215,24 +215,33 @@ given level; `decide` applies them to one iteration.
   - ground state: residual `5 x max(tau, 1e-4)`, density change
     `max(5, natom) x max(tau, 1e-4)`;
   - response: `5 x max(tau, 100 x finest threshold)` for each metric the solver
-    requires (driven states: residual and density change, scaled rule; excited
-    states: residual, density change and excitation-energy change, plain rule).
+    requires (driven states: residual and density change; excited states:
+    residual, density change and excitation-energy change). Both use the
+    plain rule.
 - **Energy change** (ground state) is always reported and is required only
   when written. Excited states require the excitation-energy change, as above.
 - **The comparison is `value <= limit`.** Plain: limit = T. Scaled: limit =
-  T x (1 + scale), with the scale the application measured (for the residual
-  the largest current function norm, for the density change the larger of the
-  current and previous density norms). An unavailable or invalid measurement
-  never meets a target, and a scaled check without a scale is unmet.
+  T x (1 + scale), with the scale the application measured. No application
+  uses the scaled rule now: the driven response moved to a relative measurement
+  with the plain rule (below). An unavailable or invalid measurement never
+  meets a target, and a scaled check without a scale is unmet.
 - **The decision.** All criteria met: `complete` at the final level,
   `finish_protocol` at an intermediate one. Iteration limit reached: `stop` at
   the final level, `finish_protocol` at an intermediate one. Otherwise `update`.
+  The application passes the limit of the level in its request: the driven
+  response uses `freq.intermediate_maxiter` (default 15) at a level that is not
+  the final one and `freq.maxiter` at the final one.
   There is no stall exit. A limit of zero is allowed: the state is evaluated
   once and judged, with no update.
 
-The response measures, per state: the residual as the maximum over its stored
-functions (X and Y, both spins) of the raw fixed-point residual before KAIN;
-the density change as the L2 change of the kernel-induced density
+The response measures, per driven state: the residual relative to the size of
+the response, `sqrt(sum_i ||r_i||^2) / sqrt(sum_i ||x_i||^2)` over its stored
+functions (X and Y, both spins), with `r_i` the raw fixed-point residual before
+KAIN (the combined residual alone, marked "no response", when the combined
+norm is below the level's threshold; the history keeps every function's
+residual and norm, the combined residual and the combined norm); for an
+excited state, the maximum of the `||r_i||`; and, for both, the density change
+as the absolute L2 change of the kernel-induced density
 (`4 sum phi x` static, `2 sum phi x` TDA, `2 sum phi (x + y)` full, for a real
 closed shell).
 
@@ -240,16 +249,18 @@ These defaults reproduce the earlier behaviour: the old SCF engine check
 (residual and density change against `5 x max(tau, dconv)`, never the energy)
 and the old response rule. They are interim; measured defaults are later work.
 Some things do differ from the old code on purpose:
-- The shared response residual is the per-function maximum, where the old one
-  was the combined norm `sqrt(sum_i ||r_i||^2)`. Since
-  `max <= combined <= sqrt(N) x max`, no constant converts one into the other.
+- The driven residual is relative: the combined residual over the combined
+  response norm. The old one was the combined residual alone. The residual
+  scaling study (December 2026) found the states of different kinds
+  (dipole, nuclear displacements of H, C, O, S) comparable only once divided by
+  the size of the response.
 - Measurements describe the state before the update. The old SCF compared the
   previous update's residual.
 - Excited states now require the residual; the old rule only reported it.
 - The comparison is `<=`; the old SCF and excited-state checks used `<`.
-- Under the scaled rule the relative coefficient is the target itself at every
+- The driven relative residual is judged against the target itself at every
   level; the old driven-response coefficient grew with `max(tau, dconv)`, so
-  relative limits at coarse levels differ.
+  the limits at coarse levels differ.
 
 ## 7. On disk
 

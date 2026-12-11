@@ -53,6 +53,7 @@
 #include "iterate.hpp"
 #include "response_state.hpp"
 #include "response_subspace_kain.hpp"
+#include "relative_residual.hpp"
 #include <madness/chem/MetricHelpers.h>
 
 #include <madness/mra/mra.h>
@@ -96,6 +97,10 @@ public:
     /// to the absolute gate.
     std::vector<double>                     last_x_norm;
     std::vector<double>                     last_rho_norm;
+    /// Per channel, from the shared evaluation (step 8.10): the combined
+    /// response norm was below the level's threshold, so the BSH residual was
+    /// judged as it is, not relative to the response.
+    std::vector<char>                       last_no_response;
     /// Normalised distance per iteration (newest last), ONE TRACK PER GATED
     /// QUANTITY: [0] = max bsh/bsh_target, [1] = max drho/density_target.
     /// A stall needs every track flat (ConvergencePolicy::plateau); reset when
@@ -458,7 +463,7 @@ public:
     shared_state_ = nullptr;
     shared_proposal_.clear(); shared_density_.clear(); shared_kinetic_.clear();
     state.last_bsh_residual.clear(); state.last_density_residual.clear();
-    state.last_x_norm.clear(); state.last_rho_norm.clear();
+    state.last_x_norm.clear(); state.last_rho_norm.clear(); state.last_no_response.clear();
     state.diverged = false;
     it::IterationMetrics result{info, {}};
     for (std::size_t channel = 0; channel < state.responses.size(); ++channel) {
@@ -486,8 +491,16 @@ public:
         const auto& old = *shared_previous_info_;
         values.comparison = it::Comparison{old.task_id, old.protocol, old.iteration, values.id};
       }
-      auto residual = it::maximum_residual(std::move(components));
-      state.last_bsh_residual.push_back(residual.value.value_or(0.0));
+      // Judged relative to the response (step 8.10): the combined residual
+      // over the combined norm, or the combined residual of a state with no
+      // response. The largest single-function residual stays the legacy
+      // residual of this state, and the explosion guard's.
+      double largest = 0.0;
+      for (const auto& component : components) largest = std::max(largest, component.residual_norm);
+      auto relative = relative_residual(std::move(components), info.protocol.thresh);
+      auto residual = std::move(relative.metric);
+      state.last_no_response.push_back(relative.no_response ? 1 : 0);
+      state.last_bsh_residual.push_back(largest);
       state.last_x_norm.push_back(storage_norm(world_, response));
       const double density_norm = rho.norm2();
       it::FieldNorms field{density_norm, {}, {}};
@@ -506,7 +519,7 @@ public:
           {it::Metric::energy_change, it::MetricValue::not_applicable("driven_frequency_is_input")},
           {it::Metric::kinetic_change, it::scalar_change(kinetic, previous, values.comparison)}};
       state.diverged = state.diverged || residual.status == it::Availability::invalid ||
-          !std::isfinite(kinetic) || fd_exploded(residual.value.value_or(0.0),
+          !std::isfinite(kinetic) || fd_exploded(largest,
               std::max(state.last_x_norm.back(), storage_norm(world_, proposal)), policy_.explosion_guard);
       state.last_density_residual.push_back(density.value.value_or(0.0));
       state.last_rho_norm.push_back(density_norm);

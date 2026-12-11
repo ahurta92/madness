@@ -174,7 +174,7 @@ scope. ES / diffuse-state references use **d-aug-cc-pVQZ**.
 |-------|------|--------|
 | `dft` | `protocol [1e-4, 1e-6]` | truncation-threshold ladder; each protocol level raises k and reprojects |
 | `dft` | `convergence.density_change` | SCF density-change target |
-| `response` | `freq.maxiter`, `excited.maxiter` | iteration cap of each response solver (default 25 each) |
+| `response` | `freq.maxiter`, `excited.maxiter`, `freq.intermediate_maxiter` | iteration cap of each response solver at the final level (default 25 each); the frequency response's cap at a level that is not the final one (default 15) |
 | `response` | `convergence.density_change` | response density-change target, both solvers |
 | `response` | `freq.convergence.*`, `excited.convergence.*` | per-solver override of a shared target (no `freq.convergence.energy_change`) |
 | `io` | `verbosity` | silent, progress, breakdown, detail (default), debug: one level for the whole run |

@@ -105,6 +105,7 @@ class Session {
   std::vector<it::Protocol> protocols_;
   std::map<std::string,TaskSpec> specifications_;
   SessionScope scope_;
+  std::optional<std::size_t> intermediate_max_updates_; // freq.intermediate_maxiter
   it::Protocol final_;
   it::TimingCollector<> timing_;
   std::optional<std::size_t> timing_part_; // this run's part of the launch's timing entry
@@ -120,8 +121,9 @@ public:
           const it::Request& excited_request,const std::vector<it::Protocol>& protocols,
           const std::vector<TaskSpec>& definitions,
           it::TimingCollector<> timing,it::Verbosity verbosity,
-          SessionScope scope={})
+          SessionScope scope={},std::optional<std::size_t> intermediate_max_updates={})
       : world_(world),root_(std::filesystem::absolute(root)),ground_(ground),request_(request),excited_request_(excited_request),protocols_(protocols),scope_(scope),
+        intermediate_max_updates_(intermediate_max_updates),
         final_(protocols.back()),
         timing_(std::move(timing)),verbosity_(verbosity) {
     timing_.end(); // reference/input setup began before loading the ground state
@@ -162,7 +164,7 @@ public:
   std::unique_ptr<DrivenState> bind(const TaskSpec& task,bool launch_header=true) const {
     return std::make_unique<DrivenState>(world_,root_,ground_,task.checkpoint_id.empty()?task.id:task.checkpoint_id,
         driven_node_name(task.settings),task.settings,request_,protocols_,task.definition,task.start_from,
-        launch_header && scope_.group<0,verbosity_);
+        launch_header && scope_.group<0,verbosity_,intermediate_max_updates_);
   }
   // Whether a saved driven state meets the current request at the final
   // level, so that its owner reuses it and no process group writes it again.
@@ -175,7 +177,7 @@ public:
     const auto subjects=cp::records::subjects(definition.record);
     const it::ExpectedTask expected{task,context,{subjects.begin(),subjects.end()}};
     try {
-      return it::saved_completion(settings,expected,it::stored_metrics(d,{task,d.protocol,0,context}),true).has_value();
+      return it::saved_completion(settings,expected,it::stored_metrics(current_definitions(d),{task,d.protocol,0,context}),true).has_value();
     } catch(const std::exception&) {return false;}
   }
   // Whether the saved node `name` (description `d`, read now) meets the
@@ -362,7 +364,7 @@ public:
         {"mpi_ranks",world.size()},{"threads_per_rank",madness::ThreadPool::size()+1}});
     timing.begin("response");timing.begin("binding_setup");
     return std::make_shared<Session>(world,root_,ground_,request_,excited_request_,protocols_,definitions,std::move(timing),verbosity_,
-        SessionScope{group});
+        SessionScope{group},intermediate_max_updates_);
   }
   void collect_subworlds() {
     for(auto& [id,binding]:states) binding->refresh();

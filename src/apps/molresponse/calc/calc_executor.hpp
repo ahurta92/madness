@@ -504,6 +504,18 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
           diagnostics.push_back({"polarizability",metrics.states.front().id,
                                  std::string{char('x'+pert.axis),char('x'+column)},value});
         }
+      // A state with no response (combined norm below the level's threshold)
+      // had its raw combined residual judged: marked in the history, with
+      // the combined norm, and in the log.
+      for (std::size_t c=0;c<state.last_no_response.size() && c<metrics.states.size();++c) {
+        if (!state.last_no_response[c]) continue;
+        const auto& bsh=metrics.states[c].metrics.at(it::Metric::bsh_residual);
+        const double norm=bsh.evidence.current_norm.value_or(0.0);
+        diagnostics.push_back({"no_response",metrics.states[c].id,"",norm});
+        if (world.rank()==0 && it::prints(ctx.verbosity,it::needed::iteration_metrics))
+          print(ctx.log_prefix+"response:",binding.info().task_id,"no response: combined norm",norm,
+                "below the threshold",binding.controls().protocol.thresh,"; the combined residual is judged as it is");
+      }
       if (world.rank()==0 && it::prints(ctx.verbosity,it::needed::iteration_metrics))
         it::write_iteration_metrics(std::cout,"response",metrics,decision,
             response_shared::metric_labels(),binding.final_level());

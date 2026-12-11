@@ -664,7 +664,7 @@ struct molresponse_v3_lib {
       }
       in.settings.shared_response=std::make_shared<response_shared::Session>(world,shared_root,*shared_source,
           shared_request->driven,shared_request->excited,ladder,definitions,std::move(response_timing),
-          in.settings.verbosity);
+          in.settings.verbosity,response_shared::SessionScope{},shared_request->driven_intermediate_max_updates);
       // Direct sources run once at the final protocol, after B/C qualify.
       // The binding then checks exact inputs instead of legacy convergence flags.
       for(const auto& request:expand_vbc_requests(in.plan.vbc,static_cast<int>(gs.molecule().natom()))) {

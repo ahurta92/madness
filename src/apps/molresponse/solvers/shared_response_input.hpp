@@ -9,6 +9,10 @@ namespace molresponse_v3 {
 struct SharedRequests {
   madness::iteration::Request driven;   // the frequency response
   madness::iteration::Request excited;  // the excited states
+  // The driven states' iteration limit at a level that is not the final one
+  // (freq.intermediate_maxiter, step 8.10); `driven.max_updates` is the final
+  // level's (freq.maxiter).
+  std::size_t driven_intermediate_max_updates = 15;
 };
 
 inline std::optional<SharedRequests>
@@ -68,6 +72,7 @@ shared_response_request(const ResponseParameters &parameters) {
   apply_overrides("freq", requests.driven);
   apply_overrides("excited", requests.excited);
   requests.driven.max_updates = parameters.solver_maxiter("freq");
+  requests.driven_intermediate_max_updates = parameters.get<size_t>("freq.intermediate_maxiter");
   requests.excited.max_updates = parameters.solver_maxiter("excited");
   return requests;
 }

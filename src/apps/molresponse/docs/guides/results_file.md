@@ -69,9 +69,11 @@ say. Version 7 added these two keys.
   decision module resolved it for the application. When the response entry
   solves driven and excited states with different targets, each kind is named
   (`driven_states`, `excited_states`); otherwise `targets` is one object of
-  metric to target. A driven state's residual and density targets use the
-  scaled rule: the state met them when its value was at most target × (1 +
-  scale). An unwritten response target is 5 × max(threshold, 100 × the finest
+  metric to target. Every target is met when the value is at most the target.
+  A driven state's `bsh_residual` is relative to the size of the response: the
+  combined residual of its functions over their combined norm (the combined
+  residual alone for a state with no response, whose combined norm is below
+  the level's threshold); its `density_change` is absolute. An unwritten response target is 5 × max(threshold, 100 × the finest
   threshold), so the single-level example here shows 5e-2. Targets are written
   to three significant figures.
 - `convergence` appears on the entry instead of on its properties when every
@@ -200,9 +202,7 @@ described. The property's `units` and `definitions` carry a `seed_match` entry.
   are in the node histories and the log.
 - `status` (`complete`, `partial` or `unavailable`) is on every property or
   item, decided when the file is written. An `unavailable` value has no
-  `value`; its components, if any, are empty. For driven states `status` is
-  the verdict, because the scaled rule lets a value slightly above its target
-  still pass.
+  `value`; its components, if any, are empty. `status` is the verdict.
 - `availability` appears only when something is missing: it lists each missing
   component (or `value`) with the reason, which names the state that fell short
   by its folder name.
