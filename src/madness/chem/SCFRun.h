@@ -1,13 +1,52 @@
 #pragma once
 #include <madness/chem/SCFInput.h>
 #include <madness/chem/IterationMetrics.h>
+#include <madness/chem/molecule.h>
+#include <madness/tensor/tensor.h>
 #include <nlohmann/json.hpp>
+#include <string>
+#include <vector>
 
 namespace madness {
 class SCF;
 std::filesystem::path scf_checkpoint_directory(const SCF& scf);
+
+/// The orbitals a geometry optimization carries from one geometry to the next:
+/// the ground state saved at the previous geometry, as its projections on the
+/// minimal AO basis there. At the next geometry they are re-expanded in the AO
+/// basis centred on the moved atoms (as upstream MADNESS seeds each new geometry
+/// from its restartaodata), and the ground state starts from them as a seed of
+/// kind `previous_geometry`. Kept in memory; nothing is written.
+struct PreviousGeometrySeed {
+    int geometry = 0;  ///< the geometry (1-based) they were solved at
+    Molecule molecule; ///< that geometry
+    Tensor<double> alpha_projections, beta_projections; ///< <ao|mo>, AO x MO
+    Tensor<double> aeps, aocc, beps, bocc;
+    std::vector<int> aset, bset;
+};
+
+/// Collective. The seed for the next geometry, from the ground state this SCF
+/// solved and saved at `geometry`; an error unless its saved state is that
+/// geometry's.
+PreviousGeometrySeed previous_geometry_seed(World& world, SCF& scf, int geometry);
+
 /// Shared electronic execution for workflow and standalone SCF callers.
-double run_scf(World& world, SCF& scf);
+/// With `previous_geometry`, the ground state starts from that seed and its
+/// saved state (of the previous geometry) is replaced; the seed must have the
+/// same atoms in the same order. `updates`, when given, receives the number of
+/// ground-state updates this call made (0 for a reused state).
+double run_scf(World& world, SCF& scf, const PreviousGeometrySeed* previous_geometry = nullptr,
+               std::size_t* updates = nullptr);
+
+/// Collective. The saved states of other kinds than the ground state in a run
+/// folder (`states/virtuals`, each `states/response/<name>`), by folder.
+std::vector<std::string> saved_states_of_other_kinds(World& world, const std::filesystem::path& root);
+
+/// Collective. Why a geometry optimization of `input` may not start in this
+/// run folder, or empty: its ground state was saved at the final geometry of an
+/// earlier optimization (a `previous_geometry` seed) and `input` is not that
+/// geometry.
+std::string optimization_start_refusal(World& world, const std::filesystem::path& root, const Molecule& input);
 /// Not available in this version: it returns as a loop over a run's node descriptions.
 void inspect_scf(World& world, const std::filesystem::path& root,
                  const CalculationParameters& plotting);

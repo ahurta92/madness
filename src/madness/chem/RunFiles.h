@@ -139,7 +139,7 @@ inline nlohmann::json results_provenance(World& world) {
     return provenance;
 }
 
-inline constexpr int results_version = 7;
+inline constexpr int results_version = 8;
 
 /// Rank zero. Write `results`, with its derived quantities computed afresh
 /// (add_derived_quantities), to results.json and its text summary to

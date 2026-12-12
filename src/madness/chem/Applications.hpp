@@ -9,6 +9,7 @@
 #include <madness/chem/PathManager.hpp>
 #include <madness/chem/Results.h>
 #include <madness/chem/SCFRun.h>
+#include <madness/chem/SCFTargetAdapter.hpp>
 #include <madness/chem/molopt.h>
 #include <filesystem>
 #include <fstream>
@@ -17,6 +18,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <system_error>
 #include <type_traits>
@@ -318,6 +320,13 @@ public:
                                         const std::filesystem::path &)>;
   void set_pre_run_hook(PreRunHook h) { pre_run_hook_ = std::move(h); }
 
+  /// `--optimize`: optimize the geometry on the ground state instead of
+  /// computing it at the input geometry (moldft only).
+  void set_geometry_optimization(bool on) {
+    if constexpr (requires { lib_.optimize_geometry; }) lib_.optimize_geometry = on;
+    else MADNESS_CHECK_THROW(!on, "this engine does not optimize geometries in a shared run folder");
+  }
+
   // print parameters
   /// Print the *effective* parameters of this step (user-defined, derived and
   /// default values, as annotated by QCCalculationParametersBase::print), not
@@ -327,6 +336,9 @@ public:
     if (world.rank() != 0)
       return;
     if constexpr (std::is_same_v<Calc, SCF>) {
+      if constexpr (requires { lib_.optimize_geometry; })
+        if (lib_.optimize_geometry)
+          params_.get<OptimizationParameters>().print(OptimizationParameters::tag, "end");
       params_.get<CalculationParameters>().print(
           CalculationParameters::tag, "end");
     } else {
@@ -499,22 +511,14 @@ public:
         try {
           scf_results = lib_.run(world_, params_, action);
         } catch (const madness::saved_state::records::Refused &) {
-          for (const auto &[path, text] : kept) {
-            std::error_code ec;
-            if (!text) std::filesystem::remove(path, ec);
-            else std::ofstream(path, std::ios::binary | std::ios::trunc) << *text;
-          }
+          for (const auto &[path, text] : kept) put_back(path, text);
           throw;
         }
         // A reused ground state holds its records until the launch is
         // accepted (iteration::launch_write); should a later step refuse the
         // launch, these files go back as they were too.
         for (const auto &[path, text] : kept)
-          iteration::on_launch_refused([path = path, text = text] {
-            std::error_code ec;
-            if (!text) std::filesystem::remove(path, ec);
-            else std::ofstream(path, std::ios::binary | std::ios::trunc) << *text;
-          });
+          iteration::on_launch_refused([path = path, text = text] { put_back(path, text); });
         // Ok also goes through the native restart planner. A saved JSON report
         // cannot qualify reprojected/padded functions or a different operator.
         // The engine reuses a qualified archive without solving; otherwise it
@@ -661,6 +665,22 @@ public:
   [[nodiscard]] std::optional<CalculationOutcome> outcome() const override { return outcome_; }
 
 private:
+  /// Put a file a refused launch may have written back as it was: removed when
+  /// there was none, rewritten only when its text differs, so a file the
+  /// launch never touched keeps its time stamp too.
+  static void put_back(const std::filesystem::path &path, const std::optional<std::string> &text) {
+    std::error_code ec;
+    if (!text) {
+      std::filesystem::remove(path, ec);
+      return;
+    }
+    if (std::filesystem::is_regular_file(path, ec)) {
+      std::ifstream in(path, std::ios::binary);
+      if (std::string(std::istreambuf_iterator<char>(in), {}) == *text) return;
+    }
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << *text;
+  }
+
   // Returns true iff the checkpoint's stored geometry matches the requested
   // molecule's nuclear framework. Compares only atoms (element + position via
   // Atom::operator==), NOT derived quantities (rcut/field/pointgroup/
@@ -1174,6 +1194,167 @@ NextAction valid(World &world, const SCFResultsTuple &results,
   return archive_exists ? NextAction::Restart : NextAction::Redo;
 }
 
+/// The ground state's energy and gradient at a geometry: the one source a
+/// madqc geometry optimization follows (`followed: ground_state` in
+/// results.json). MolOpt calls only this. Each new geometry runs the shared
+/// ground state (run_scf) in the run folder. From the second geometry on it
+/// starts from the previous geometry's orbitals (a `previous_geometry` seed),
+/// and its save replaces the previous geometry's state, so the folder ends as
+/// the point of the last geometry solved. A repeated geometry is not solved
+/// again. Collective.
+class GroundStateGeometry : public GeometryTarget {
+public:
+  GroundStateGeometry(World &world, SCF &scf, const MolOpt &optimizer)
+      : world_(world), scf_(scf), optimizer_(optimizer) {}
+
+  double value(const Tensor<double> &x) override { return evaluate(x, false, false); }
+
+  void energy_and_gradient(const Molecule &molecule, double &energy,
+                           Tensor<double> &gradient) override {
+    energy = evaluate(molecule.get_all_coords().flat(), true, true);
+    gradient = copy(gradient_);
+  }
+
+  /// The energy and gradient at the final geometry, after the optimizer
+  /// stopped: not an optimizer step.
+  double final_point(const Molecule &molecule, Tensor<double> &gradient) {
+    const double energy = evaluate(molecule.get_all_coords().flat(), true, false);
+    gradient = copy(gradient_);
+    return energy;
+  }
+
+  /// One item per geometry solved, in order: `geometry` (from 1), `step` (the
+  /// optimizer iteration, from 0, when the optimizer took its gradient there;
+  /// absent for a line-search point), `energy`, `max_gradient` (the largest
+  /// component of the gradient the optimizer tests, translations and rotations
+  /// projected out; with `step`), `updates` (ground-state updates this
+  /// geometry used; 0 for a reused saved state) and `status`.
+  [[nodiscard]] const nlohmann::json &geometries() const { return geometries_; }
+
+  /// The coordinates and energy of each optimizer step, in order.
+  [[nodiscard]] const std::vector<std::pair<Tensor<double>, double>> &steps() const { return steps_; }
+
+private:
+  double evaluate(const Tensor<double> &x, bool with_gradient, bool step) {
+    namespace cp = saved_state;
+    const bool solved_here = solved_ && x.size() == coords_.size() && (x - coords_).absmax() == 0.0;
+    if (!solved_here) {
+      std::optional<PreviousGeometrySeed> seed;
+      if (solved_) {
+        // Saved states of other kinds belong to the geometry that is left.
+        // When the optimization can follow states other than the ground state,
+        // this stop becomes: carry those states forward as seeds.
+        const auto others = saved_states_of_other_kinds(world_, scf_checkpoint_directory(scf_));
+        std::string names;
+        for (const auto &name : others) names += (names.empty() ? "" : ", ") + name;
+        cp::records::require(others.empty(),
+                             "the geometry changes, and this run folder holds saved states of the old geometry "
+                             "that the optimization does not carry forward: " + names);
+        seed = previous_geometry_seed(world_, scf_, static_cast<int>(geometries_.size()));
+      }
+      scf_.molecule.set_all_coords(x.reshape(static_cast<long>(scf_.molecule.natom()), 3));
+      std::size_t updates = 0;
+      energy_ = run_scf(world_, scf_, seed ? &*seed : nullptr, &updates);
+      coords_ = copy(x);
+      solved_ = true;
+      gradient_.clear();
+      geometries_.push_back({{"geometry", geometries_.size() + 1}, {"energy", energy_},
+                             {"updates", updates}, {"status", "complete"}});
+    }
+    if (with_gradient && gradient_.size() == 0) {
+      cp::records::require(scf_.last_calculation_outcome && scf_.last_calculation_outcome->complete,
+                           "geometry " + std::to_string(geometries_.size()) +
+                               ": the ground state did not meet its criteria, so it has no gradient");
+      functionT rho = scf_.make_density(world_, scf_.aocc, scf_.amo);
+      if (scf_.param.spin_restricted()) rho.scale(2.0);
+      else if (scf_.param.have_beta()) rho.gaxpy(1.0, scf_.make_density(world_, scf_.bocc, scf_.bmo), 1.0);
+      gradient_ = scf_.derivatives(world_, rho);
+      const Tensor<double> projected = inner(optimizer_.make_projector(scf_.molecule), gradient_);
+      geometries_.back()["max_gradient"] = projected.absmax();
+    }
+    if (step) {
+      auto &item = geometries_.back();
+      if (!item.contains("step")) {
+        item["step"] = steps_.size();
+        steps_.emplace_back(copy(coords_), energy_);
+      }
+    }
+    return energy_;
+  }
+
+  World &world_;
+  SCF &scf_;
+  const MolOpt &optimizer_;
+  bool solved_ = false;
+  Tensor<double> coords_, gradient_;
+  double energy_ = 0.0;
+  nlohmann::json geometries_ = nlohmann::json::array();
+  std::vector<std::pair<Tensor<double>, double>> steps_;
+};
+
+/// The `geometry_optimization` property of the ground-state entry: one item per
+/// geometry solved, the final geometry, and whether the optimization converged
+/// and against which criteria. `converged` is MolOpt's verdict (it stops before
+/// `maxiter` only when converged); `criteria` gives each test at the last step
+/// as MolOpt makes it.
+inline nlohmann::json geometry_optimization_property(const GroundStateGeometry &target,
+                                                     const OptimizationResults &result,
+                                                     const OptimizationParameters &op, bool converged) {
+  const auto &steps = target.steps();
+  nlohmann::json criteria = nlohmann::json::object();
+  const auto criterion = [&](const char *name, double target_value, std::optional<double> reached) {
+    nlohmann::json c{{"target", target_value}};
+    if (reached) {
+      c["reached"] = *reached;
+      c["met"] = *reached < target_value;
+    } else {
+      c["met"] = false; // MolOpt does not test it at the first step
+    }
+    criteria[name] = c;
+  };
+  std::optional<double> energy_change, max_step;
+  if (steps.size() > 1) {
+    const auto &last = steps.back(), &before = steps[steps.size() - 2];
+    energy_change = std::abs(last.second - before.second);
+    max_step = (last.first - before.first).absmax();
+  }
+  criterion("energy_change", op.get_etol(), energy_change);
+  criterion("max_step", op.get_xtol(), max_step);
+  criterion("max_gradient", op.get_gtol(), result.max_gradient);
+  // The coordinates are in the frame they were solved in: given as input, they
+  // must not be centred and rotated again.
+  auto final_geometry = result.final_geometry.to_json();
+  final_geometry["parameters"]["no_orient"] = true;
+  const bool all_met = criteria.at("energy_change").at("met").get<bool>() &&
+                       criteria.at("max_step").at("met").get<bool>() &&
+                       criteria.at("max_gradient").at("met").get<bool>();
+  nlohmann::json property{
+      {"value_type", "real"},
+      {"units", {{"energy", "hartree"}, {"max_gradient", "hartree/bohr"}, {"final_geometry", "bohr"}}},
+      {"followed", "ground_state"},
+      {"converged", converged},
+      {"steps", result.nsteps},
+      {"criteria", criteria},
+      {"gradient_precision", op.get_gradient_precision()},
+      {"maxiter", op.get_maxiter()},
+      {"final_energy", result.final_energy},
+      {"max_gradient", result.max_gradient},
+      {"final_geometry", final_geometry},
+      {"values", target.geometries()}};
+  if (converged) {
+    // MolOpt also stops when the gradient is below its assumed precision.
+    property["converged_by"] = all_met ? "criteria" : "gradient_precision";
+    property["status"] = "complete";
+  } else {
+    property["status"] = "partial";
+    property["availability"] = {
+        {"converged", "the optimization stopped after " + std::to_string(op.get_maxiter()) +
+                          " steps (maxiter) without meeting its criteria; final_geometry is the last geometry "
+                          "reached"}};
+  }
+  return property;
+}
+
 struct moldft_lib {
   static constexpr const char *label() { return "moldft"; }
 
@@ -1181,6 +1362,9 @@ struct moldft_lib {
       : input_path_(std::move(input_path)) {}
 
   vector<double> protocol;
+
+  /// `--optimize`: run() optimizes the geometry on the ground state.
+  bool optimize_geometry = false;
 
   using Calc = SCF;
 
@@ -1224,6 +1408,9 @@ struct moldft_lib {
     // restartdata header itself and decides whether to load, iterate or skip
     // (plan_restart); NextAction only says whether the engine has to run at all.
     auto scf = calc(world, params_copy);
+    // An optimization for another calculation than the folder holds is
+    // refused before this launch writes anything, the parameter echo included.
+    if (optimize_geometry) refuse_optimization(world, *scf);
     // redirect any log files into outdir if needed…
     // Warm and fuzzy for the user
     if (world.rank() == 0) {
@@ -1266,7 +1453,14 @@ struct moldft_lib {
     scf->last_calculation_outcome.reset();
     scf_res.scf_molecule = molecule;
 
-    energy = E.value(scf->molecule.get_all_coords().flat());
+    Tensor<double> optimized_gradient;
+    nlohmann::json optimization;
+    if (optimize_geometry) {
+      energy = optimize(world, *scf, params, optimized_gradient, optimization, std::get<3>(results));
+      scf_res.scf_molecule = scf->molecule;
+    } else {
+      energy = E.value(scf->molecule.get_all_coords().flat());
+    }
     // No engine report (<prefix>.calc_info.json): nothing reads it, and the
     // ground state reports in results.json.
 
@@ -1281,7 +1475,11 @@ struct moldft_lib {
     // optionally compute gradient, dipole, etc.
     Tensor<double> grad;
     const bool complete = scf->last_calculation_outcome && scf->last_calculation_outcome->complete;
-    if (complete && scf->param.derivatives()) {
+    if (complete && optimize_geometry) {
+      grad = optimized_gradient;
+      scf->e_data.add_gradient(grad);
+      scf_res.properties.gradient = grad;
+    } else if (complete && scf->param.derivatives()) {
       grad = scf->derivatives(world, rho);
       scf->e_data.add_gradient(grad);
       scf_res.properties.gradient = grad;
@@ -1293,6 +1491,9 @@ struct moldft_lib {
     // atomic charges by the schemes of the population key (none: empty)
     const nlohmann::json pop = complete ? scf->population_analysis(world) : nlohmann::json{};
     report_scf_properties(world, *scf, dip, grad, pop);
+    if (optimize_geometry)
+      iteration::add_results_properties(world, scf_checkpoint_directory(*scf), "ground_state",
+                                        {{"geometry_optimization", optimization}});
     if (not pop.empty())
       prop_res.populations = pop;
 
@@ -1327,6 +1528,69 @@ struct moldft_lib {
     return results;
   }
 
+  /// Collective. Refuse (records::Refused, nothing written) an optimization
+  /// whose run folder holds another calculation: the final geometry of an
+  /// earlier optimization at another geometry than the input's, or saved
+  /// states of other kinds, which belong to the input geometry.
+  static void refuse_optimization(World &world, const SCF &scf) {
+    namespace cp = saved_state;
+    const auto root = scf_checkpoint_directory(scf);
+    if (const auto refusal = optimization_start_refusal(world, root, scf.molecule); !refusal.empty())
+      throw cp::records::Refused(refusal);
+    if (const auto others = saved_states_of_other_kinds(world, root); !others.empty()) {
+      std::string names;
+      for (const auto &name : others) names += (names.empty() ? "" : ", ") + name;
+      // When the optimization can follow states other than the ground state,
+      // this stop becomes: carry those states forward as seeds.
+      throw cp::records::Refused(
+          "a geometry optimization moves the geometry, and this run folder holds saved states that belong to the "
+          "input geometry and that the optimization does not carry forward: " + names +
+          ". Use a new output prefix for the optimization.");
+    }
+  }
+
+  /// `--optimize`: MolOpt over the ground state in the shared run folder
+  /// (GroundStateGeometry), with the optimizer settings of the `optimization`
+  /// group. Leaves the engine at the final geometry, solved there, and returns
+  /// its energy, its gradient and the `geometry_optimization` property. A
+  /// launch for another calculation than the folder holds is refused before
+  /// anything is written.
+  static double optimize(World &world, SCF &scf, const Params &params, Tensor<double> &gradient,
+                         nlohmann::json &property, OptimizationResults &result) {
+    refuse_optimization(world, scf);
+
+    // The protocol-derived energy and step defaults; values the deck sets win.
+    auto op = params.get<OptimizationParameters>();
+    op.set_protocol_defaults(params.get<CalculationParameters>().protocol().back());
+    MADNESS_CHECK_THROW(!op.get_initial_hessian(),
+                        "optimization: initial_hessian is not implemented for the optimizer -- MolOpt starts "
+                        "from a mass-weighted diagonal guess. Remove the key rather than have it silently ignored");
+    // The deck's print_level drives the optimizer: 3 (the default) -> 1.
+    const int print_level = scf.param.print_level();
+    const int molopt_print = (print_level >= 2) ? std::max(1, print_level - 2) : 0;
+    MolOpt optimizer(op.get_maxiter(), op.get_maxstep(), op.get_etol(), op.get_gtol(), op.get_xtol(),
+                     op.get_value_precision(), op.get_gradient_precision(),
+                     (world.rank() == 0) ? molopt_print : 0, op.get_algopt());
+    // MolOpt prints the projected gradient it tests; the raw table beside it
+    // differs by the projected-out net force and only confuses.
+    scf.suppress_raw_gradient_print = true;
+
+    GroundStateGeometry target(world, scf, optimizer);
+    result = optimizer.optimize_app(scf.molecule, target);
+    // MolOpt stops before maxiter only when it converged.
+    const bool converged = result.nsteps < op.get_maxiter();
+    // Leave the engine at the final geometry, solved there (MolOpt may have
+    // stepped past the last geometry it solved when it ran out of steps).
+    result.final_energy = target.final_point(result.final_geometry, gradient);
+    property = geometry_optimization_property(target, result, op, converged);
+    if (world.rank() == 0) {
+      print(converged ? "\nGeometry optimization converged after" : "\nGeometry optimization NOT converged after",
+            result.nsteps, "steps; final energy", result.final_energy);
+      result.final_geometry.print();
+    }
+    return result.final_energy;
+  }
+
 private:
   void initialize_(World &world, const Params &params) {
     // write mad.in if missing
@@ -1356,11 +1620,22 @@ private:
         // the restart can never fire. Everything else that set_derived_values()
         // computes is re-derived identically by the SCF ctor.
         in["dft"]["prefix"] = cp.prefix();
-        std::ofstream ofs(input_path_);
-        ofs.exceptions(std::ios::failbit | std::ios::badbit);
-        write_json_to_input_file(in, {"dft", "pcm"}, ofs);
-        mol.print_defined_only(ofs);
-        ofs.close();
+        std::ostringstream text;
+        write_json_to_input_file(in, {"dft", "pcm"}, text);
+        mol.print_defined_only(text);
+        // Rewritten only when it changes: a launch that is then refused
+        // leaves an identical file untouched, time stamp included.
+        std::string old_text;
+        if (std::filesystem::is_regular_file(input_path_)) {
+          std::ifstream in_file(input_path_, std::ios::binary);
+          old_text.assign(std::istreambuf_iterator<char>(in_file), {});
+        }
+        if (old_text != text.str()) {
+          std::ofstream ofs(input_path_);
+          ofs.exceptions(std::ios::failbit | std::ios::badbit);
+          ofs << text.str();
+          ofs.close();
+        }
       } catch (const std::exception& e) {
         input_error = "writing SCF input " + input_path_ + ": " + e.what();
       }

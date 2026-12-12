@@ -119,7 +119,9 @@ inline void run_workflow(madness::World &world,
       !error.empty())
     throw std::runtime_error(error);
   const bool shared_scf = user_workflow == "scf" || user_workflow == "response";
-  const bool shared_output = shared_scf && !parser.key_exists("optimize");
+  // `--optimize --wf=scf` optimizes on the shared ground state, in the same run
+  // folder and with the same results.json as a single point.
+  const bool shared_output = shared_scf;
   const auto run_directory = std::filesystem::absolute(pm.prefix());
   const auto scf_directory = shared_output ? run_directory
       : run_directory / "task_0" / "moldft";
@@ -222,9 +224,10 @@ inline void run_workflow(madness::World &world,
       wf.addDriver(std::make_unique<qcapp::SinglePointDriver>(
           std::make_unique<ResponseApplication<molresponse_v3_lib>>(
               world, pm, reference->calc())));
-    } else if (user_workflow == "scf" && !optimize_geometry) {
-      wf.addDriver(std::make_unique<qcapp::SinglePointDriver>(
-          make_scf_reference(world, pm)));
+    } else if (user_workflow == "scf") {
+      auto reference = make_scf_reference(world, pm);
+      reference->set_geometry_optimization(optimize_geometry);
+      wf.addDriver(std::make_unique<qcapp::SinglePointDriver>(reference));
     } else {
       workflow_builders::add_workflow_drivers(world, pm, user_workflow, wf,
                                               optimize_geometry);

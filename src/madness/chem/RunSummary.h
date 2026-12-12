@@ -725,6 +725,47 @@ inline void write_structured_value(std::string& out, const json& entry, const st
 
 /// A single-answer property shown in the shared table: its value is a number,
 /// or it has no value (one line with -).
+/// The geometry optimization of the ground state: steps, final energy,
+/// largest gradient and whether it converged, the test of each criterion at
+/// the last step, then one row per geometry solved. The final geometry stays
+/// in results.json.
+inline void write_geometry_optimization(std::string& out, const json& property,
+                                        std::vector<std::string>& not_printed) {
+    const auto steps = property.value("steps", 0);
+    const bool converged = property.value("converged", false);
+    std::string verdict = converged ? "converged" : "NOT converged";
+    if (converged && property.value("converged_by", std::string()) == "gradient_precision")
+        verdict += " (gradient below its assumed precision)";
+    write_title(out, "geometry optimization",
+                "followed " + property.value("followed", std::string("?")));
+    out += "  " + std::to_string(steps) + (steps == 1 ? " step, " : " steps, ") + verdict + "\n";
+    if (property.contains("final_energy"))
+        out += "  final energy      " + energy_text(property.at("final_energy").get<double>()) + " hartree\n";
+    if (property.contains("max_gradient"))
+        out += "  largest gradient  " + metric_text(property.at("max_gradient").get<double>()) + " hartree/bohr\n";
+    Table criteria({"criterion", "last step", "target", "met"});
+    bool any_criterion = false;
+    const auto tests = property.value("criteria", json::object());
+    for (const auto& [name, test] : tests.items()) {
+        any_criterion = true;
+        criteria.add({name, test.contains("reached") ? metric_text(test.at("reached").get<double>()) : "-",
+                      metric_text(test.value("target", 0.0)), test.value("met", false) ? "yes" : "no"});
+    }
+    if (any_criterion) {
+        out += "\n";
+        criteria.write(out);
+    }
+    Table table({"geometry", "step", "energy", "max_gradient", "updates"});
+    for (const auto& item : property.value("values", json::array()))
+        table.add({number_text(item.value("geometry", json()), false), number_text(item.value("step", json()), false),
+                   item.contains("energy") ? energy_text(item.at("energy").get<double>()) : "-",
+                   item.contains("max_gradient") ? metric_text(item.at("max_gradient").get<double>()) : "-",
+                   number_text(item.value("updates", json()), false)});
+    out += "\n";
+    table.write(out);
+    if (property.contains("final_geometry")) not_printed.push_back("final_geometry");
+}
+
 inline bool single_number(const json& property) {
     return !property.contains("value") || property.at("value").is_number();
 }
@@ -819,6 +860,7 @@ inline void write_entry(std::string& out, const json& entry) {
     for (const auto& [name, property] : properties.items()) {
         if (property.contains("values")) {
             if (name == "excited_states") write_excited_states(out, entry, property, not_printed, marked);
+            else if (name == "geometry_optimization") write_geometry_optimization(out, property, not_printed);
             else if (name == "two_photon_absorption") write_two_photon(out, entry, property, marked);
             else if (name == "raman_spectrum") write_raman(out, entry, property, marked);
             else if (name == "polarizability_gradient")

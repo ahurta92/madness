@@ -10,6 +10,7 @@
 #include <chrono>
 #include <ctime>
 #include <exception>
+#include <algorithm>
 #include <set>
 #include <type_traits>
 
@@ -121,7 +122,7 @@ json start_record(const std::string& from, const json& lineage) {
     if ((from == "seed" || from == "restart") && started == "seed" && lineage.contains("seed")) {
         const auto& seed = lineage.at("seed");
         json brief{{"kind", seed.value("kind", std::string("unknown"))}};
-        for (const auto* key : {"folder", "file"})
+        for (const auto* key : {"folder", "file", "geometry"})
             if (seed.contains(key)) brief[key] = seed.at(key);
         start["seed"] = brief;
     }
@@ -265,6 +266,64 @@ GroundSeedSource ground_seed_source(World& world, const SCF& scf, const std::fil
     return s;
 }
 
+// The seed of a geometry optimization's next geometry: the previous geometry's
+// ground state. Unlike a named seed it is meant for another geometry, so the
+// check is that the atoms are the same, in the same order, only moved: a
+// different composition, or a pseudo-atom against an all-electron atom, is
+// still refused.
+GroundSeedSource previous_geometry_source(World&, const SCF& scf, const PreviousGeometrySeed& seed) {
+    GroundSeedSource s;
+    s.source = RestartSource::restartao;
+    s.shown = "of geometry " + std::to_string(seed.geometry) + " (states/ground_state, the previous geometry)";
+    const auto match = compare_geometry(seed.molecule, scf.molecule);
+    if (match == GeometryMatch::different_composition) {
+        bool seed_pseudo = false, run_pseudo = false;
+        for (size_t i = 0; i < seed.molecule.natom(); ++i) seed_pseudo |= seed.molecule.get_pseudo_atom(i);
+        for (size_t i = 0; i < scf.molecule.natom(); ++i) run_pseudo |= scf.molecule.get_pseudo_atom(i);
+        cp::records::require(seed_pseudo == run_pseudo,
+                             "the seed " + s.shown +
+                                 (seed_pseudo ? " has pseudo-atoms and this molecule has none (all-electron)"
+                                              : " is all-electron and this molecule has pseudo-atoms"));
+        cp::records::require(false, "the seed " + s.shown + " has other atoms than this molecule");
+    }
+    s.lineage = {{"kind", "previous_geometry"}, {"folder", "states/ground_state"}, {"geometry", seed.geometry},
+                 {"geometry_check", {{"same_atoms", true}, {"moved", match == GeometryMatch::displaced}}}};
+    return s;
+}
+
+// The previous geometry's orbitals re-expanded in the minimal AO basis centred
+// on the moved atoms: SCF::restart_aos, from memory instead of restartaodata.
+// Collective.
+void start_from_previous_geometry(World& world, SCF& scf, const PreviousGeometrySeed& seed) {
+    scf.reset_aobasis("sto-3g");
+    scf.ao.clear();
+    world.gop.fence();
+    scf.ao = scf.project_ao_basis(world, scf.aobasis);
+    const auto ao_count = static_cast<long>(scf.ao.size());
+    cp::records::require(seed.alpha_projections.ndim() == 2 && seed.alpha_projections.dim(0) == ao_count &&
+                             seed.alpha_projections.dim(1) == scf.param.nmo_alpha(),
+                         "the previous geometry's orbitals do not match this geometry's AO basis or bundle");
+    const tensorT overlap = matrix_inner(world, scf.ao, scf.ao);
+    const auto expand = [&](const Tensor<double>& projections, int occupied) {
+        tensorT c;
+        gesvp(world, overlap, projections, c);
+        auto functions = transform(world, scf.ao, c, scf.vtol, true);
+        truncate(world, functions);
+        scf.orthonormalize(world, functions, occupied);
+        return functions;
+    };
+    scf.amo = expand(seed.alpha_projections, scf.param.nalpha());
+    scf.aeps = copy(seed.aeps); scf.aocc = copy(seed.aocc); scf.aset = seed.aset;
+    if (!scf.param.spin_restricted()) {
+        cp::records::require(seed.beta_projections.ndim() == 2 && seed.beta_projections.dim(0) == ao_count &&
+                                 seed.beta_projections.dim(1) == (scf.param.have_beta() ? scf.param.nmo_beta() : 0),
+                             "the previous geometry's beta orbitals do not match this geometry's bundle");
+        scf.bmo = scf.param.have_beta() ? expand(seed.beta_projections, scf.param.nbeta()) : vecfuncT{};
+        scf.beps = copy(seed.beps); scf.bocc = copy(seed.bocc); scf.bset = seed.bset;
+    }
+    scf.last_load_padded = false;
+}
+
 // Rank 0. A loose restart file where an older version read one is not read
 // now: say so once per file, and how to use it.
 void note_ignored_loose_files(const SCF& scf, const std::filesystem::path& root) {
@@ -337,6 +396,70 @@ void report_scf_properties(World& world, const SCF& scf, const Tensor<double>& d
     it::add_results_properties(world, scf_checkpoint_directory(scf), "ground_state", properties);
 }
 
+PreviousGeometrySeed previous_geometry_seed(World& world, SCF& scf, const int geometry) {
+    const auto root = scf_checkpoint_directory(scf);
+    const auto shown = "geometry " + std::to_string(geometry);
+    cp::records::require(!scf.param.freeze_occupied(),
+                         "a geometry optimization follows the ground state, not frozen virtuals");
+    cp::records::require(scf.last_node.has_value() && *scf.last_node == ground_state_node(root),
+                         shown + ": the ground state was not saved, so the next geometry has no seed");
+    const auto saved = read_node(world, *scf.last_node);
+    cp::records::require(saved.has_value() &&
+                             compare_geometry(saved_molecule(*saved), scf.molecule) == GeometryMatch::same,
+                         shown + ": the saved ground state is not the one solved at this geometry");
+    cp::records::require(!scf.amo.empty() && scf.amo.front().k() == FunctionDefaults<3>::get_k(),
+                         shown + ": the ground-state orbitals are not at the current protocol");
+    PreviousGeometrySeed seed;
+    seed.geometry = geometry;
+    seed.molecule = scf.molecule;
+    // The minimal AO basis at this geometry, as SCF::save_mos projects on it.
+    scf.reset_aobasis("sto-3g");
+    scf.ao.clear();
+    world.gop.fence();
+    scf.ao = scf.project_ao_basis(world, scf.aobasis);
+    seed.alpha_projections = matrix_inner(world, scf.ao, scf.amo);
+    seed.aeps = copy(scf.aeps); seed.aocc = copy(scf.aocc); seed.aset = scf.aset;
+    if (!scf.param.spin_restricted()) {
+        seed.beta_projections = scf.bmo.empty() ? tensorT(static_cast<long>(scf.ao.size()), 0l)
+                                                : matrix_inner(world, scf.ao, scf.bmo);
+        seed.beps = copy(scf.beps); seed.bocc = copy(scf.bocc); seed.bset = scf.bset;
+    }
+    return seed;
+}
+
+std::vector<std::string> saved_states_of_other_kinds(World& world, const std::filesystem::path& root) {
+    const auto text = cp::detail::on_root(world, [&] {
+        namespace fs = std::filesystem;
+        json names = json::array();
+        if (fs::exists(fs::symlink_status(virtuals_node(root)))) names.push_back("states/virtuals");
+        const auto response = root / "states" / "response";
+        if (fs::is_directory(response)) {
+            std::vector<std::string> found;
+            for (const auto& entry : fs::directory_iterator(response))
+                found.push_back("states/response/" + entry.path().filename().string());
+            std::sort(found.begin(), found.end());
+            for (auto& name : found) names.push_back(std::move(name));
+        }
+        return names.dump();
+    });
+    return json::parse(text).get<std::vector<std::string>>();
+}
+
+std::string optimization_start_refusal(World& world, const std::filesystem::path& root, const Molecule& input) {
+    const auto saved = read_node(world, ground_state_node(root));
+    if (!saved || saved->kind != "ground_state") return {};
+    const auto& lineage = saved->lineage;
+    const bool optimized = lineage.is_object() && lineage.value("start", std::string()) == "seed" &&
+        lineage.contains("seed") && lineage.at("seed").value("kind", std::string()) == "previous_geometry";
+    if (!optimized || compare_geometry(saved_molecule(*saved), input) == GeometryMatch::same) return {};
+    return "this run folder holds an optimized geometry: its ground state was saved at the final geometry of an "
+           "earlier geometry optimization (geometry " +
+           std::to_string(lineage.at("seed").value("geometry", 0) + 1) +
+           "), not at the geometry of this input. The final geometry is recorded in " + (root / "results.json").string() +
+           " (calculations: ground_state, properties: geometry_optimization, final_geometry). To optimize again, use "
+           "a new output prefix.";
+}
+
 bool has_saved_ground_state(World& world, const std::filesystem::path& root) {
     return read_node(world, ground_state_node(root)).has_value();
 }
@@ -353,7 +476,8 @@ void inspect_scf(World&, const std::filesystem::path&, const CalculationParamete
 // The single recursive call qualifies an ordinary occupied source; that branch
 // explicitly clears freeze_occupied, so recursion is bounded to one level.
 // NOLINTNEXTLINE(misc-no-recursion)
-double run_scf(World& world, SCF& scf) {
+double run_scf(World& world, SCF& scf, const PreviousGeometrySeed* previous_geometry, std::size_t* updates) {
+    if (updates) *updates = 0;
     scf.last_node.reset();
     scf.last_calculation_outcome.reset();
     cp::records::require(scf.param.restart() != "read_only", "read_only is inspection, not a solver request");
@@ -389,6 +513,7 @@ double run_scf(World& world, SCF& scf) {
         }
     };
     const auto observe_iteration = [&](const it::IterationInfo& info, const it::IterationTiming& interval) {
+        if (updates) ++*updates;
         json children = json::array();
         for (const auto& [name, seconds] : interval.steps)
             children.push_back({{"name", name}, {"seconds", seconds}});
@@ -410,7 +535,11 @@ double run_scf(World& world, SCF& scf) {
         // none`; else the seed the input names; else the guess (GroundStart.h).
         const auto restart_use = saved_state_use_from_string(scf.param.restart());
         const auto seed_kind = seed_kind_from_string(scf.param.seed());
-        const bool skip_saved = !frozen && restart_use == SavedStateUse::none;
+        // A geometry optimization's next geometry starts from the previous
+        // geometry's orbitals, and its save replaces that geometry's state.
+        cp::records::require(!frozen || !previous_geometry,
+                             "a geometry optimization follows the ground state, not frozen virtuals");
+        const bool skip_saved = !frozen && (restart_use == SavedStateUse::none || previous_geometry);
         const auto folder = frozen ? virtuals_node(root) : ground_state_node(root);
         // The node's launch row is written once this launch is known to belong
         // to the node: after its saved state was planned and not refused.
@@ -457,10 +586,14 @@ double run_scf(World& world, SCF& scf) {
         if (!frozen) {
             const auto previous = read_node(world, folder);
             ground_start = decide_ground_start(restart_use, seed_kind, previous.has_value());
+            if (previous_geometry) {
+                ground_start = GroundStart{};
+                ground_start->source = GroundStartSource::seed;
+            }
             if (previous && !skip_saved) lineage = previous->lineage;
             if (world.rank() == 0) {
                 note_ignored_loose_files(scf, root);
-                if (ground_start->saved_state_ignored)
+                if (ground_start->saved_state_ignored && !previous_geometry)
                     print("Saved state ignored: restart none; the next save replaces states/ground_state");
             }
         }
@@ -513,7 +646,8 @@ double run_scf(World& world, SCF& scf) {
                 const bool from_seed = ground_start->source == GroundStartSource::seed;
                 started_from = from_seed ? "seed" : "guess";
                 timing.begin(from_seed ? "seed" : "initial_guess");
-                const auto source = from_seed ? ground_seed_source(world, scf, root, ground_start->seed)
+                const auto source = previous_geometry ? previous_geometry_source(world, scf, *previous_geometry)
+                                  : from_seed ? ground_seed_source(world, scf, root, ground_start->seed)
                                               : GroundSeedSource{};
                 if (world.rank() == 0 && it::prints(it::verbosity(scf.param.print_level()), it::needed::start_source))
                     print(from_seed ? "Start: ground state, from the seed " + source.shown
@@ -523,7 +657,8 @@ double run_scf(World& world, SCF& scf) {
                 guess.source = from_seed ? source.source : RestartSource::initial_guess;
                 guess.protocol_start = 0; guess.iterate = true;
                 scf.ao = scf.project_ao_basis(world, scf.aobasis);
-                if (source.archive_base.empty()) scf.get_initial_orbitals(world, guess);
+                if (previous_geometry) start_from_previous_geometry(world, scf, *previous_geometry);
+                else if (source.archive_base.empty()) scf.get_initial_orbitals(world, guess);
                 else {
                     // The loaders take their file name from prefix; the seed is
                     // only read, and the parameters are restored as they were.
