@@ -106,14 +106,15 @@ inline Values values(const it::IterationMetrics& metrics, const it::Decision& de
 ///        require bsh<=5.0e-04 (relative)  dens<=5.0e-04
 inline std::vector<std::string> start_lines(const std::string& tag, const std::string& state, std::optional<double> w,
                                             const it::ResolvedSettings& settings, const std::string& source,
-                                            std::size_t limit, bool final_level) {
+                                            std::size_t limit, bool final_level, bool relative_bsh = true) {
   std::string require = "       require";
   for (const auto& c : settings.criteria) {
     const bool bsh = c.metric == it::Metric::bsh_residual;
     require += std::string("  ") + (bsh ? "bsh" : c.metric == it::Metric::density_change ? "dens"
                                        : c.metric == it::Metric::energy_change ? "dw" : it::metric_name(c.metric)) +
                "<=" + sci(c.effective);
-    std::string note = bsh ? "relative" : "";
+    // Driven states judge the relative residual; excited states the largest.
+    std::string note = bsh && relative_bsh ? "relative" : "";
     if (c.effective > c.requested) note += std::string(note.empty() ? "" : "; ") + "floor, written " + sci(c.requested);
     if (!note.empty()) require += " (" + note + ")";
   }

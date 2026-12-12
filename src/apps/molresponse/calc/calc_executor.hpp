@@ -722,7 +722,7 @@ NodeResult solve_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) 
     if(line_log) {
       const std::string source=binding.has_saved() ? "saved state" : imported_seed ? "seed "+imported_seed->shown() : "guess";
       for(const auto& line:driven_log::start_lines(log_tag,log_state,std::nullopt,binding.controls(),source,
-                                                   level_limit,binding.final_level()))
+                                                   level_limit,binding.final_level(),/*relative_bsh=*/false))
         std::cout<<line<<'\n';
       std::cout.flush();
     }
@@ -753,7 +753,8 @@ NodeResult solve_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) 
             [&] {return response_seed::load_excited_seed<Type,ClosedShell>(world,*imported_seed);},
             imported_seed->shown(),protocol_key(imported_seed->description.protocol.thresh,imported_seed->description.protocol.k));
         const double guard_seconds=guard_timer.seconds();
-        print_es_seed_guard(world,guard);
+        // Step 8.10: at debug only, not between a set's iteration lines.
+        if(it::prints(ctx.verbosity,it::Verbosity::debug)) print_es_seed_guard(world,guard);
         facts["seed_guard"]=guard.to_json();
         timing.append({{"name","seed_comparison"},{"seconds",guard_seconds}});
       }

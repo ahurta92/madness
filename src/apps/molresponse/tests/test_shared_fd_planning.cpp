@@ -164,6 +164,13 @@ int main() {
       require(table.str().find(" sub ")==std::string::npos && table.str().find("no subworlds")!=std::string::npos);
     }
   }
+  {
+    // Excited states judge the largest residual: no "(relative)" (step 8.10).
+    const auto e=it::resolve({},molresponse_v3::response_shared::excited_task(2).model({1e-4,6}),{1e-4,6},true);
+    const auto plain=molresponse_v3::driven_log::start_lines("","es:full_n2",std::nullopt,e,"guess",60,true,false);
+    const auto driven=molresponse_v3::driven_log::start_lines("","dipole_x",0.0,e,"guess",60,true);
+    require(plain[1].find("relative")==std::string::npos && driven[1].find("(relative)")!=std::string::npos);
+  }
   require(ResponseParameters::retired_input("dconv"));
   require(ResponseParameters::retired_input("excited.guess_max_iter"));
   it::Request request;
