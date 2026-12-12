@@ -36,8 +36,12 @@ inline std::string pad(std::string text, std::size_t width, bool left = true) {
   if (text.size() >= width) return text;
   return left ? text + std::string(width - text.size(), ' ') : std::string(width - text.size(), ' ') + text;
 }
-/// "g3" in subworld 3; "g-" outside subworlds.
-inline std::string subworld_tag(int group) { return group < 0 ? "g-" : "g" + std::to_string(group); }
+/// "g3" in subworld 3; nothing outside subworlds.
+inline std::string subworld_tag(int group) { return group < 0 ? std::string() : "g" + std::to_string(group); }
+/// "g3 nuc_0_x", or "nuc_0_x" outside subworlds.
+inline std::string who(const std::string& tag, const std::string& state) {
+  return tag.empty() ? state : tag + " " + state;
+}
 /// The group of a subworld log prefix "[g3/6 host] "; -1 for none.
 inline int group_of_prefix(const std::string& prefix) {
   if (prefix.size() < 3 || prefix[0] != '[' || prefix[1] != 'g') return -1;
@@ -107,7 +111,7 @@ inline std::vector<std::string> start_lines(const std::string& tag, const std::s
     if (!note.empty()) require += " (" + note + ")";
   }
   require += "  at most " + std::to_string(limit) + " its" + (final_level ? "" : " here");
-  return {"start  " + tag + " " + state + (w ? " " + frequency(*w) : std::string()) + "  level " + level(settings.protocol) +
+  return {"start  " + who(tag, state) + (w ? " " + frequency(*w) : std::string()) + "  level " + level(settings.protocol) +
               (final_level ? " (final)" : "") + "  from " + source,
           require};
 }
@@ -115,7 +119,7 @@ inline std::vector<std::string> start_lines(const std::string& tag, const std::s
 /// g3 nuc_0_x  it  1  bsh 8.1e-01  dens 3.2e-01  15.9s  met
 inline std::string iteration_line(const std::string& tag, const std::string& state, std::size_t iteration,
                                   const Values& v, double seconds, bool no_response, const std::string& mark) {
-  std::string line = tag + " " + state + "  it " + pad(std::to_string(iteration), 2, false) + "  bsh " + sci(v.bsh) +
+  std::string line = who(tag, state) + "  it " + pad(std::to_string(iteration), 2, false) + "  bsh " + sci(v.bsh) +
                      (v.bsh_allowed ? "*" : " ") + " dens " + pad(sci(v.dens), 7, false) + (v.dens_allowed ? "*" : " ") +
                      " " + pad(secs(seconds), 6, false);
   if (no_response) line += "  no response";
@@ -141,10 +145,14 @@ inline std::string outcome(const it::Decision& decision, std::size_t limit) {
 }
 
 /// done   g3 nuc_0_x  15 its  241s  next level
+/// `evaluations` counts the level over all launches (updates + 1, as the pass
+/// table); a resumed state adds "(N this launch)".
 inline std::string done_line(const std::string& tag, const std::string& state, std::size_t evaluations,
-                             double seconds, const std::string& outcome, const std::string& note = {}) {
-  std::string line = "done   " + tag + " " + state + "  " + std::to_string(evaluations) + " its  " + secs(seconds) +
-                     "  " + outcome;
+                             double seconds, const std::string& outcome, const std::string& note = {},
+                             std::optional<std::size_t> this_launch = std::nullopt) {
+  std::string line = "done   " + who(tag, state) + "  " + std::to_string(evaluations) + " its" +
+                     (this_launch ? " (" + std::to_string(*this_launch) + " this launch)" : std::string()) + "  " +
+                     secs(seconds) + "  " + outcome;
   if (!note.empty()) line += "  (" + note + ")";
   return line;
 }
@@ -182,10 +190,10 @@ inline SetValues set_values(const it::IterationMetrics& metrics, const it::Decis
   }
   return v;
 }
-/// g- es:full_n4  it  3  bsh 1.2e-02  dens 3.0e-03  dw 1.0e-05  roots met 2/4  12.3s
+/// es:full_n4  it  3  bsh 1.2e-02  dens 3.0e-03  dw 1.0e-05  roots met 2/4  12.3s
 inline std::string set_iteration_line(const std::string& tag, const std::string& state, std::size_t iteration,
                                       const SetValues& v, double seconds, const std::string& mark) {
-  std::string line = tag + " " + state + "  it " + pad(std::to_string(iteration), 2, false) + "  bsh " + sci(v.bsh) +
+  std::string line = who(tag, state) + "  it " + pad(std::to_string(iteration), 2, false) + "  bsh " + sci(v.bsh) +
                      "  dens " + pad(sci(v.dens), 7, false) + "  dw " + pad(sci(v.dw), 7, false) + "  roots met " +
                      std::to_string(v.met) + "/" + std::to_string(v.roots) + " " + pad(secs(seconds), 6, false);
   if (!mark.empty()) line += "  " + mark;
@@ -247,10 +255,11 @@ inline void write_pass_table(std::ostream& os, int pass, const it::Protocol& pro
   os << "\n";
   std::size_t width = 5;
   for (const auto& row : rows) width = std::max(width, row.state.size());
-  os << pad("state", width + 2) << pad("sub", 5) << pad("its", 4, false) << pad("wall", 7, false) << "  "
+  const bool sub = subworlds > 0;
+  os << pad("state", width + 2) << (sub ? pad("sub", 5) : std::string()) << pad("its", 4, false) << pad("wall", 7, false) << "  "
      << pad("bsh", 9) << " " << pad("dens", 9) << " outcome\n";
   for (const auto& row : rows)
-    os << pad(row.state, width + 2) << pad(row.subworld, 5)
+    os << pad(row.state, width + 2) << (sub ? pad(row.subworld, 5) : std::string())
        << pad(row.evaluations ? std::to_string(*row.evaluations) : "-", 4, false) << pad(secs(row.seconds), 7, false)
        << "  " << pad(sci(row.bsh), 9) << " " << pad(sci(row.dens), 9) << " " << row.outcome << "\n";
   os.flush();

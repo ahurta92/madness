@@ -198,7 +198,7 @@ private:
 
     /// Build Fock matrices using SCF::apply_potential + SCF::make_fock_matrix.
     void build_fock_matrices(World& world, double vtol,
-                              const std::string& fock_json_file);
+                              const std::string& fock_json_file, bool verbose = true);
 };
 
 } // namespace molresponse_v3

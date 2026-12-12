@@ -362,7 +362,7 @@ void GroundState::prepare(World& world, double vtol,
     build_v_local(world, vtol, coulop);
 
     // Build Fock matrices using SCF's own methods
-    build_fock_matrices(world, vtol, fock_json_file);
+    build_fock_matrices(world, vtol, fock_json_file, verbose);
 
     prepared_ = true;
 
@@ -410,7 +410,7 @@ void GroundState::build_v_local(World& world, double vtol,
 }
 
 void GroundState::build_fock_matrices(World& world, double vtol,
-                                       const std::string& fock_json_file) {
+                                       const std::string& fock_json_file, bool verbose) {
     auto thresh = FunctionDefaults<3>::get_thresh();
     auto current_k = FunctionDefaults<3>::get_k();
 
@@ -440,7 +440,7 @@ void GroundState::build_fock_matrices(World& world, double vtol,
     } else if (!fock_json_file.empty()) {
         reason = "no Fock file saved";
     }
-    if (world.rank() == 0) {
+    if (verbose && world.rank() == 0) {
         if (loaded_from_file)
             print("Ground-state Fock matrix: read from", fock_json_file, "(" + protocol_key + ")");
         else

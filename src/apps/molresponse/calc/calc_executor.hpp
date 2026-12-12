@@ -507,8 +507,11 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
     if(imported && block_log) print("response: imported driven guess; fresh convergence checks");
     timing.end();
   }
-  // The state's line log: what it must meet at this level, once.
+  // The state's line log: what it must meet at this level, once. A state
+  // resumed at this level counts its earlier updates there too.
   const std::size_t level_limit=binding.controls().max_updates;
+  const std::size_t earlier_updates=binding.previous_updates();
+  const bool resumed_here=binding.has_node() && binding.description().protocol==binding.controls().protocol;
   if (line_log && !binding.reusable())
     // The label already carries a nonzero frequency ("dipole_x@0.1").
     for (const auto& line:driven_log::start_lines(log_tag,log_state,
@@ -593,8 +596,9 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
       const double wall=state_timer.seconds();
       std::string note=driven_log::allowed_note(last_values);
       if (last_no_response) note+=std::string(note.empty()?"":"; ")+"no response: the combined residual was judged as it is";
-      std::cout<<driven_log::done_line(log_tag,log_state,decision.info.iteration+1,wall,
-                                       driven_log::outcome(decision,level_limit),note)<<'\n';
+      std::cout<<driven_log::done_line(log_tag,log_state,earlier_updates+decision.info.iteration+1,wall,
+                                       driven_log::outcome(decision,level_limit),note,
+                                       resumed_here ? std::optional<std::size_t>(decision.info.iteration+1) : std::nullopt)<<'\n';
       if (it::prints(ctx.verbosity,it::Verbosity::breakdown))
         std::cout<<driven_log::timing_line({{"eval",eval_seconds},{"update",update_seconds},{"save",save_seconds},
             {"other",std::max(0.0,wall-eval_seconds-update_seconds-save_seconds)}})<<'\n';
@@ -628,7 +632,7 @@ NodeResult solve_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) 
   set_response_protocol(world,ctx.L,thresh);
   binding.activate({thresh,FunctionDefaults<3>::get_k()});
   auto coulop=poperatorT(CoulombOperatorPtr(world,gs.params().lo(),0.001*thresh));
-  gs.prepare(world,0.001*thresh,coulop,ctx.fock_json);
+  gs.prepare(world,0.001*thresh,coulop,ctx.fock_json,madness::iteration::prints(ctx.verbosity,madness::iteration::Verbosity::debug));
   ESProblem<Type,ClosedShell> problem{detail_exec::build_gs<ClosedShell>(world,gs),n_roots};
   auto policy=detail_exec::es_iteration_policies(ctx,!binding.has_saved()).main;
   policy.lock_converged=false;policy.tda_warmup_iters=0;
@@ -709,8 +713,10 @@ NodeResult solve_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) 
     // state's; the full block at debug.
     const bool line_log=world.rank()==0 && it::prints(ctx.verbosity,it::Verbosity::progress);
     const bool block_log=world.rank()==0 && it::prints(ctx.verbosity,it::Verbosity::debug);
-    const std::string log_tag="g-",log_state=binding.info().task_id;
+    const std::string log_tag=driven_log::subworld_tag(-1),log_state=binding.info().task_id;
     const std::size_t level_limit=binding.controls().max_updates;
+    const std::size_t earlier_updates=binding.previous_updates();
+    const bool resumed_here=earlier_updates>0;
     if(line_log) {
       const std::string source=binding.has_saved() ? "saved state" : imported_seed ? "seed "+imported_seed->shown() : "guess";
       for(const auto& line:driven_log::start_lines(log_tag,log_state,std::nullopt,binding.controls(),source,
@@ -779,8 +785,9 @@ NodeResult solve_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) 
     MADNESS_CHECK_THROW(decision.checkpoint,"excited bundle stopped without a valid current checkpoint");
     if(line_log) {
       const double wall=set_timer.seconds();
-      std::cout<<driven_log::done_line(log_tag,log_state,decision.info.iteration+1,wall,
-                                       driven_log::outcome(decision,level_limit))<<'\n';
+      std::cout<<driven_log::done_line(log_tag,log_state,earlier_updates+decision.info.iteration+1,wall,
+                                       driven_log::outcome(decision,level_limit),{},
+                                       resumed_here ? std::optional<std::size_t>(decision.info.iteration+1) : std::nullopt)<<'\n';
       if(it::prints(ctx.verbosity,it::Verbosity::breakdown))
         std::cout<<driven_log::timing_line({{"eval",eval_seconds},{"update",update_seconds},{"save",save_seconds},
             {"other",std::max(0.0,wall-eval_seconds-update_seconds-save_seconds)}})<<'\n';
@@ -837,7 +844,7 @@ void assemble_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) {
     session.timing().begin("excited_properties",{{"task_id",binding.info().task_id}});
     set_response_protocol(ctx.world,ctx.L,thresh);
     auto coulop=poperatorT(CoulombOperatorPtr(ctx.world,ctx.gs.params().lo(),0.001*thresh));
-    ctx.gs.prepare(ctx.world,0.001*thresh,coulop,ctx.fock_json);
+    ctx.gs.prepare(ctx.world,0.001*thresh,coulop,ctx.fock_json,madness::iteration::prints(ctx.verbosity,madness::iteration::Verbosity::debug));
     session.timing().begin("load");
     madness::iteration::ElapsedTimer<> load_timer;
     const auto state=binding.load([&](const auto& directory,const auto& description) {
@@ -850,12 +857,12 @@ void assemble_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) {
       // reusable driven state (assemble_shared_alpha): its saved metrics and
       // the reuse line.
       namespace it=madness::iteration;
-      if(binding.reusable() && it::prints(ctx.verbosity,it::needed::restart_summary)) {
+      if(binding.reusable() && it::prints(ctx.verbosity,it::Verbosity::debug)) {
         const auto saved=binding.saved_metrics();
         it::write_restart_summary(std::cout,"response",saved,binding.controls().protocol,
             it::assess(binding.controls(),binding.expected(),saved),true,response_shared::excited_metric_labels());
       }
-      if(it::prints(ctx.verbosity,it::needed::checkpoint_timing))
+      if(it::prints(ctx.verbosity,it::Verbosity::debug))
         it::write_checkpoint_timing(std::cout,"response",binding.info().task_id,load_seconds);
     }
     session.timing().begin("transition_properties");
@@ -983,7 +990,7 @@ solve_vbc_closed_shell(ExecutorContext &ctx, const CalcNode &node, double thresh
     return {true,protocol_key(thresh,default_k_for_thresh(thresh)),{}};
   }
   if(line_log)
-    std::cout<<"start  "<<log_tag<<" "<<log_state<<"  level "
+    std::cout<<"start  "<<driven_log::who(log_tag,log_state)<<"  level "
              <<driven_log::level({thresh,default_k_for_thresh(thresh)})<<"  from "<<B_state.name()<<" and "
              <<C_state.name()<<"\n       built once from its inputs; no iterations"<<std::endl;
   session.timing().begin("prepare");
@@ -1851,7 +1858,7 @@ inline void assemble_shared_beta(ExecutorContext& ctx,const ResponsePlan& plan,d
     session.timing().begin("prepare");
     set_response_protocol(world,ctx.L,thresh);
     auto coulop=poperatorT(CoulombOperatorPtr(world,gs.params().lo(),0.001*thresh));
-    gs.prepare(world,0.001*thresh,coulop,ctx.fock_json);
+    gs.prepare(world,0.001*thresh,coulop,ctx.fock_json,madness::iteration::prints(ctx.verbosity,madness::iteration::Verbosity::debug));
     ground=build_response_ground_state_closed_shell(world,gs,gs.hf_exchange_coefficient(),gs.params().lo());
     session.timing().end();
   }
@@ -2063,7 +2070,7 @@ inline void assemble_tpa(ExecutorContext &ctx, const ResponsePlan &plan,
   {
     auto coulop = poperatorT(
         CoulombOperatorPtr(world, gs.params().lo(), 0.001 * t0));
-    gs.prepare(world, 0.001 * t0, coulop, ctx.fock_json);
+    gs.prepare(world, 0.001 * t0, coulop, ctx.fock_json,madness::iteration::prints(ctx.verbosity,madness::iteration::Verbosity::debug));
   }
   const double c_xc = gs.hf_exchange_coefficient();
   const double lo   = gs.params().lo();
@@ -2341,7 +2348,7 @@ inline void assemble_alpha(ExecutorContext &ctx, const ResponsePlan &plan,
   {
     auto coulop = poperatorT(
         CoulombOperatorPtr(world, gs.params().lo(), 0.001 * t0));
-    gs.prepare(world, 0.001 * t0, coulop, ctx.fock_json);
+    gs.prepare(world, 0.001 * t0, coulop, ctx.fock_json,madness::iteration::prints(ctx.verbosity,madness::iteration::Verbosity::debug));
   }
   const std::string key = protocol_key();
 
@@ -2374,10 +2381,10 @@ inline void assemble_alpha(ExecutorContext &ctx, const ResponsePlan &plan,
         const auto frame=binding.saved_metrics();
         if (world.rank()==0) {
           // Reusable states bypass the solver node and first load here.
-          if (binding.reusable() && iteration::prints(ctx.verbosity,iteration::needed::restart_summary))
+          if (binding.reusable() && iteration::prints(ctx.verbosity,iteration::Verbosity::debug))
             iteration::write_restart_summary(std::cout,"response",frame,binding.controls().protocol,
                 iteration::assess(binding.controls(),binding.expected(),frame),true,response_shared::metric_labels());
-          if (iteration::prints(ctx.verbosity,iteration::needed::checkpoint_timing))
+          if (iteration::prints(ctx.verbosity,iteration::Verbosity::debug))
             iteration::write_checkpoint_timing(std::cout,"response",binding.info().task_id,load_seconds);
         }
         for (int column:ax) {

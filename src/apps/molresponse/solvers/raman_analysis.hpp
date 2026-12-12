@@ -200,7 +200,7 @@ inline void assemble_raman_spectrum(ExecutorContext &ctx, const ResponsePlan &pl
   const double t0 = FunctionDefaults<3>::get_thresh();
   {
     auto coulop = poperatorT(CoulombOperatorPtr(world, gs.params().lo(), 0.001 * t0));
-    gs.prepare(world, 0.001 * t0, coulop, ctx.fock_json);
+    gs.prepare(world, 0.001 * t0, coulop, ctx.fock_json, madness::iteration::prints(ctx.verbosity,madness::iteration::Verbosity::debug));
   }
   const std::string key = protocol_key();
   if (world.rank() == 0)

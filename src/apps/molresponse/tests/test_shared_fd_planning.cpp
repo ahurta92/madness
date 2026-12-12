@@ -4,6 +4,7 @@
 #include "../solvers/relative_residual.hpp"
 #include "../solvers/driven_log.hpp"
 #include <cmath>
+#include <sstream>
 #include <stdexcept>
 #include <source_location>
 
@@ -136,7 +137,7 @@ int main() {
     namespace dl=molresponse_v3::driven_log;
     require(dl::short_id("fd:nuc_0_x@f0.00000")=="nuc_0_x" && dl::short_id("fd:dipole_x@f0.10000")=="dipole_x@0.1");
     require(dl::short_id("vbc:dipole_x__nuc_0_x@f0.00000_f0.00000")=="vbc:dipole_x__nuc_0_x");
-    require(dl::group_of_prefix("[g3/6 host] ")==3 && dl::group_of_prefix("")==-1 && dl::subworld_tag(-1)=="g-");
+    require(dl::group_of_prefix("[g3/6 host] ")==3 && dl::group_of_prefix("")==-1 && dl::subworld_tag(-1)=="" && dl::who("","dipole_x")=="dipole_x");
     require(dl::level({1e-4,6})=="1e-4 k6" && dl::frequency(0.0)=="w=0");
     dl::Values v;v.bsh=4.9e-4;v.dens=2.3e-4;
     require(dl::iteration_line("g3","nuc_0_x",14,v,16.0,false,"met")==
@@ -145,6 +146,14 @@ int main() {
     require(dl::outcome(d,15)=="next level, at the limit (15)");
     d.action=it::Action::complete;d.reason="final_criteria_met";
     require(dl::outcome(d,25)=="met" && dl::done_line("g3","nuc_0_x",15,241.0,"met")=="done   g3 nuc_0_x  15 its  241s  met");
+    // Over all launches, with this launch's count when resumed (step 8.10).
+    require(dl::done_line("","nuc_0_x",7,335.0,"met",{},std::size_t(5))=="done   nuc_0_x  7 its (5 this launch)  335s  met");
+    {
+      std::ostringstream table;
+      dl::PassRow row;row.state="dipole_x";row.subworld="-";row.evaluations=12;row.seconds=27.0;row.outcome="next level";
+      dl::write_pass_table(table,0,{1e-4,6},86.0,0,std::nullopt,{row});
+      require(table.str().find(" sub ")==std::string::npos && table.str().find("no subworlds")!=std::string::npos);
+    }
   }
   require(ResponseParameters::retired_input("dconv"));
   require(ResponseParameters::retired_input("excited.guess_max_iter"));
