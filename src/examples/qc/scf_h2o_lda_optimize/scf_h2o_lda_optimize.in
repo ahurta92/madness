@@ -23,6 +23,9 @@
 # steps, with MolOpt's "insufficient precision" escape hatch armed too tightly to
 # fire. It now converges on the criteria instead.
 #
+# Geometry checks use tol 2e-3 bohr: the bend is flat, and two runs can stop at
+# different valid points inside gtol (the energy check is unchanged).
+#
 # Run:   ./run.sh    (or: madqc --optimize --wf=scf scf_h2o_lda_optimize.in)
 
 optimization

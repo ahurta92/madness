@@ -3,9 +3,9 @@
   "checks": [
     {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "geometry_optimization", "final_energy"], "file": "results", "tol": 1e-05},
     {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "geometry_optimization", "max_gradient"], "file": "results", "tol": 0.0001, "allow_zero": true},
-    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "geometry_optimization", "final_geometry", "geometry", 0, 2], "file": "results", "tol": 0.001},
-    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "geometry_optimization", "final_geometry", "geometry", 1, 1], "file": "results", "tol": 0.001},
-    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "geometry_optimization", "final_geometry", "geometry", 1, 2], "file": "results", "tol": 0.001},
+    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "geometry_optimization", "final_geometry", "geometry", 0, 2], "file": "results", "tol": 0.002},
+    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "geometry_optimization", "final_geometry", "geometry", 1, 1], "file": "results", "tol": 0.002},
+    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "geometry_optimization", "final_geometry", "geometry", 1, 2], "file": "results", "tol": 0.002},
     {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "total_energy", "value"], "file": "results", "tol": 1e-05},
     {"key": ["calculations", {"calculation_id": "ground_state"}, "application"], "file": "results", "equals": "moldft"},
     {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "geometry_optimization", "followed"], "file": "results", "equals": "ground_state"}
