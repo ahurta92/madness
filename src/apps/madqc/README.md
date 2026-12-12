@@ -21,8 +21,9 @@ madqc --print_parameters=dft
 Prefer the tested decks in [src/examples/qc](../../examples/qc/README.md).
 `--workflow`, `--wf` and `--w` select the same workflows, in that precedence
 order. Supported workflows are `scf`, `nemo`, `response`, `cis`, `oep`, `mp2` and
-`cc2`; the last two require a GENTENSOR build. `--optimize` applies to `scf` and
-`nemo`.
+`cc2`; the last two require a GENTENSOR build. `--optimize` applies to `scf`,
+`response` (the ground state is optimized, then the response runs at the final
+geometry) and `nemo`.
 
 **Geometry optimization of the ground state** (`--optimize --wf=scf`) runs in
 the shared run folder, like `--wf=scf`. Every geometry runs the ground state in
@@ -37,17 +38,49 @@ entry at the final geometry, with its gradient, and one property,
 `geometry_optimization` (one item per geometry solved, the final geometry, and
 whether the optimization converged against which criteria; see
 `src/apps/molresponse/docs/guides/results_file.md`). It writes no
-`calc_info.json`. Two launches are refused and write nothing: an optimization
-in a folder that holds saved states of other kinds (`states/response/`,
-`states/virtuals/`), which belong to the input geometry; and an optimization
-whose folder already holds the final geometry of an earlier optimization at
-another geometry than the input's. The folder's saved state cannot be reused by
-an ordinary `--wf=scf` run of the optimized geometry: its model keeps values
-derived from the input geometry (the box size `l` and the molecule's point
-group), which such an input derives afresh, so the restart rule refuses it as
-another model. An interrupted optimization starts again from the input
-geometry. `--optimize --wf=nemo`
-keeps its own layout (`task_0/`, `calc_info.json`).
+`calc_info.json`. `--optimize --wf=nemo` keeps its own layout (`task_0/`,
+`calc_info.json`).
+
+**An optimization is identified by its input**: this starting geometry, this
+model, optimized. You never copy the final geometry into a new input. Launch the
+same input again, with `--optimize`, in the same folder, and it is a restart of
+that optimization:
+
+- **Finished:** the orbitals load at the saved geometry, the energy and gradient
+  are evaluated there once, and the optimizer judges. When its criteria are met
+  nothing else runs (no ground-state update when the saved state meets the
+  request).
+- **Criteria tightened** (the `optimization` group, or the `dft` convergence
+  targets): the same start, and the optimizer continues from the saved geometry
+  until the new criteria are met.
+- **Interrupted** (for example by `maxiter`, or a killed job): it continues from
+  the last saved geometry, not from the input's.
+
+**To compute properties at the optimized geometry, launch the same input again
+with the property block**, as `--optimize --wf=response`. The ground state
+restarts as above, and the response runs at the optimized geometry. Its entry in
+`results.json` names that geometry (`geometry`). The same launch in a new
+folder optimizes first and then computes the properties.
+
+The ground state keeps where the optimization stands in its node description
+(`states/ground_state/description.json`, `details.optimization`): the input
+geometry it started from, the number of geometries solved, the optimizer step a
+continuation starts at, and the step before it (energy, coordinates and
+gradient), so the first evaluation of a restart is judged exactly as it was
+when the optimization stopped. It keeps no "converged" flag. The approximate
+Hessian is not kept: a continuation starts it again from the diagonal guess,
+with the one update its last step makes. That can cost an extra step, never a
+different answer. `results.json` lists only the geometries of the launch that
+wrote it; the first says from which step it continued (`continued_from_step`).
+
+Refused, writing nothing: a launch without `--optimize` in a folder that holds
+an optimization (the message says to add `--optimize`); an optimization whose
+starting geometry or model is not the folder's (use a new output prefix); a new
+optimization in a folder that holds saved states of other kinds
+(`states/response/`, `states/virtuals/`), which belong to the input geometry.
+Response states made at the optimized geometry are kept by a restart, and are
+used as usual. The optimizer stops before it moves the geometry away from saved
+response states, which it does not carry forward.
 
 **Pseudopotentials run for the ground state only** (`--wf=scf`, see below);
 every other workflow on them is refused at input time. This, and a shutdown hang

@@ -73,7 +73,12 @@ through the ground-state application (`SCFApplication<moldft_lib>` with
 reports in `results.json` like `--wf=scf`. There the energy and gradient at a
 geometry come from one class, `GroundStateGeometry`, the only source MolOpt
 calls; each new geometry seeds the shared ground state from the previous one
-(`run_scf` with a `PreviousGeometrySeed`, `src/madness/chem/SCFRun.h`).
+(`run_scf` with a `PreviousGeometrySeed`, `src/madness/chem/SCFRun.h`). Every
+save keeps the optimization's record (`SavedOptimization`, `SCFRun.h`), and
+`moldft_lib::optimize` continues the folder's optimization from it when the
+input's starting geometry is the record's (`MolOpt::optimize_app` with an
+`OptimizationStart`). `--optimize --wf=response` sets the same switch on the
+response workflow's reference, so the response runs at the final geometry.
 
 ## Workflow Design Rules
 

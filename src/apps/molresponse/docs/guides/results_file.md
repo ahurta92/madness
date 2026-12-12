@@ -11,7 +11,7 @@ replaced, not merged.
 
 ```json
 {
-  "version": 8,
+  "version": 9,
   "provenance": {
     "code_version": "<git commit the program was built from>",
     "launched_at": "2026-11-25T09:12:03.512Z",
@@ -38,7 +38,9 @@ the ground state used GTH pseudopotentials: the data file read (its resolved
 path) and the functional the file says it was fitted for (the `functional`
 attribute of its `<name>` element), or `not recorded` when the file does not
 say. Version 7 added these two keys. Version 8 added the ground-state property
-`geometry_optimization` and the seed kind `previous_geometry`.
+`geometry_optimization` and the seed kind `previous_geometry`. Version 9 added
+`continued_from_step` in `geometry_optimization` and the response entry's
+`geometry` (both at an optimized geometry).
 
 ## One entry
 
@@ -286,6 +288,40 @@ The entry's `start` is that of the final geometry: `{"from": "seed", "seed":
 from the second geometry on, where `n` is the geometry the orbitals were solved
 at (they are re-expanded in the minimal AO basis on the moved atoms).
 
+**A restart of an optimization.** The same input, launched again with
+`--optimize` in the same folder, continues the saved optimization (the madqc
+README says when). The file then describes that launch: its entry's `start` is
+`{"from": "restart", "state_started_from": "seed", "seed": {...}}` when the
+saved state was reused or continued, and `values` lists only the geometries
+this launch evaluated, from the one it continued at. That first item carries
+`continued_from_step`, the optimizer step it continued as. The earlier
+geometries are not listed: they are not kept anywhere once their states have
+been replaced. `geometry` keeps counting over the whole optimization, and
+`steps` is the optimizer's step count over the whole optimization. `criteria`
+are tested against the step before, which the saved state keeps, so a finished
+optimization launched again reports what it reported before:
+
+```json
+"values": [
+  {"geometry": 3, "step": 1, "energy": -7.98736310, "max_gradient": 2.67e-06, "updates": 0,
+   "status": "complete", "continued_from_step": 1}
+]
+```
+
+**Properties at an optimized geometry.** A response launch with `--optimize`
+(`--wf=response`) computes its properties at the ground state's final geometry.
+Its entry then names that geometry under `geometry` (bohr), the same as the
+ground state's `final_geometry`:
+
+```json
+"geometry": {"symbols": ["Li", "H"], "geometry": [[0.0, 0.0, 0.75427], [0.0, 0.0, -2.27927]],
+             "units": "bohr", "from": "geometry_optimization", "optimization_geometry": 3}
+```
+
+`optimization_geometry` is the geometry's number in the optimization. Without
+`--optimize` the response entry has no `geometry`: its properties are at the
+input geometry.
+
 The ground entry's `orbital_energies` also says which energies are occupied,
 `"occupied": {"alpha": n}` (and `beta` when there are beta energies), and
 whether the orbitals are `"canonical"` or `"localized"` (`orbitals`). With
@@ -407,7 +443,9 @@ is written at every level.
   whether it converged (and by which rule), the final energy, the largest
   gradient, a table of the three criteria at the last step, and one row per
   geometry solved (`geometry`, `step`, `energy`, `max_gradient`, `updates`). The
-  final geometry is named on the `not printed` line.
+  final geometry is named on the `not printed` line. A launch that continued a
+  saved optimization prints `continued from step k (geometry n); earlier
+  geometries are not listed` above its rows.
 - An excited-state set that started from a seed has one more column,
   `seed overlap` (`seed_match.seed_overlap`).
 - Derived quantities print under their table, one line each: in the table as
