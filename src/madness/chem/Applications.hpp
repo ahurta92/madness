@@ -428,20 +428,22 @@ public:
       // The engine is built from a regenerated input (mad.in) and echoes its
       // parameters (<prefix>.parameters.txt) in this folder before its saved
       // state can be judged. A refused launch writes nothing into the run
-      // folder, so their earlier contents are kept and put back on a refusal.
+      // folder, so their earlier contents and time stamps are kept and put
+      // back on a refusal.
       const auto kept = [&] {
-        std::vector<std::pair<std::filesystem::path, std::optional<std::string>>> files;
+        std::vector<KeptFile> files;
         if constexpr (std::is_same_v<Calc, SCF>) {
           if (world_.rank() == 0 && !shared_run_root_.empty())
             for (const auto &name : {std::string("mad.in"),
                                      params_.get<CalculationParameters>().prefix() + ".parameters.txt"}) {
               const auto path = std::filesystem::absolute(name);
-              std::optional<std::string> text;
+              KeptFile file{path, std::nullopt, {}};
               if (std::filesystem::is_regular_file(path)) {
                 std::ifstream in(path, std::ios::binary);
-                text = std::string(std::istreambuf_iterator<char>(in), {});
+                file.text = std::string(std::istreambuf_iterator<char>(in), {});
+                file.time = std::filesystem::last_write_time(path);
               }
-              files.emplace_back(path, std::move(text));
+              files.push_back(std::move(file));
             }
         }
         return files;
@@ -511,14 +513,14 @@ public:
         try {
           scf_results = lib_.run(world_, params_, action);
         } catch (const madness::saved_state::records::Refused &) {
-          for (const auto &[path, text] : kept) put_back(path, text);
+          for (const auto &file : kept) put_back(file);
           throw;
         }
         // A reused ground state holds its records until the launch is
         // accepted (iteration::launch_write); should a later step refuse the
         // launch, these files go back as they were too.
-        for (const auto &[path, text] : kept)
-          iteration::on_launch_refused([path = path, text = text] { put_back(path, text); });
+        for (const auto &file : kept)
+          iteration::on_launch_refused([file] { put_back(file); });
         // Ok also goes through the native restart planner. A saved JSON report
         // cannot qualify reprojected/padded functions or a different operator.
         // The engine reuses a qualified archive without solving; otherwise it
@@ -665,20 +667,33 @@ public:
   [[nodiscard]] std::optional<CalculationOutcome> outcome() const override { return outcome_; }
 
 private:
+  /// A file a refused launch may write, as it was before the launch: its text
+  /// and time stamp, or none.
+  struct KeptFile {
+    std::filesystem::path path;
+    std::optional<std::string> text;
+    std::filesystem::file_time_type time;
+  };
+
   /// Put a file a refused launch may have written back as it was: removed when
-  /// there was none, rewritten only when its text differs, so a file the
-  /// launch never touched keeps its time stamp too.
-  static void put_back(const std::filesystem::path &path, const std::optional<std::string> &text) {
+  /// there was none, rewritten only when its text differs, and then given its
+  /// old time stamp, so the run folder is left as the launch found it.
+  static void put_back(const KeptFile &file) {
     std::error_code ec;
-    if (!text) {
-      std::filesystem::remove(path, ec);
+    if (!file.text) {
+      std::filesystem::remove(file.path, ec);
       return;
     }
-    if (std::filesystem::is_regular_file(path, ec)) {
-      std::ifstream in(path, std::ios::binary);
-      if (std::string(std::istreambuf_iterator<char>(in), {}) == *text) return;
+    if (std::filesystem::is_regular_file(file.path, ec)) {
+      std::ifstream in(file.path, std::ios::binary);
+      if (std::string(std::istreambuf_iterator<char>(in), {}) == *file.text) {
+        // Same text: only a write of the same bytes can have moved the time.
+        std::filesystem::last_write_time(file.path, file.time, ec);
+        return;
+      }
     }
-    std::ofstream(path, std::ios::binary | std::ios::trunc) << *text;
+    std::ofstream(file.path, std::ios::binary | std::ios::trunc) << *file.text;
+    std::filesystem::last_write_time(file.path, file.time, ec);
   }
 
   // Returns true iff the checkpoint's stored geometry matches the requested
@@ -1202,10 +1217,48 @@ NextAction valid(World &world, const SCFResultsTuple &results,
 /// and its save replaces the previous geometry's state, so the folder ends as
 /// the point of the last geometry solved. A repeated geometry is not solved
 /// again. Collective.
+///
+/// Every save carries the optimization's record (SavedOptimization, SCFRun.h):
+/// `start`, the input geometry; `geometry`, the geometries solved so far;
+/// `step`, the optimizer step a continuation starts at there, and
+/// `previous_step`, the step before it. A launch that continues a saved
+/// optimization (`continued`) starts at its geometry, with its step before.
 class GroundStateGeometry : public GeometryTarget {
 public:
-  GroundStateGeometry(World &world, SCF &scf, const MolOpt &optimizer)
-      : world_(world), scf_(scf), optimizer_(optimizer) {}
+  /// One optimizer step: where the optimizer took the gradient, with the
+  /// energy and the projected gradient there.
+  struct Step {
+    int step = 0;
+    Tensor<double> coordinates, gradient;
+    double energy = 0.0;
+  };
+
+  GroundStateGeometry(World &world, SCF &scf, const MolOpt &optimizer, nlohmann::json start,
+                      const std::optional<SavedOptimization> &continued)
+      : world_(world), scf_(scf), optimizer_(optimizer), start_(std::move(start)) {
+    if (!continued) return;
+    const auto &record = continued->record;
+    geometry_offset_ = record.at("geometry").get<int>() - 1;
+    continued_from_step_ = record.at("step").get<int>();
+    if (record.contains("previous_step")) steps_.push_back(step_from_record(record.at("previous_step")));
+  }
+
+  /// Where MolOpt starts: the continued step, with the step before it.
+  [[nodiscard]] OptimizationStart optimizer_start() const {
+    OptimizationStart start;
+    if (!continued_from_step_) return start;
+    start.step = *continued_from_step_;
+    if (!steps_.empty()) {
+      start.previous = true;
+      start.previous_energy = steps_.front().energy;
+      start.previous_coordinates = copy(steps_.front().coordinates);
+      start.previous_gradient = copy(steps_.front().gradient);
+    }
+    return start;
+  }
+
+  /// The step this launch continued from; none for a new optimization.
+  [[nodiscard]] std::optional<int> continued_from_step() const { return continued_from_step_; }
 
   double value(const Tensor<double> &x) override { return evaluate(x, false, false); }
 
@@ -1223,16 +1276,22 @@ public:
     return energy;
   }
 
-  /// One item per geometry solved, in order: `geometry` (from 1), `step` (the
-  /// optimizer iteration, from 0, when the optimizer took its gradient there;
-  /// absent for a line-search point), `energy`, `max_gradient` (the largest
-  /// component of the gradient the optimizer tests, translations and rotations
-  /// projected out; with `step`), `updates` (ground-state updates this
-  /// geometry used; 0 for a reused saved state) and `status`.
+  /// One item per geometry solved in this launch, in order: `geometry` (from
+  /// 1, counted over the whole optimization), `step` (the optimizer iteration,
+  /// from 0, when the optimizer took its gradient there; absent for a
+  /// line-search point), `energy`, `max_gradient` (the largest component of the
+  /// gradient the optimizer tests, translations and rotations projected out;
+  /// with `step`), `updates` (ground-state updates this geometry used; 0 for a
+  /// reused saved state) and `status`.
   [[nodiscard]] const nlohmann::json &geometries() const { return geometries_; }
 
-  /// The coordinates and energy of each optimizer step, in order.
-  [[nodiscard]] const std::vector<std::pair<Tensor<double>, double>> &steps() const { return steps_; }
+  /// Each optimizer step, in order; a continued launch's first is the saved
+  /// step before the one it continued from.
+  [[nodiscard]] const std::vector<Step> &steps() const { return steps_; }
+
+  /// The largest projected gradient component at the last geometry evaluated
+  /// with its gradient.
+  [[nodiscard]] double last_max_gradient() const { return last_max_gradient_; }
 
 private:
   double evaluate(const Tensor<double> &x, bool with_gradient, bool step) {
@@ -1250,15 +1309,21 @@ private:
         cp::records::require(others.empty(),
                              "the geometry changes, and this run folder holds saved states of the old geometry "
                              "that the optimization does not carry forward: " + names);
-        seed = previous_geometry_seed(world_, scf_, static_cast<int>(geometries_.size()));
+        seed = previous_geometry_seed(world_, scf_, geometry_offset_ + static_cast<int>(geometries_.size()));
       }
       scf_.molecule.set_all_coords(x.reshape(static_cast<long>(scf_.molecule.natom()), 3));
+      // Where the optimization stands here, for a continuation: the step it
+      // would continue as, and the last step taken before it.
+      const int geometry = geometry_offset_ + static_cast<int>(geometries_.size()) + 1;
+      nlohmann::json record{{"start", start_}, {"geometry", geometry},
+                            {"step", steps_.empty() ? 0 : steps_.back().step + 1}};
+      if (!steps_.empty()) record["previous_step"] = step_record(steps_.back());
       std::size_t updates = 0;
-      energy_ = run_scf(world_, scf_, seed ? &*seed : nullptr, &updates);
+      energy_ = run_scf(world_, scf_, seed ? &*seed : nullptr, &updates, &record);
       coords_ = copy(x);
       solved_ = true;
       gradient_.clear();
-      geometries_.push_back({{"geometry", geometries_.size() + 1}, {"energy", energy_},
+      geometries_.push_back({{"geometry", geometry}, {"energy", energy_},
                              {"updates", updates}, {"status", "complete"}});
     }
     if (with_gradient && gradient_.size() == 0) {
@@ -1269,27 +1334,52 @@ private:
       if (scf_.param.spin_restricted()) rho.scale(2.0);
       else if (scf_.param.have_beta()) rho.gaxpy(1.0, scf_.make_density(world_, scf_.bocc, scf_.bmo), 1.0);
       gradient_ = scf_.derivatives(world_, rho);
-      const Tensor<double> projected = inner(optimizer_.make_projector(scf_.molecule), gradient_);
-      geometries_.back()["max_gradient"] = projected.absmax();
+      projected_ = inner(optimizer_.make_projector(scf_.molecule), gradient_);
+      last_max_gradient_ = projected_.absmax();
+      geometries_.back()["max_gradient"] = last_max_gradient_;
     }
     if (step) {
       auto &item = geometries_.back();
       if (!item.contains("step")) {
-        item["step"] = steps_.size();
-        steps_.emplace_back(copy(coords_), energy_);
+        const int index = steps_.empty() ? 0 : steps_.back().step + 1;
+        item["step"] = index;
+        steps_.push_back({index, copy(coords_), copy(projected_), energy_});
       }
     }
     return energy_;
   }
 
+  static nlohmann::json tensor_list(const Tensor<double> &t) {
+    const Tensor<double> flat = copy(t).flat();
+    nlohmann::json values = nlohmann::json::array();
+    for (long i = 0; i < flat.size(); ++i) values.push_back(flat[i]);
+    return values;
+  }
+  static Tensor<double> tensor_from_list(const nlohmann::json &values) {
+    Tensor<double> t(static_cast<long>(values.size()));
+    for (long i = 0; i < t.size(); ++i) t[i] = values.at(i).get<double>();
+    return t;
+  }
+  static nlohmann::json step_record(const Step &s) {
+    return {{"step", s.step}, {"energy", s.energy}, {"coordinates", tensor_list(s.coordinates)},
+            {"gradient", tensor_list(s.gradient)}};
+  }
+  static Step step_from_record(const nlohmann::json &r) {
+    return {r.at("step").get<int>(), tensor_from_list(r.at("coordinates")), tensor_from_list(r.at("gradient")),
+            r.at("energy").get<double>()};
+  }
+
   World &world_;
   SCF &scf_;
   const MolOpt &optimizer_;
+  nlohmann::json start_;
+  int geometry_offset_ = 0;
+  std::optional<int> continued_from_step_;
   bool solved_ = false;
-  Tensor<double> coords_, gradient_;
-  double energy_ = 0.0;
+  Tensor<double> coords_, gradient_, projected_;
+  double energy_ = 0.0, last_max_gradient_ = 0.0;
   nlohmann::json geometries_ = nlohmann::json::array();
-  std::vector<std::pair<Tensor<double>, double>> steps_;
+  std::vector<Step> steps_;
 };
 
 /// The `geometry_optimization` property of the ground-state entry: one item per
@@ -1315,8 +1405,8 @@ inline nlohmann::json geometry_optimization_property(const GroundStateGeometry &
   std::optional<double> energy_change, max_step;
   if (steps.size() > 1) {
     const auto &last = steps.back(), &before = steps[steps.size() - 2];
-    energy_change = std::abs(last.second - before.second);
-    max_step = (last.first - before.first).absmax();
+    energy_change = std::abs(last.energy - before.energy);
+    max_step = (last.coordinates - before.coordinates).absmax();
   }
   criterion("energy_change", op.get_etol(), energy_change);
   criterion("max_step", op.get_xtol(), max_step);
@@ -1341,6 +1431,10 @@ inline nlohmann::json geometry_optimization_property(const GroundStateGeometry &
       {"max_gradient", result.max_gradient},
       {"final_geometry", final_geometry},
       {"values", target.geometries()}};
+  // A launch that continued a saved optimization lists its own geometries,
+  // from the one it continued at; the first says from which step.
+  if (const auto from = target.continued_from_step(); from && !property.at("values").empty())
+    property["values"][0]["continued_from_step"] = *from;
   if (converged) {
     // MolOpt also stops when the gradient is below its assumed precision.
     property["converged_by"] = all_met ? "criteria" : "gradient_precision";
@@ -1410,7 +1504,8 @@ struct moldft_lib {
     auto scf = calc(world, params_copy);
     // An optimization for another calculation than the folder holds is
     // refused before this launch writes anything, the parameter echo included.
-    if (optimize_geometry) refuse_optimization(world, *scf);
+    if (optimize_geometry) (void)refuse_optimization(world, *scf);
+    else refuse_without_optimization(world, *scf);
     // redirect any log files into outdir if needed…
     // Warm and fuzzy for the user
     if (world.rank() == 0) {
@@ -1528,13 +1623,35 @@ struct moldft_lib {
     return results;
   }
 
-  /// Collective. Refuse (records::Refused, nothing written) an optimization
-  /// whose run folder holds another calculation: the final geometry of an
-  /// earlier optimization at another geometry than the input's, or saved
-  /// states of other kinds, which belong to the input geometry.
-  static void refuse_optimization(World &world, const SCF &scf) {
+  /// The input geometry an optimization starts from, in the form its record
+  /// keeps (SavedOptimization::record `start`): the atoms as the model
+  /// compares them.
+  static nlohmann::json optimization_start(const SCF &scf) {
+    return {{"atoms", scf.molecule.electronic_settings().at("atoms")}};
+  }
+
+  /// Collective. The saved optimization this launch continues: the run
+  /// folder's ground state was saved during an optimization that started
+  /// from this input's geometry. None for a new optimization. Refused
+  /// (records::Refused, nothing written) when the folder holds another
+  /// calculation: an optimization from another starting geometry; the final
+  /// geometry of an optimization saved without its record, at another geometry
+  /// than the input's; or, for a new optimization, saved states of other
+  /// kinds, which belong to the input geometry. A continuation keeps the
+  /// states of other kinds: they belong to its current geometry, and the
+  /// optimizer stops before it would move away from them. The rest of the
+  /// model is compared by the ground state's own restart at the current
+  /// geometry, as for any restart.
+  static std::optional<SavedOptimization> refuse_optimization(World &world, const SCF &scf) {
     namespace cp = saved_state;
     const auto root = scf_checkpoint_directory(scf);
+    if (auto saved = saved_optimization(world, root)) {
+      if (saved->record.at("start") != optimization_start(scf))
+        throw cp::records::Refused(
+            "this run folder holds a geometry optimization that started from another geometry than this input's "
+            "(states/ground_state, details.optimization.start). Use a new output prefix for this optimization.");
+      return saved;
+    }
     if (const auto refusal = optimization_start_refusal(world, root, scf.molecule); !refusal.empty())
       throw cp::records::Refused(refusal);
     if (const auto others = saved_states_of_other_kinds(world, root); !others.empty()) {
@@ -1547,6 +1664,22 @@ struct moldft_lib {
           "input geometry and that the optimization does not carry forward: " + names +
           ". Use a new output prefix for the optimization.");
     }
+    return std::nullopt;
+  }
+
+  /// Collective. Refuse (records::Refused, nothing written) a launch that
+  /// does not ask for the optimization in a run folder whose ground state was
+  /// saved during one: that state is the optimization's current geometry.
+  static void refuse_without_optimization(World &world, const SCF &scf) {
+    const auto saved = saved_optimization(world, scf_checkpoint_directory(scf));
+    if (!saved) return;
+    throw saved_state::records::Refused(
+        "this run folder holds an optimized geometry: its ground state is geometry " +
+        std::to_string(saved->record.at("geometry").get<int>()) +
+        " of a geometry optimization, not the geometry of this input. A launch in this folder must ask for the "
+        "optimization too: launch the same input with --optimize. It restarts the optimization, and a property "
+        "block (for example --wf=response) then computes the properties at the optimized geometry. For a "
+        "calculation at the input geometry, use a new output prefix.");
   }
 
   /// `--optimize`: MolOpt over the ground state in the shared run folder
@@ -1557,7 +1690,16 @@ struct moldft_lib {
   /// anything is written.
   static double optimize(World &world, SCF &scf, const Params &params, Tensor<double> &gradient,
                          nlohmann::json &property, OptimizationResults &result) {
-    refuse_optimization(world, scf);
+    const auto start = optimization_start(scf);
+    const auto continued = refuse_optimization(world, scf);
+    // A continuation starts at the saved geometry, never at the input's.
+    if (continued) {
+      scf.molecule.set_all_coords(continued->molecule.get_all_coords());
+      if (world.rank() == 0)
+        print("\nGeometry optimization: continued at geometry " +
+              std::to_string(continued->record.at("geometry").get<int>()) + " (optimizer step " +
+              std::to_string(continued->record.at("step").get<int>()) + ") from its saved state");
+    }
 
     // The protocol-derived energy and step defaults; values the deck sets win.
     auto op = params.get<OptimizationParameters>();
@@ -1575,13 +1717,17 @@ struct moldft_lib {
     // differs by the projected-out net force and only confuses.
     scf.suppress_raw_gradient_print = true;
 
-    GroundStateGeometry target(world, scf, optimizer);
-    result = optimizer.optimize_app(scf.molecule, target);
+    GroundStateGeometry target(world, scf, optimizer, start, continued);
+    result = optimizer.optimize_app(scf.molecule, target, target.optimizer_start());
     // MolOpt stops before maxiter only when it converged.
     const bool converged = result.nsteps < op.get_maxiter();
     // Leave the engine at the final geometry, solved there (MolOpt may have
     // stepped past the last geometry it solved when it ran out of steps).
+    const bool evaluated = !target.geometries().empty();
     result.final_energy = target.final_point(result.final_geometry, gradient);
+    // A continuation already at maxiter took no step here: its gradient is
+    // the one just evaluated.
+    if (!evaluated) result.max_gradient = target.last_max_gradient();
     property = geometry_optimization_property(target, result, op, converged);
     if (world.rank() == 0) {
       print(converged ? "\nGeometry optimization converged after" : "\nGeometry optimization NOT converged after",

@@ -4,6 +4,7 @@
 #include <madness/chem/molecule.h>
 #include <madness/tensor/tensor.h>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,8 +36,29 @@ PreviousGeometrySeed previous_geometry_seed(World& world, SCF& scf, int geometry
 /// saved state (of the previous geometry) is replaced; the seed must have the
 /// same atoms in the same order. `updates`, when given, receives the number of
 /// ground-state updates this call made (0 for a reused state).
+/// `optimization`, when given, is the record of the geometry optimization this
+/// ground state belongs to; every save writes it into the node description
+/// (`details.optimization`), so a restart finds where the optimization stands.
 double run_scf(World& world, SCF& scf, const PreviousGeometrySeed* previous_geometry = nullptr,
-               std::size_t* updates = nullptr);
+               std::size_t* updates = nullptr, const nlohmann::json* optimization = nullptr);
+
+/// A ground state saved during a geometry optimization: the record it was
+/// saved with (`details.optimization` of the node description: `start`, the
+/// input geometry the optimization started from, as Molecule::electronic_settings
+/// gives its atoms; `geometry`, the number of geometries the optimization has
+/// solved, this one included; `step`, the optimizer step a continuation
+/// starts at here; `previous_step`, that step's predecessor, absent at step 0)
+/// and the geometry it was solved at, which is the optimization's current
+/// geometry. No converged flag: a restart evaluates the gradient here again,
+/// and the optimizer judges.
+struct SavedOptimization {
+    nlohmann::json record;
+    Molecule molecule;
+};
+
+/// Collective. The run folder's saved ground state, when it was saved during
+/// a geometry optimization; nothing otherwise.
+std::optional<SavedOptimization> saved_optimization(World& world, const std::filesystem::path& root);
 
 /// Collective. The saved states of other kinds than the ground state in a run
 /// folder (`states/virtuals`, each `states/response/<name>`), by folder.

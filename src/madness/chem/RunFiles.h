@@ -139,7 +139,7 @@ inline nlohmann::json results_provenance(World& world) {
     return provenance;
 }
 
-inline constexpr int results_version = 8;
+inline constexpr int results_version = 9;
 
 /// Rank zero. Write `results`, with its derived quantities computed afresh
 /// (add_derived_quantities), to results.json and its text summary to
@@ -363,6 +363,31 @@ inline void add_results_properties(World& world, const std::filesystem::path& ro
                 entry.at("properties").update(finish_results_properties(
                     properties, entry.value("state_metrics", nlohmann::json::object()), !entry.contains("convergence"),
                     results_convergence_metrics(entry.value("targets", nlohmann::json::object()))));
+                found = true;
+            }
+        cp::records::require(found, "results.json has no entry " + id);
+        replace_results_files(root, results);
+        return std::string{};
+    });
+}
+
+/// Collective. Set one key of this application's entry in results.json (not a
+/// property), which must have been written already.
+inline void set_results_entry_value(World& world, const std::filesystem::path& root, const std::string& id,
+                                    const std::string& key, const nlohmann::json& value) {
+    if (launch_writes_held()) {
+        launch_write([&world, root, id, key, value] { set_results_entry_value(world, root, id, key, value); });
+        return;
+    }
+    namespace cp = madness::saved_state;
+    cp::detail::on_root(world, [&] {
+        const auto path = root / "results.json";
+        auto results = cp::detail::read_json(path);
+        cp::records::require(results.value("version", 0) == results_version, "unsupported results file");
+        bool found = false;
+        for (auto& entry : results.at("calculations"))
+            if (entry.at("calculation_id") == id) {
+                entry[key] = value;
                 found = true;
             }
         cp::records::require(found, "results.json has no entry " + id);

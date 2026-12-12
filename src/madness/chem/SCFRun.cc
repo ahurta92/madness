@@ -445,9 +445,31 @@ std::vector<std::string> saved_states_of_other_kinds(World& world, const std::fi
     return json::parse(text).get<std::vector<std::string>>();
 }
 
+std::optional<SavedOptimization> saved_optimization(World& world, const std::filesystem::path& root) {
+    const auto saved = read_node(world, ground_state_node(root));
+    if (!saved || saved->kind != "ground_state" || !saved->details.contains("optimization")) return std::nullopt;
+    const auto& record = saved->details.at("optimization");
+    const auto complete = [&] {
+        if (!record.is_object() || !record.contains("start") || !record.at("start").is_object() ||
+            !record.at("start").contains("atoms") || !record.value("geometry", json()).is_number_integer() ||
+            !record.value("step", json()).is_number_integer())
+            return false;
+        if (record.at("step").get<int>() == 0) return !record.contains("previous_step");
+        const auto& previous = record.value("previous_step", json());
+        return previous.is_object() && previous.value("step", json()).is_number_integer() &&
+               previous.value("energy", json()).is_number() && previous.value("coordinates", json()).is_array() &&
+               previous.value("gradient", json()).is_array();
+    };
+    cp::records::require(complete(), "the saved ground state's geometry-optimization record is incomplete: " +
+                                         (ground_state_node(root) / "description.json").string());
+    return SavedOptimization{record, saved_molecule(*saved)};
+}
+
 std::string optimization_start_refusal(World& world, const std::filesystem::path& root, const Molecule& input) {
     const auto saved = read_node(world, ground_state_node(root));
-    if (!saved || saved->kind != "ground_state") return {};
+    // A state saved with its optimization's record is judged by that record
+    // (madqc's moldft_lib::optimize); this stop is for one saved without it.
+    if (!saved || saved->kind != "ground_state" || saved->details.contains("optimization")) return {};
     const auto& lineage = saved->lineage;
     const bool optimized = lineage.is_object() && lineage.value("start", std::string()) == "seed" &&
         lineage.contains("seed") && lineage.at("seed").value("kind", std::string()) == "previous_geometry";
@@ -476,7 +498,8 @@ void inspect_scf(World&, const std::filesystem::path&, const CalculationParamete
 // The single recursive call qualifies an ordinary occupied source; that branch
 // explicitly clears freeze_occupied, so recursion is bounded to one level.
 // NOLINTNEXTLINE(misc-no-recursion)
-double run_scf(World& world, SCF& scf, const PreviousGeometrySeed* previous_geometry, std::size_t* updates) {
+double run_scf(World& world, SCF& scf, const PreviousGeometrySeed* previous_geometry, std::size_t* updates,
+               const json* optimization) {
     if (updates) *updates = 0;
     scf.last_node.reset();
     scf.last_calculation_outcome.reset();
@@ -537,8 +560,10 @@ double run_scf(World& world, SCF& scf, const PreviousGeometrySeed* previous_geom
         const auto seed_kind = seed_kind_from_string(scf.param.seed());
         // A geometry optimization's next geometry starts from the previous
         // geometry's orbitals, and its save replaces that geometry's state.
-        cp::records::require(!frozen || !previous_geometry,
+        cp::records::require(!frozen || (!previous_geometry && !optimization),
                              "a geometry optimization follows the ground state, not frozen virtuals");
+        // The optimization's record, kept in every save of this ground state.
+        const json record = optimization ? *optimization : json();
         const bool skip_saved = !frozen && (restart_use == SavedStateUse::none || previous_geometry);
         const auto folder = frozen ? virtuals_node(root) : ground_state_node(root);
         // The node's launch row is written once this launch is known to belong
@@ -607,7 +632,7 @@ double run_scf(World& world, SCF& scf, const PreviousGeometrySeed* previous_geom
         // step-down at the first level: continue the step-down from it.
         std::optional<it::NodeDescription> step_down;
         {
-            SCFCheckpoint binding(world, scf, folder, {task, context}, lineage);
+            SCFCheckpoint binding(world, scf, folder, {task, context}, lineage, record);
             const auto saved = binding.saved();
             if (!skip_saved && saved && saved->details.at("orbitals").at("nmo_alpha").get<int>() > target_alpha &&
                 saved->protocol == ladder.front() && saved->lineage == lineage)
@@ -712,7 +737,7 @@ double run_scf(World& world, SCF& scf, const PreviousGeometrySeed* previous_geom
             if (step_down) {
                 timing.begin("orbital_preparation", {{"orbitals_alpha", count}, {"task_id", task},
                     {"protocol", cp::records::protocol_record(ladder.front())}});
-                SCFCheckpoint first(world, scf, folder, {task, preparation_context}, lineage);
+                SCFCheckpoint first(world, scf, folder, {task, preparation_context}, lineage, record);
                 const auto restart = measured("checkpoint_planning", [&] { return first.plan({ladder.front()}, prep_request); });
                 launch_header();
                 measured("load", [&] { first.load(restart, true); }); // intermediate step-down reporting only
@@ -738,7 +763,7 @@ double run_scf(World& world, SCF& scf, const PreviousGeometrySeed* previous_geom
                 timing.begin("prepare");
                 resize_bundle(world, scf, count, target_beta + count - target_alpha);
                 scf.reset_aobasis("sto-3g"); scf.ao = scf.project_ao_basis(world, scf.aobasis);
-                SCFCheckpoint binding(world, scf, folder, {task, preparation_context}, lineage);
+                SCFCheckpoint binding(world, scf, folder, {task, preparation_context}, lineage, record);
                 auto control = binding.control(prep_request, ladder.front(), false, preparation_updates);
                 control.preparing_virtuals = true;
                 control.timing_observer = observe_iteration;
@@ -778,7 +803,7 @@ double run_scf(World& world, SCF& scf, const PreviousGeometrySeed* previous_geom
             }
             scf.reset_aobasis("sto-3g"); scf.ao.clear(); world.gop.fence();
             scf.ao = scf.project_ao_basis(world, scf.aobasis);
-            SCFCheckpoint binding(world, scf, folder, {task, context}, lineage);
+            SCFCheckpoint binding(world, scf, folder, {task, context}, lineage, record);
             auto control = binding.control(request, ladder[stage], stage + 1 == ladder.size(),
                                                  stage == start ? previous_updates : 0);
             control.timing_observer = observe_iteration;

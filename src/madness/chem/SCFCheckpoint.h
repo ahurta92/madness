@@ -84,9 +84,11 @@ public:
 
     /// Capture effective geometry, model, operator and occupation settings,
     /// excluding tolerances, budgets and output controls. A frozen solve names
-    /// its qualified ground state in `lineage`.
+    /// its qualified ground state in `lineage`. A ground state solved during a
+    /// geometry optimization keeps the optimization's record (`optimization`,
+    /// see run_scf) in every save, under `details.optimization`.
     SCFCheckpoint(World& world, SCF& scf, std::filesystem::path folder, Identity identity,
-                  nlohmann::json lineage = nlohmann::json());
+                  nlohmann::json lineage = nlohmann::json(), nlohmann::json optimization = nlohmann::json());
     SCFCheckpoint(const SCFCheckpoint&) = delete;
     SCFCheckpoint& operator=(const SCFCheckpoint&) = delete;
 
@@ -116,7 +118,7 @@ private:
     SCF& scf_;
     std::filesystem::path folder_;
     Identity identity_;
-    nlohmann::json settings_, lineage_, layout_;
+    nlohmann::json settings_, lineage_, layout_, optimization_;
 
     [[nodiscard]] std::string kind() const;
     [[nodiscard]] iteration::ExpectedTask expected() const;

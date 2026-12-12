@@ -207,19 +207,15 @@ inline void run_workflow(madness::World &world,
     // WorkflowBuilders cannot reference v3 (circular lib dependency), and the
     // v2 engine was removed (M1 decoupling Stage 2). molresponse_v3 is THE
     // response engine; `engine` in old decks is a retired key.
-    if (is_response_wf && optimize_geometry) {
-      // The response step would have to run at the optimized geometry, which
-      // needs the downstream consumer work of ARCHITECTURE_ROADMAP change 2.
-      throw std::runtime_error(
-          "--optimize is not supported for --wf=response; optimize the "
-          "geometry first (--optimize --wf=scf) and run the response "
-          "calculation on the result");
-    }
-
     if (is_response_wf) {
       if (world.rank() == 0)
         print("response engine : molresponse_v3");
       auto reference = make_scf_reference(world, pm);
+      // `--optimize --wf=response`: the ground state is the geometry
+      // optimization (a restart of the folder's optimization, when it holds
+      // one), and the response runs at its final geometry: the live SCF's
+      // molecule and its saved state.
+      reference->set_geometry_optimization(optimize_geometry);
       wf.addDriver(std::make_unique<qcapp::SinglePointDriver>(reference));
       wf.addDriver(std::make_unique<qcapp::SinglePointDriver>(
           std::make_unique<ResponseApplication<molresponse_v3_lib>>(

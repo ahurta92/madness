@@ -38,6 +38,7 @@
 #include <madness/chem/RestartPlan.h>   // compare_geometry
 #include <madness/chem/SCFCheckpoint.h> // ground_state_seed, read_seed
 #include <madness/chem/SCFRun.h>
+#include <madness/chem/RunFiles.h>   // set_results_entry_value
 #include <madness/misc/info.h>
 #include <nlohmann/json.hpp>
 #include <madness/world/worldprofile.h>
@@ -236,10 +237,26 @@ struct molresponse_v3_lib {
     const molresponse_v3::response_shared::GroundSource ground{reference.archive, reference.protocol, reference.identity};
     auto source_prefix = std::filesystem::path(reference.archive);
     source_prefix.replace_extension(); // the native loader appends .restartdata
-    return run_response_on_reference(world, params, scf_calc->molecule, outdir,
-                                     source_prefix, {},
-                                     &scf_calc->param, &scf_calc->pcm_param,
-                                     ground, scf_checkpoint_directory(*scf_calc));
+    const auto root = scf_checkpoint_directory(*scf_calc);
+    auto results = run_response_on_reference(world, params, scf_calc->molecule, outdir,
+                                             source_prefix, {},
+                                             &scf_calc->param, &scf_calc->pcm_param,
+                                             ground, root);
+    // At an optimized geometry the response entry names it: the ground
+    // state's current geometry, which a finished optimization reports as
+    // final_geometry (ground_state, properties: geometry_optimization).
+    if (const auto optimized = madness::saved_optimization(world, root)) {
+      const auto &molecule = scf_calc->molecule;
+      const auto coordinates = molecule.get_all_coords();
+      nlohmann::json geometry{{"symbols", molecule.to_json().at("symbols")}, {"geometry", nlohmann::json::array()},
+                              {"units", "bohr"}};
+      for (long i = 0; i < coordinates.dim(0); ++i)
+        geometry["geometry"].push_back({coordinates(i, 0), coordinates(i, 1), coordinates(i, 2)});
+      geometry["from"] = "geometry_optimization";
+      geometry["optimization_geometry"] = optimized->record.at("geometry");
+      madness::iteration::set_results_entry_value(world, root, "response", "geometry", geometry);
+    }
+    return results;
   }
 
   /// DESIGN A1: the response on a saved reference alone: its orbital archive

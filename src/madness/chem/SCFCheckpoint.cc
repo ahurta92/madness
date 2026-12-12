@@ -140,9 +140,11 @@ SavedOccupation saved_occupation(const it::NodeDescription& description) {
     return saved_occupation(scf_settings(description));
 }
 
-SCFCheckpoint::SCFCheckpoint(World& world, SCF& scf, std::filesystem::path folder, Identity identity, json lineage)
+SCFCheckpoint::SCFCheckpoint(World& world, SCF& scf, std::filesystem::path folder, Identity identity, json lineage,
+                             json optimization)
     : world_(world), scf_(scf), folder_(std::move(folder)), identity_(std::move(identity)),
-      settings_(capture_settings()), lineage_(std::move(lineage)), layout_(layout()) {
+      settings_(capture_settings()), lineage_(std::move(lineage)), layout_(layout()),
+      optimization_(std::move(optimization)) {
     cp::records::identifier(identity_.task_id);
     cp::records::require(!identity_.context_id.empty() && settings_.is_object() && !settings_.empty(),
                          "SCF needs a complete scientific settings snapshot and context identity");
@@ -152,6 +154,8 @@ SCFCheckpoint::SCFCheckpoint(World& world, SCF& scf, std::filesystem::path folde
     cp::records::require(!scf_.checkpoint_observer, "cannot combine shared and legacy checkpoint observers");
     cp::records::require(!scf_.param.freeze_occupied() || !lineage_.is_null(),
                          "frozen SCF needs the identity of its qualified ground state");
+    cp::records::require(optimization_.is_null() || (optimization_.is_object() && !scf_.param.freeze_occupied()),
+                         "a geometry optimization records only the ground state");
 }
 
 std::string SCFCheckpoint::kind() const { return scf_.param.freeze_occupied() ? "virtuals" : "ground_state"; }
@@ -441,6 +445,8 @@ void SCFCheckpoint::save(const it::IterationMetrics& metrics, const it::Decision
         // The energy terms of the evaluation these orbitals come from.
         if (auto components = scf_energy_components(scf_); !components.is_null())
             d.details["energy_components"] = std::move(components);
+        // Where a geometry optimization stands at this geometry (run_scf).
+        if (!optimization_.is_null()) d.details["optimization"] = optimization_;
         it::Node(folder_).save(d, [&](const std::filesystem::path& archive) {
             for (const auto& file : std::filesystem::directory_iterator(staging))
                 std::filesystem::rename(file.path(), archive / file.path().filename());

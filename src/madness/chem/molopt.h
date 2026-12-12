@@ -13,6 +13,21 @@
 
 namespace madness {
 
+/// Where MolOpt::optimize_app starts. The default is a new optimization: step
+/// 0, nothing before it. A continued optimization starts at `step`, with the
+/// optimizer step before it (`previous`), so the first evaluation is judged
+/// exactly as it was when the optimization stopped: the energy change and the
+/// step are measured from that step, and its gradient gives the one Hessian
+/// update the step would have made. The Hessian itself is not kept; it starts
+/// from the diagonal guess.
+struct OptimizationStart {
+  int step = 0;
+  bool previous = false;
+  double previous_energy = 0.0;
+  Tensor<double> previous_coordinates; ///< flat, 3 * natom, bohr
+  Tensor<double> previous_gradient;    ///< projected, flat; empty: no Hessian update
+};
+
 // Generalized Optimization using targetT to provide energy and gradient of a
 // molecule targetT must have the following methods:
 //  void energy_and_gradient(Molecule& molecule, double& energy, Tensor<double>&
@@ -506,7 +521,7 @@ public:
 
   template <typename targetT>
   auto optimize_app(Molecule molecule,
-                    targetT &target)
+                    targetT &target, const OptimizationStart &start = {})
       -> OptimizationResults { ////!!!!!!! pass by value
     const int natom = molecule.natom();
 
@@ -522,9 +537,24 @@ public:
     Tensor<double> dx(3 * natom); // Current search direction
     gp = 0.0;
     dx = 0.0;
+    MADNESS_CHECK_THROW(start.step >= 0 && (start.step > 0 || !start.previous),
+                        "MolOpt::optimize_app: a step before step 0");
+    if (start.previous) {
+      MADNESS_CHECK_THROW(start.previous_coordinates.size() == 3 * natom &&
+                              (start.previous_gradient.size() == 0 ||
+                               start.previous_gradient.size() == 3 * natom),
+                          "MolOpt::optimize_app: the previous step has another number of atoms");
+      ep = start.previous_energy;
+      dx = molecule.get_all_coords().flat() - start.previous_coordinates;
+      if (start.previous_gradient.size() > 0) gp = copy(start.previous_gradient);
+    }
+    // Whether the energy change and the step can be tested, and whether the
+    // Hessian can be updated, at the first iteration of this call.
+    const bool judged_from_previous = start.previous;
+    const bool update_from_previous = start.previous && start.previous_gradient.size() > 0;
 
     int iter = 0;
-    for (iter = 0; iter < maxiter; iter++) {
+    for (iter = start.step; iter < maxiter; iter++) {
       if (print_level > 0)
         print("\n\n Geometry optimization iteration", iter, "\n");
       if (print_level > 0)
@@ -552,9 +582,10 @@ public:
       MADNESS_CHECK_THROW(madness::is_finite(results.max_gradient),
                           "MolOpt::optimize_app: projected gradient is not finite");
 
-      bool dxconv = (iter > 0) && (dxmax < xtol);
+      const bool has_previous = iter > start.step || judged_from_previous;
+      bool dxconv = has_previous && (dxmax < xtol);
       bool gconv = results.max_gradient < gtol;
-      bool econv = (iter > 0) && (std::abs(de) < etol);
+      bool econv = has_previous && (std::abs(de) < etol);
       bool converged = econv && dxconv && gconv;
 
       if (!converged && results.max_gradient < gradient_precision) {
@@ -586,7 +617,7 @@ public:
         break;
       }
 
-      if (iter > 0) {
+      if (iter > start.step || update_from_previous) {
         if ((g - gp).absmax() < 2.0 * gradient_precision) {
           if (print_level > 0)
             print("  skipping hessian update due to insufficient precision in "
@@ -640,6 +671,8 @@ public:
         print("new molecular coords");
     }
 
+    // Without an evaluation in this call (continued at maxiter), the last
+    // energy is the previous step's.
     results.final_energy = ep;
     results.nsteps = iter;
     results.final_geometry = molecule;

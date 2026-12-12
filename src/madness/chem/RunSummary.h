@@ -756,7 +756,14 @@ inline void write_geometry_optimization(std::string& out, const json& property,
         criteria.write(out);
     }
     Table table({"geometry", "step", "energy", "max_gradient", "updates"});
-    for (const auto& item : property.value("values", json::array()))
+    const auto values = property.value("values", json::array());
+    // A launch that continued a saved optimization lists only its own
+    // geometries, from the one it continued at.
+    if (!values.empty() && values.front().contains("continued_from_step"))
+        out += "\n  continued from step " + number_text(values.front().at("continued_from_step"), false) +
+               " (geometry " + number_text(values.front().value("geometry", json()), false) +
+               "); earlier geometries are not listed\n";
+    for (const auto& item : values)
         table.add({number_text(item.value("geometry", json()), false), number_text(item.value("step", json()), false),
                    item.contains("energy") ? energy_text(item.at("energy").get<double>()) : "-",
                    item.contains("max_gradient") ? metric_text(item.at("max_gradient").get<double>()) : "-",
