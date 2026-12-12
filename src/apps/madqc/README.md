@@ -415,14 +415,14 @@ response
 end
 ```
 
-These are test-case tolerances, not calibrated defaults. An unwritten target
-follows the old response rule at every level: with `tau` the level's threshold
-and `d = 100 *` the finest protocol threshold, the target is `5 * max(tau, d)`.
-It applies to each metric a solver requires: BSH residual and density change
-for driven states; BSH residual, density change and excitation-energy change
-for excited states. `[1e-4, 1e-6]` thus gives `5e-4` on both levels, a single
-`[1e-4]` gives `5e-2`, and a ladder ending at `1e-8` gives `5e-6` at its fine
-levels. A written target is judged as written. Every check is `value <= T`.
+These are test-case tolerances, not calibrated defaults. With `tau` the
+level's threshold and `d = 100 *` the finest protocol threshold, an unwritten
+target of a driven state (BSH residual and density change) is `d`, raised at a
+level that is not the final one to the floor `5 * tau`: `[1e-4, 1e-6]` gives
+`5e-4` then `1e-4`, a single `[1e-4]` gives `1e-2`, and `[1e-4, 1e-6, 1e-8]`
+gives `5e-4`, `5e-6`, then `1e-6`. An excited state's unwritten target (BSH
+residual, density change and excitation-energy change) keeps the old rule,
+`5 * max(tau, d)` at every level (`5e-4` on both levels of `[1e-4, 1e-6]`). A written target is judged as written. Every check is `value <= T`.
 These defaults are interim. Selecting kinetic change requires an explicit tolerance.
 `convergence.<metric>.relative` is retired: the limit rule belongs to the solver, so
 only the target is written. Full calibration is later work.

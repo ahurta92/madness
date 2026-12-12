@@ -1,4 +1,5 @@
 #include "../solvers/shared_response_checkpoint.hpp"
+#include "../solvers/shared_es_checkpoint.hpp"
 #include <madness/chem/LadderPlanner.h>
 #include "../solvers/shared_response_input.hpp"
 #include "../solvers/relative_residual.hpp"
@@ -70,17 +71,18 @@ int main() {
     require(same->driven.targets==same->excited.targets);
     require(ResponseParameters::override_keys("freq").size()==4 && ResponseParameters::override_keys("excited").size()==5);
   }
-  // Unwritten targets follow the legacy rule, 5 * max(tau, 100 * finest):
-  // a single [1e-4] level gives d = 1e-2, hence 5e-2.
+  // Step 8.10: an unwritten driven target is d = 100 * finest, raised at a
+  // level that is not the final one by the floor 5 * tau: a single [1e-4]
+  // level gives 1e-2.
   const auto close=[](double a,double b) {return std::abs(a-b)<=1e-15*b;};
   require(default_controls.criteria.size()==2 && default_controls.not_applicable.empty());
-  require(close(default_controls.criteria[0].effective,5e-2) && close(default_controls.criteria[1].effective,5e-2));
+  require(close(default_controls.criteria[0].effective,1e-2) && close(default_controls.criteria[1].effective,1e-2));
   {
-    // [1e-4, 1e-6]: d = 1e-4, 5e-4 at both levels. [1e-4, 1e-6, 1e-8]: d = 1e-6,
-    // 5e-4 at 1e-4 and 5e-6 at 1e-6 and 1e-8. Both metrics, every level.
+    // [1e-4, 1e-6]: d = 1e-4: 5e-4 (the floor) at 1e-4, 1e-4 at 1e-6.
+    // [1e-4, 1e-6, 1e-8]: d = 1e-6: 5e-4, 5e-6 (floors), then 1e-6.
     const std::vector<std::pair<std::vector<it::Protocol>,std::vector<double>>> cases{
-        {{{1e-4,6},{1e-6,8}},{5e-4,5e-4}},
-        {{{1e-4,6},{1e-6,8},{1e-8,10}},{5e-4,5e-6,5e-6}}};
+        {{{1e-4,6},{1e-6,8}},{5e-4,1e-4}},
+        {{{1e-4,6},{1e-6,8},{1e-8,10}},{5e-4,5e-6,1e-6}}};
     for(const auto& [ladder,want]:cases)
       for(std::size_t i=0;i<ladder.size();++i) {
         const auto s=it::resolve({},molresponse_v3::response_shared::model(ladder.back()),ladder[i],i+1==ladder.size());
@@ -92,9 +94,16 @@ int main() {
     it::Request one; one.targets[it::Metric::bsh_residual]=1e-7;
     const std::vector<it::Protocol> fine{{1e-4,6},{1e-6,8},{1e-8,10}};
     const auto end=it::resolve(one,molresponse_v3::response_shared::model(fine.back()),fine.back(),true);
-    require(end.criteria[0].effective==1e-7 && close(end.criteria[1].effective,5e-6));
+    require(end.criteria[0].effective==1e-7 && close(end.criteria[1].effective,1e-6));
     const auto mid=it::resolve(one,molresponse_v3::response_shared::model(fine.back()),fine.front(),false);
     require(close(mid.criteria[0].effective,5e-4));
+    // Excited states keep 5 * max(tau, 100 * finest) at every level.
+    const std::vector<it::Protocol> two{{1e-4,6},{1e-6,8}};
+    const auto excited=molresponse_v3::response_shared::excited_task(2).model(two.back());
+    for(const auto& level:two) {
+      const auto e=it::resolve({},excited,level,level==two.back());
+      for(const auto& c:e.criteria) require(close(c.effective,5e-4));
+    }
   }
   {
     // The relative residual (step 8.10): combined residual over combined norm.

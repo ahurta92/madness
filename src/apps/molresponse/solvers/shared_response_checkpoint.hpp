@@ -78,17 +78,17 @@ inline json definitions() {
   return result;
 }
 // Driven response, as a function of the finest protocol level. An unwritten
-// target follows the legacy rule at every level: 5 * max(tau, d), with
-// d = 100 * the finest threshold (the old derived response dconv); these
-// defaults are interim. Both criteria use the plain rule, value <= T (step
-// 8.10): the BSH residual is measured relative to the response
+// target is d = 100 * the finest threshold, as written (step 8.10); at a
+// level that is not the final one the floor, 5 * that level's threshold,
+// raises it (resolve). On [1e-4, 1e-6]: 5e-4, then 1e-4. These defaults are
+// interim. Both criteria use the plain rule, value <= T (step 8.10): the BSH residual is measured relative to the response
 // (relative_residual.hpp), the density change is absolute. The frequency is
 // fixed input, so an energy change is not applicable.
 inline double legacy_response_dconv(it::Protocol finest) { return 100.0 * finest.thresh; }
 inline it::ModelMetrics model(it::Protocol finest) {
   const double d = legacy_response_dconv(finest);
-  return {{it::Metric::bsh_residual, {it::Support::supported, true, d, it::LimitRule::plain, {}, true}},
-          {it::Metric::density_change, {it::Support::supported, true, d, it::LimitRule::plain, {}, true}},
+  return {{it::Metric::bsh_residual, {it::Support::supported, true, d, it::LimitRule::plain, {}, false}},
+          {it::Metric::density_change, {it::Support::supported, true, d, it::LimitRule::plain, {}, false}},
           {it::Metric::energy_change, {it::Support::not_applicable, false, {}, it::LimitRule::plain, {}}},
           {it::Metric::kinetic_change, {it::Support::supported, false, {}, it::LimitRule::plain, {}}}};
 }

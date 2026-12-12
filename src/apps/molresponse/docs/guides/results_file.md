@@ -47,7 +47,7 @@ say. Version 7 added these two keys.
   "application": "molresponse",
   "protocol": {"threshold": 0.0001, "k": 6},
   "targets": {
-    "driven_states": {"bsh_residual": 0.05, "density_change": 0.05},
+    "driven_states": {"bsh_residual": 0.01, "density_change": 0.01},
     "excited_states": {"bsh_residual": 0.05, "density_change": 0.05, "energy_change": 0.05}
   },
   "properties": { "<name>": <property>, ... },
@@ -73,8 +73,9 @@ say. Version 7 added these two keys.
   A driven state's `bsh_residual` is relative to the size of the response: the
   combined residual of its functions over their combined norm (the combined
   residual alone for a state with no response, whose combined norm is below
-  the level's threshold); its `density_change` is absolute. An unwritten response target is 5 × max(threshold, 100 × the finest
-  threshold), so the single-level example here shows 5e-2. Targets are written
+  the level's threshold); its `density_change` is absolute. An unwritten driven-state target is 100 × the finest threshold at the
+  final level (5 × max(threshold, 100 × the finest threshold) for excited
+  states), so the single-level example here shows 1e-2 and 5e-2. Targets are written
   to three significant figures.
 - `convergence` appears on the entry instead of on its properties when every
   value of the entry comes from the same state: the `ground_state` entry has
@@ -387,7 +388,7 @@ Ground state (moldft, hf), level 1.0e-04 k 6
   homo_energy  -0.59489421
 
 Response (molresponse), level 1.0e-04 k 6
-  targets   driven:  bsh_residual 5.00e-02   density_change 5.00e-02
+  targets   driven:  bsh_residual 1.00e-02   density_change 1.00e-02
             excited: bsh_residual 5.00e-02   density_change 5.00e-02   energy_change 5.00e-02
 
   excited states (energy in hartree)

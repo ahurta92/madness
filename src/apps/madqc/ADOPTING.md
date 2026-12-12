@@ -210,14 +210,15 @@ given level; `decide` applies them to one iteration.
 - **The floor** is `floor_factor x tau`, for the residual and the density change
   only. The factor is 5 unless the model sets its own (the SCF density uses
   `max(5, natom)`) or the input writes `convergence.floor_factor`.
-- **An unwritten target follows the level**, at every level including the
-  final one:
+- **An unwritten target** (the model's default):
   - ground state: residual `5 x max(tau, 1e-4)`, density change
     `max(5, natom) x max(tau, 1e-4)`;
-  - response: `5 x max(tau, 100 x finest threshold)` for each metric the solver
-    requires (driven states: residual and density change; excited states:
-    residual, density change and excitation-energy change). Both use the
-    plain rule.
+  - driven response states (residual and density change): `100 x finest
+    threshold`, raised by the floor at a level that is not the final one
+    (5e-4 then 1e-4 on `[1e-4, 1e-6]`);
+  - excited states (residual, density change and excitation-energy change):
+    `5 x max(tau, 100 x finest threshold)`.
+  Both use the plain rule.
 - **Energy change** (ground state) is always reported and is required only
   when written. Excited states require the excitation-energy change, as above.
 - **The comparison is `value <= limit`.** Plain: limit = T. Scaled: limit =

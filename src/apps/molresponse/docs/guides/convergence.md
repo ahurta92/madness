@@ -6,9 +6,11 @@ and driven-alpha input/output contract is documented in
 `accuracy.*`, and diagnostic stage-iteration overrides have been retired; the
 internal algorithms described below are not additional accepted madqc inputs.
 
-Under madqc, an unwritten response target is `5 * max(tau, 100 * finest)` at
-every protocol level, where `tau` is the level's threshold and `finest` the
-smallest threshold in the protocol list; this reproduces the old engine check.
+Under madqc, with `tau` the level's threshold and `finest` the smallest
+threshold in the protocol list, an unwritten driven-state target is
+`100 * finest`, raised to the floor `5 * tau` at a level that is not the final
+one (`5e-4` then `1e-4` on `[1e-4, 1e-6]`); an excited state's is
+`5 * max(tau, 100 * finest)` at every level, the old engine check.
 Since step 8.10 a madqc driven state's BSH residual is relative to the size of
 the response, `sqrt(sum ||r_i||^2) / sqrt(sum ||x_i||^2)` over all its stored
 functions (the combined residual alone when the combined norm is below the

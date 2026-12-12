@@ -32,10 +32,14 @@ inline TaskDefinition excited_task(std::size_t roots) {
       [](it::Protocol finest) {
         // Excited states also judge the change in excitation energy, and keep
         // the plain rule for every metric. The BSH residual stays required
-        // (the legacy rule did not require it). Unwritten targets follow the
-        // same legacy rule as driven states: 5 * max(tau, 100 * finest).
+        // (the legacy rule did not require it). Unwritten targets keep the
+        // legacy rule at every level, 5 * max(tau, 100 * finest); the driven
+        // states' final default is 100 * finest since step 8.10.
         auto metrics=model(finest);
-        for(auto& [metric,definition]:metrics) definition.rule=it::LimitRule::plain;
+        for(auto& [metric,definition]:metrics) {
+          definition.rule=it::LimitRule::plain;
+          if(definition.default_target) definition.default_follows_level=true;
+        }
         metrics[it::Metric::energy_change]={it::Support::supported,true,legacy_response_dconv(finest),
                                             it::LimitRule::plain,{},true};
         return metrics;
