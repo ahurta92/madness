@@ -258,6 +258,41 @@ struct NonFiniteGradientTarget {
 
 }  // namespace
 
+/// Wraps a target and records the optimizer's steps (the geometries where it
+/// took the gradient), with the energy and the projected gradient there, as
+/// madqc's GroundStateGeometry does, and counts the evaluations.
+template <typename Target> struct RecordingTarget {
+  Target target;
+  const MolOpt* optimizer = nullptr;
+  struct Step {
+    Tensor<double> coordinates, gradient;
+    double energy = 0.0;
+  };
+  std::vector<Step> steps;
+  int evaluations = 0;
+
+  [[nodiscard]] double value(const Tensor<double>& x) {
+    ++evaluations;
+    return target.value(x);
+  }
+  void energy_and_gradient(Molecule& mol, double& energy, Tensor<double>& gradient) {
+    ++evaluations;
+    target.energy_and_gradient(mol, energy, gradient);
+    steps.push_back({mol.get_all_coords().flat(), inner(optimizer->make_projector(mol), gradient), energy});
+  }
+};
+
+/// A continuation's start from the recorded step before `step`.
+template <typename Recorder> OptimizationStart continue_at(const Recorder& r, int step) {
+  OptimizationStart start;
+  start.step = step;
+  start.previous = true;
+  start.previous_energy = r.steps.at(step - 1).energy;
+  start.previous_coordinates = copy(r.steps.at(step - 1).coordinates);
+  start.previous_gradient = copy(r.steps.at(step - 1).gradient);
+  return start;
+}
+
 int main(int argc, char** argv) {
   initialize(argc, argv);
   const double eprec = 1e-6;
@@ -433,6 +468,69 @@ int main(int argc, char** argv) {
     print("non-finite gradient throws MadnessException:",
           threw ? "ok" : "FAILED");
     success = threw && success;
+  }
+
+  // 8. A continued optimization (madqc's restart of a saved optimization):
+  //    stopped after its first step (maxiter 1) and continued from there with
+  //    the step before it, it ends where the uninterrupted run ends, in the
+  //    same number of steps; and a finished optimization, continued at its
+  //    last step, is judged converged at its one evaluation, with no step.
+  {
+    const Molecule bent_init_axis({Atom(0.0, 0.0, -2.05, 8.0, 8),
+                                   Atom(1.2e-7, 0.0, 0.04, 6.0, 6),
+                                   Atom(0.0, 0.0, 2.05, 8.0, 8)},
+                                  eprec);
+    const Molecule bent_init =
+        transform_molecule(bent_init_axis, make_test_rotation_matrix(), {-0.8, 1.5, 2.2}, eprec);
+    const auto optimizer = [](int maxiter) {
+      return MolOpt(maxiter, 0.2, 1e-12, 1e-8, 1e-8, 1e-14, 1e-10, /*print_level=*/0, "bfgs");
+    };
+
+    MolOpt full_opt = optimizer(25);
+    RecordingTarget<NearLinearBentTriatomicTarget> full{{}, &full_opt};
+    const OptimizationResults full_res = full_opt.optimize_app(bent_init, full);
+
+    MolOpt first_opt = optimizer(1);
+    RecordingTarget<NearLinearBentTriatomicTarget> first{{}, &first_opt};
+    const OptimizationResults first_res = first_opt.optimize_app(bent_init, first);
+
+    MolOpt rest_opt = optimizer(25);
+    RecordingTarget<NearLinearBentTriatomicTarget> rest{{}, &rest_opt};
+    const OptimizationResults rest_res =
+        rest_opt.optimize_app(first_res.final_geometry, rest, continue_at(first, 1));
+    const double distance =
+        (rest_res.final_geometry.get_all_coords() - full_res.final_geometry.get_all_coords()).absmax();
+    const bool continued_ok = first_res.nsteps == 1 && first.steps.size() == 1 &&
+                              rest_res.nsteps == full_res.nsteps && distance < 1e-9 &&
+                              std::abs(rest_res.final_energy - full_res.final_energy) < 1e-12;
+    print("continued optimize_app: nsteps=", rest_res.nsteps, "(uninterrupted", full_res.nsteps,
+          ") geometry difference", distance, continued_ok ? "ok" : "FAILED");
+    success = continued_ok && success;
+
+    // Continued at the last step of the finished run: one evaluation.
+    const int last = full_res.nsteps;
+    MolOpt again_opt = optimizer(25);
+    RecordingTarget<NearLinearBentTriatomicTarget> again{{}, &again_opt};
+    const OptimizationResults again_res =
+        again_opt.optimize_app(full_res.final_geometry, again, continue_at(full, last));
+    const bool again_ok = again_res.nsteps == last && again.evaluations == 1 &&
+                          (again_res.final_geometry.get_all_coords() - full_res.final_geometry.get_all_coords())
+                                  .absmax() == 0.0;
+    print("finished optimization continued at its last step: nsteps=", again_res.nsteps, "evaluations=",
+          again.evaluations, again_ok ? "ok" : "FAILED");
+    success = again_ok && success;
+
+    // Without its step before, the same point cannot test the energy change or
+    // the step: the optimizer moves on (a restart from nothing).
+    MolOpt blind_opt = optimizer(25);
+    RecordingTarget<NearLinearBentTriatomicTarget> blind{{}, &blind_opt};
+    OptimizationStart blind_start;
+    blind_start.step = last;
+    (void)blind_opt.optimize_app(full_res.final_geometry, blind, blind_start);
+    const bool blind_ok = blind.evaluations > 1;
+    print("the same point continued without its step before evaluates again:", blind.evaluations,
+          blind_ok ? "ok" : "FAILED");
+    success = blind_ok && success;
   }
 
   // 7. Molecule::nuclear_attraction_potential_derivative at r == 0 is finite

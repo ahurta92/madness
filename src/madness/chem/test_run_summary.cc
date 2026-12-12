@@ -561,6 +561,26 @@ int main() {
             ++failures;
         } else std::cout << "PASS  reused line\n";
     }
+    // A geometry optimization continued from a saved one (step 8.3b) says from
+    // which step, and lists only its own geometries; a new one says nothing.
+    {
+        using madness::iteration::summary_text::write_geometry_optimization;
+        json property = json::parse(R"json({
+          "followed": "ground_state", "converged": true, "converged_by": "gradient_precision", "steps": 1,
+          "final_energy": -7.987363097833, "max_gradient": 2.67e-06,
+          "values": [{"geometry": 3, "step": 1, "energy": -7.987363097833, "max_gradient": 2.67e-06,
+                      "updates": 0, "status": "complete", "continued_from_step": 1}]})json");
+        std::string continued, fresh;
+        std::vector<std::string> not_printed;
+        write_geometry_optimization(continued, property, not_printed);
+        property["values"][0].erase("continued_from_step");
+        write_geometry_optimization(fresh, property, not_printed);
+        const std::string line = "  continued from step 1 (geometry 3); earlier geometries are not listed\n";
+        if (continued.find(line) == std::string::npos || fresh.find("continued") != std::string::npos) {
+            std::cout << "FAIL  continued optimization:\n" << continued;
+            ++failures;
+        } else std::cout << "PASS  continued optimization\n";
+    }
     // Every line fits the page.
     for (const auto* input : {all_complete, unavailable_and_dropped, quadratic_two_photon_raman, derived_present,
                               unconverged, seeded}) {
