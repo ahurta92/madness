@@ -144,10 +144,10 @@ int main() {
   {
     // The line log (step 8.10).
     namespace dl=molresponse_v3::driven_log;
-    require(dl::short_id("fd:nuc_0_x@f0.00000")=="nuc_0_x" && dl::short_id("fd:dipole_x@f0.10000")=="dipole_x@0.1");
+    require(dl::short_id("fd:nuc_0_x@f0.00000")=="nuc_0_x" && dl::short_id("fd:dipole_x@f0.10000")=="dipole_x f0.100" && dl::label("dipole_x",0.1)=="dipole_x f0.100" && dl::label("dipole_x",0.0)=="dipole_x");
     require(dl::short_id("vbc:dipole_x__nuc_0_x@f0.00000_f0.00000")=="vbc:dipole_x__nuc_0_x");
     require(dl::group_of_prefix("[g3/6 host] ")==3 && dl::group_of_prefix("")==-1 && dl::subworld_tag(-1)=="" && dl::who("","dipole_x")=="dipole_x");
-    require(dl::level({1e-4,6})=="1e-4 k6" && dl::frequency(0.0)=="w=0");
+    require(dl::level({1e-4,6})=="1e-4 k6" && dl::frequency(0.0)=="freq 0");
     dl::Values v;v.bsh=4.9e-4;v.dens=2.3e-4;
     require(dl::iteration_line("g3","nuc_0_x",14,v,16.0,false,"met")==
             "g3 nuc_0_x  it 14  bsh 4.9e-04  dens 2.3e-04     16s  met");

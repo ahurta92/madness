@@ -56,11 +56,18 @@ inline std::string level(const it::Protocol& protocol) {
   if (const auto e = t.find("e-0"); e != std::string::npos) t.erase(e + 2, 1);
   return t + " k" + std::to_string(protocol.k);
 }
-/// "w=0", "w=0.1".
+/// "freq 0", "freq 0.1": the frequency of a static state on its start line.
 inline std::string frequency(double w) {
   char text[32];
   std::snprintf(text, sizeof text, "%g", w);
-  return std::string("w=") + text;
+  return std::string("freq ") + text;
+}
+/// A state's label: the bare name when static, "dipole_x f0.100" otherwise.
+inline std::string label(const std::string& name, double w) {
+  if (w == 0.0) return name;
+  char text[32];
+  std::snprintf(text, sizeof text, " f%.3f", w);
+  return name + text;
 }
 
 /// One iteration's two judged values, from the decision's checks.
@@ -212,8 +219,9 @@ inline std::string timing_line(const std::vector<std::pair<std::string, double>>
 }
 
 /// A scheduler node id as the log names the state: "fd:nuc_0_x@f0.00000" ->
-/// "nuc_0_x", "fd:dipole_x@f0.10000" -> "dipole_x@0.1",
-/// "vbc:dipole_x__nuc_0_x@f0.00000_f0.00000" -> "vbc:dipole_x__nuc_0_x".
+/// "nuc_0_x", "fd:dipole_x@f0.10000" -> "dipole_x f0.100",
+/// "vbc:dipole_x__nuc_0_x@f0.00000_f0.00000" -> "vbc:dipole_x__nuc_0_x",
+/// "vbc:dipole_x__dipole_y@f0.10000_f0.10000" -> "vbc:dipole_x__dipole_y f0.100_0.100".
 inline std::string short_id(std::string id) {
   if (id.rfind("fd:", 0) == 0) id.erase(0, 3);
   const auto at = id.find('@');
@@ -229,12 +237,12 @@ inline std::string short_id(std::string id) {
     try { w = std::stod(part.substr(1)); } catch (...) { return id; }
     if (w != 0.0) all_static = false;
     char text[32];
-    std::snprintf(text, sizeof text, "%g", w);
+    std::snprintf(text, sizeof text, "%.3f", w);
     frequencies += (frequencies.empty() ? "" : "_") + std::string(text);
     if (end == std::string::npos) break;
     start = end + 1;
   }
-  return all_static ? head : head + "@" + frequencies;
+  return all_static ? head : head + " f" + frequencies;
 }
 
 /// One row of a pass table.

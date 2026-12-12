@@ -389,8 +389,7 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
   // the state; the whole of this level's solve is the state's wall time.
   madness::iteration::ElapsedTimer<> state_timer;
   const std::string log_tag=driven_log::subworld_tag(driven_log::group_of_prefix(ctx.log_prefix));
-  const std::string log_state=detail_exec::is_static_freq(freq) ? pert.description()
-      : pert.description()+"@"+driven_log::frequency(freq).substr(2);
+  const std::string log_state=driven_log::label(pert.description(),detail_exec::is_static_freq(freq) ? 0.0 : freq);
   {
     auto& timing=ctx.shared_response->timing();
     timing.begin("protocol",{{"protocol",saved_state::records::protocol_record({thresh,default_k_for_thresh(thresh)})}});
@@ -585,8 +584,10 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
           if (line_log) {
             const bool last=last_decision.action!=it::Action::update;
             const std::string mark=last_values.met ? "met" : last && last_decision.reason=="iteration_limit" ? "limit" : "";
+            // "no response" only where a state ends a level that way, not on
+            // the zero guess's first evaluation.
             std::cout<<driven_log::iteration_line(log_tag,log_state,info.iteration,last_values,timing.seconds,
-                                                  last_no_response,mark)<<std::endl;
+                                                  last && last_no_response,mark)<<std::endl;
           }
           if (block_log)
             it::write_iteration_timing(std::cout,"response",info,timing);
@@ -1405,8 +1406,9 @@ public:
         solved_.insert(it.node->id + "|" + protocol_key_at(it.thresh));
 
       if (world.rank() == 0) {
-        madness::print("[CALC] run: wave of", (int)wave.size(),
-                       "protocol step(s): {", sig, "}");
+        if (madness::iteration::prints(policy_.verbosity, madness::iteration::Verbosity::debug))
+          madness::print("[CALC] run: wave of", (int)wave.size(),
+                         "protocol step(s): {", sig, "}");
         madness::print("PROTOCOL_START  pass=", pass, "  protocol_index=", pidx,
                        "  thresh=", wthresh, "  k=", wk,
                        "  items=", (int)wave.size());
