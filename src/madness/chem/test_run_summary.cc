@@ -175,11 +175,11 @@ Response (molresponse), level 1.0e-04 k 6
 
   run: complete_with_dropped_beta. 1 dropped.
 
-  * above target (driven states can pass under the scaled rule)
+  * above target: the state stopped without meeting it
 )text";
 
 // Quadratic response, two-photon absorption and Raman, with one driven value
-// above its target that the scaled rule still passed.
+// above its target (marked, with the note).
 const char* quadratic_two_photon_raman = R"json({
   "version": 6,
   "provenance": {"code_version": "0123456789abcdef0123456789abcdef01234567", "launched_at": "2026-11-26T03:04:05.000Z",
@@ -269,7 +269,7 @@ Response (molresponse), level 1.0e-06 k 8
 
   run: complete. Nothing dropped.
 
-  * above target (driven states can pass under the scaled rule)
+  * above target: the state stopped without meeting it
 )text";
 
 // Derived quantities present: a full polarizability, a full
@@ -426,7 +426,7 @@ Response (molresponse), level 1.0e-04 k 6
 
   run: unconverged (2 states). Nothing dropped.
 
-  * above target (driven states can pass under the scaled rule)
+  * above target: the state stopped without meeting it
 )text";
 
 // An excited set that started from a seed: each root's overlap with its seed

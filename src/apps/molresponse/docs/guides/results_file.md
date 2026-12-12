@@ -326,8 +326,9 @@ is written at every level.
 - Convergence values and targets are in scientific notation to three
   significant figures. A value above its target is marked `*`; a value
   with no target (an unwritten ground-state energy change) is never marked; one note at the
-  end of the section reads `* above target (driven states can pass under the
-  scaled rule)`.
+  end of the section reads `* above target: the state stopped without meeting it`
+  (every rule is value <= target, so a value above its target belongs to a state
+  that stopped at its iteration limit).
 - Values in hartree are printed to 8 decimals, response property values to 6
   decimals, other values to 6 significant figures, response frequencies to 5
   decimals as in the state folder names. A value below 1e-10 in magnitude

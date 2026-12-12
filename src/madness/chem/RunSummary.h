@@ -21,7 +21,7 @@ using json = nlohmann::json;
 inline constexpr std::size_t max_width = 100;
 inline constexpr double noise = 1e-10;
 inline constexpr const char* above_target_note =
-    "  * above target (driven states can pass under the scaled rule)";
+    "  * above target: the state stopped without meeting it";
 
 inline std::string printf_text(const char* format, double x) {
     char text[64];
