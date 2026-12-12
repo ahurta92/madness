@@ -394,6 +394,21 @@ public:
     if(const auto state=states.find(id);state!=states.end()) return state->second->level_summary();
     if(const auto node=second_order.find(id);node!=second_order.end())
       return json{{"outcome",node->second->reusable() ? "built" : "not built"}};
+    // An excited-state set: its evaluations at the saved level, the largest
+    // residual and density change over its roots.
+    if(const auto set=excited.find(id);set!=excited.end() && set->second->has_saved()) {
+      const auto& d=set->second->description();
+      json row{{"its",d.updates_at_protocol+1}};
+      const auto frame=set->second->saved_metrics();
+      for(const auto& [metric,key]:{std::pair{it::Metric::bsh_residual,"bsh"},std::pair{it::Metric::density_change,"dens"}})
+        for(const auto& root:frame.states)
+          if(const auto found=root.metrics.find(metric);
+             found!=root.metrics.end() && found->second.status==it::Availability::measured)
+            row[key]=std::max(row.value(key,0.0),*found->second.value);
+      row["outcome"]=set->second->reused() ? "reused" : set->second->complete() ? "met"
+                     : d.level_finished ? "next level" : "not met";
+      return row;
+    }
     return json();
   }
   void set_properties(const json& properties) {properties_.update(properties);}

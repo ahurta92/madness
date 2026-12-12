@@ -714,7 +714,8 @@ NodeResult solve_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) 
     // state's; the full block at debug.
     const bool line_log=world.rank()==0 && it::prints(ctx.verbosity,it::Verbosity::progress);
     const bool block_log=world.rank()==0 && it::prints(ctx.verbosity,it::Verbosity::debug);
-    const std::string log_tag=driven_log::subworld_tag(-1),log_state=binding.info().task_id;
+    // The set's node id, as the pass table names it ("es:full_n2").
+    const std::string log_tag=driven_log::subworld_tag(-1),log_state=es_node_id(std::is_same_v<Type,TDA>,n_roots);
     const std::size_t level_limit=binding.controls().max_updates;
     const std::size_t earlier_updates=binding.previous_updates();
     const bool resumed_here=earlier_updates>0;
