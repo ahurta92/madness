@@ -11,7 +11,7 @@ replaced, not merged.
 
 ```json
 {
-  "version": 7,
+  "version": 8,
   "provenance": {
     "code_version": "<git commit the program was built from>",
     "launched_at": "2026-11-25T09:12:03.512Z",
@@ -37,7 +37,8 @@ archives, and HDF5 is not available
 the ground state used GTH pseudopotentials: the data file read (its resolved
 path) and the functional the file says it was fitted for (the `functional`
 attribute of its `<name>` element), or `not recorded` when the file does not
-say. Version 7 added these two keys.
+say. Version 7 added these two keys. Version 8 added the ground-state property
+`geometry_optimization` and the seed kind `previous_geometry`.
 
 ## One entry
 
@@ -224,6 +225,7 @@ Which states a value used follows from what it is:
 | Property | Item per | Identifying keys | States its convergence covers |
 |---|---|---|---|
 | `total_energy`, `orbital_energies`, `energy_components`, `dispersion_energy`, `dipole`, `gradient`, `populations` | (one value) | | the ground state (written once, on the entry) |
+| `geometry_optimization` | geometry solved | `geometry` | the ground state at the final geometry (the entry's); each item's energy is that geometry's, whose state the next geometry replaced |
 | `polarizability` | frequency | `frequency` | the dipole states at that frequency |
 | `hyperpolarizability` | frequency pair | `frequency_b`, `frequency_c` | for each component ABC: the A state at ω_B + ω_C, the B and C states, and the second-order source |
 | `polarizability_gradient` | laser frequency | `frequency` | as β; components are keyed by nuclear coordinate, then dipole pair |
@@ -231,6 +233,58 @@ Which states a value used follows from what it is:
 | `two_photon_absorption` | root | `root`, `energy`, `frequency` | the root and the three dipole states at `frequency` (half the root's energy) |
 | `vibrational_analysis` | (one value) | | the static nuclear-displacement states; `value` holds `hessian`, `frequencies`, `normal_modes`, `reduced_mass` |
 | `raman_spectrum` | laser frequency | `frequency` | the Hessian's states and that frequency's polarizability-gradient states; `value` is the list of mode rows |
+
+A geometry optimization (`madqc --optimize --wf=scf`) writes the ground-state
+entry of its final geometry, with the `gradient` there, and one more property,
+`geometry_optimization`. Its `values` hold one item per geometry the ground
+state was solved at, in order: `geometry` (from 1), `step` (the optimizer
+iteration, from 0, at a geometry where the optimizer took the gradient; absent
+for a line-search point, which needs only the energy), `energy`, `max_gradient`
+(the largest component of the gradient the optimizer tests, with translations
+and rotations projected out; present with `step`) and `updates` (the
+ground-state updates that geometry used, 0 for a reused saved state). Beside
+them: `followed` (`ground_state`: the energy and gradient the optimization
+followed), `converged`, `steps` (the optimizer's step count), `final_energy`,
+`max_gradient` (at the last step), `final_geometry` (bohr, in the molecule's
+JSON form), and `criteria`: for each of `energy_change`, `max_step` and
+`max_gradient` its `target`, the value `reached` at the last step (the change
+from the step before; absent at the first step, where the optimizer does not
+test it) and whether it was `met`. The optimizer also stops when the gradient
+is below its assumed precision (`gradient_precision`); `converged_by` says
+which rule stopped it (`criteria` or `gradient_precision`). An optimization that
+reached `maxiter` (also given) without converging is `partial`, with the reason
+under `availability.converged`, and `summary.txt` lists it under `NOT
+COMPLETE`.
+
+```json
+"geometry_optimization": {
+  "value_type": "real",
+  "units": {"energy": "hartree", "max_gradient": "hartree/bohr", "final_geometry": "bohr"},
+  "followed": "ground_state",
+  "converged": true,
+  "converged_by": "gradient_precision",
+  "steps": 1,
+  "criteria": {"energy_change": {"target": 2e-06, "reached": 8.71e-06, "met": false},
+               "max_step": {"target": 0.001, "reached": 0.00823, "met": false},
+               "max_gradient": {"target": 0.0001, "reached": 2.67e-06, "met": true}},
+  "gradient_precision": 1e-05,
+  "maxiter": 10,
+  "final_energy": -7.98736310,
+  "max_gradient": 2.67e-06,
+  "final_geometry": {"symbols": ["Li", "H"], "geometry": [[0.0, 0.0, 0.75427], [0.0, 0.0, -2.27927]], ...},
+  "values": [
+    {"geometry": 1, "step": 0, "energy": -7.98735438, "max_gradient": 0.00103, "updates": 8, "status": "complete"},
+    {"geometry": 2, "energy": -7.98735828, "updates": 8, "status": "complete"},
+    {"geometry": 3, "step": 1, "energy": -7.98736310, "max_gradient": 2.67e-06, "updates": 8, "status": "complete"}
+  ],
+  "status": "complete"
+}
+```
+
+The entry's `start` is that of the final geometry: `{"from": "seed", "seed":
+{"kind": "previous_geometry", "folder": "states/ground_state", "geometry": n}}`
+from the second geometry on, where `n` is the geometry the orbitals were solved
+at (they are re-expanded in the minimal AO basis on the moved atoms).
 
 The ground entry's `orbital_energies` also says which energies are occupied,
 `"occupied": {"alpha": n}` (and `beta` when there are beta energies), and
@@ -349,6 +403,11 @@ is written at every level.
 - The Hessian, normal modes, transition quadrupoles, polarizability-gradient
   components and anything else too large for a table are named on one
   `not printed (see results.json)` line.
+- A geometry optimization prints a block under the ground state: its steps,
+  whether it converged (and by which rule), the final energy, the largest
+  gradient, a table of the three criteria at the last step, and one row per
+  geometry solved (`geometry`, `step`, `energy`, `max_gradient`, `updates`). The
+  final geometry is named on the `not printed` line.
 - An excited-state set that started from a seed has one more column,
   `seed overlap` (`seed_match.seed_overlap`).
 - Derived quantities print under their table, one line each: in the table as

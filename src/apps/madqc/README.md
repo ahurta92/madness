@@ -22,15 +22,36 @@ Prefer the tested decks in [src/examples/qc](../../examples/qc/README.md).
 `--workflow`, `--wf` and `--w` select the same workflows, in that precedence
 order. Supported workflows are `scf`, `nemo`, `response`, `cis`, `oep`, `mp2` and
 `cc2`; the last two require a GENTENSOR build. `--optimize` applies to `scf` and
-`nemo`. Optimizer restart/replacement is deferred.
+`nemo`.
 
-**Geometry optimization of the ground state through madqc (`--optimize
---wf=scf`) does not work in this version:** it stops at the second geometry with
-`SCF model differs from the saved state`. The fix is planned after the release.
-`--optimize --wf=nemo` works. **Pseudopotentials run for the ground state
-only** (`--wf=scf`, see below); every other workflow on them is refused at input
-time. Both, and a shutdown hang at `MAD_NUM_THREADS=0`, are described in
-[KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+**Geometry optimization of the ground state** (`--optimize --wf=scf`) runs in
+the shared run folder, like `--wf=scf`. Every geometry runs the ground state in
+`states/ground_state/`. The first starts as a plain `--wf=scf` run does (its
+saved state, a named seed, or the guess). Each later geometry starts from the
+previous geometry's orbitals, re-expanded in the minimal AO basis on the moved
+atoms, at the first protocol level (as upstream MADNESS does); its `start` in
+`results.json` reads `{"from": "seed", "seed": {"kind": "previous_geometry",
+...}}`. Each geometry's save replaces the last, so the finished folder is the
+point of the final geometry. The run reports in `results.json`: the ground-state
+entry at the final geometry, with its gradient, and one property,
+`geometry_optimization` (one item per geometry solved, the final geometry, and
+whether the optimization converged against which criteria; see
+`src/apps/molresponse/docs/guides/results_file.md`). It writes no
+`calc_info.json`. Two launches are refused and write nothing: an optimization
+in a folder that holds saved states of other kinds (`states/response/`,
+`states/virtuals/`), which belong to the input geometry; and an optimization
+whose folder already holds the final geometry of an earlier optimization at
+another geometry than the input's. The folder's saved state cannot be reused by
+an ordinary `--wf=scf` run of the optimized geometry: its model keeps values
+derived from the input geometry (the box size `l` and the molecule's point
+group), which such an input derives afresh, so the restart rule refuses it as
+another model. An interrupted optimization starts again from the input
+geometry. `--optimize --wf=nemo`
+keeps its own layout (`task_0/`, `calc_info.json`).
+
+**Pseudopotentials run for the ground state only** (`--wf=scf`, see below);
+every other workflow on them is refused at input time. This, and a shutdown hang
+at `MAD_NUM_THREADS=0`, are described in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ### Pseudopotentials
 
@@ -379,7 +400,8 @@ There is no `he-alpha.calc_info.json`: a workflow of ground state and response
 writes none, and `analysis/ground_state/` holds no `moldft.calc_info.json`.
 `<prefix>.calc_info.json` is written only by a workflow that includes an
 application with no `results.json` entry (nemo, cis, cc2, mp2, oep,
-`--optimize`); `results_json_applications()` in
+`--optimize --wf=nemo`); `--optimize --wf=scf` writes results.json only.
+`results_json_applications()` in
 `src/madness/chem/Applications.hpp` lists the applications that have one.
 A run folder written before this change keeps its old `<prefix>.calc_info.json`
 and `analysis/ground_state/moldft.calc_info.json`. A rerun neither updates nor
@@ -390,7 +412,7 @@ The same ground-state location is used by `--wf=scf`, so adding response keeps
 its existing SCF work. `results.json` reflects the calculations published so
 far. Restart qualification reads each node's description.json; analysis files
 are diagnostics.
-Optimizer and engines awaiting adoption retain their existing workflow layout.
+The nemo optimizer and engines awaiting adoption retain their existing workflow layout.
 
 Previous development runs under `task_0/moldft` are rejected before writing.
 A run folder written by an older version, one with a `checkpoints/` folder, is

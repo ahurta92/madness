@@ -83,33 +83,6 @@ says which. Then lift the refusal for the ground state,
 check a restart from an HDF5 node against a native one, and only then do the
 same for the response nodes.
 
-## Geometry optimization of the ground state
-
-**What fails.** `madqc --optimize --wf=scf` stops at the second geometry with
-
-```text
-checkpoint record: SCF model differs from the saved state; use a new output prefix or an explicit seed
-```
-
-The three qctest cases `scf_lih_optimize`, `scf_lih_optimize_tight` and
-`scf_h2o_lda_optimize` fail this way and are registered as expected to fail.
-`--optimize --wf=nemo` works.
-
-**Why.** Every geometry of the optimization runs the ground state in the same
-run folder, so the second geometry finds the first one's saved state in
-`states/ground_state/`. `SCFCheckpoint::plan` (`src/madness/chem/SCFCheckpoint.cc`)
-refuses a saved state whose model differs from the request. The model
-(`scf_model_settings`, `src/madness/chem/SCFScientificSettings.cc`) includes
-the molecule, and the geometry has changed. The optimizer re-enters the ground
-state through `OptimizeDriver` (`src/madness/chem/Drivers.hpp`).
-
-**What to try first.** Make the optimizer, not the restart rules, handle the
-new geometry: at each new geometry, set the saved state aside (the
-`restart none` path) and start from the previous geometry's orbitals as an
-explicit seed, so the lineage says where they came from. Another option is one
-node folder per geometry step. Either way, `SCFCheckpoint::plan` keeps refusing
-a different model for an ordinary restart.
-
 ## A single-threaded run hangs at shutdown
 
 **What fails.** With `MAD_NUM_THREADS=0`, a run writes all of its output and

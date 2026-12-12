@@ -67,6 +67,14 @@ inside the driver: for the optimizer that is only the target
 (`MolecularEnergy` wraps an SCF, `Nemo` is already an
 `OptimizationTargetInterface`) and the SCF-only protocol preparation.
 
+`madqc --optimize --wf=scf` is the exception: it runs in the shared run folder
+through the ground-state application (`SCFApplication<moldft_lib>` with
+`set_geometry_optimization`, in `src/madness/chem/Applications.hpp`), so it
+reports in `results.json` like `--wf=scf`. There the energy and gradient at a
+geometry come from one class, `GroundStateGeometry`, the only source MolOpt
+calls; each new geometry seeds the shared ground state from the previous one
+(`run_scf` with a `PreviousGeometrySeed`, `src/madness/chem/SCFRun.h`).
+
 ## Workflow Design Rules
 
 1. Keep orchestration in `WorkflowDriver.hpp` and `WorkflowBuilders.hpp`; keep algorithm code in libraries/applications.

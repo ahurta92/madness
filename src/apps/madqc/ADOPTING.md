@@ -308,7 +308,7 @@ convergence values are illustrative):
 
 ```json
 {
-  "version": 7,
+  "version": 8,
   "provenance": {"code_version": "...", "launched_at": "...", "mpi_processes": 4, ...},
   "calculations": [
     {

@@ -104,10 +104,12 @@ timeout on an 8-core laptop. Its `run.sh` therefore sets the per-rank worker cou
 from `MPI_WORKERS` rather than inheriting `MAD_NUM_THREADS`, which by convention
 means *per job*, not per rank.
 
-**Known failure in this version:** `scf_lih_optimize`, `scf_lih_optimize_tight`
-and `scf_h2o_lda_optimize` stop at the second geometry with `SCF model differs
-from the saved state`; they are registered as expected failures (`WILL_FAIL`)
-until the fix planned after the release. `nemo_lih_optimize` works.
+The three `scf_*_optimize` cases run in the shared run folder and read
+`results.json` (the ground-state entry and its `geometry_optimization`
+property). Their `reference/<case>.results.json` holds only the values their
+checks read, transcribed from the `calc_info.json` references they had before
+the optimizer moved into the shared folder (`transcribed_from` says so); it is
+not a full run. `nemo_lih_optimize` reads `calc_info.json`.
 
 The four optimization cases all use `--optimize --wf=<scf|nemo>`, which since the
 in-SCF `dft gopt` form was removed is the only way to optimize a geometry.
@@ -145,7 +147,7 @@ usual 1e-5: the frozen-wavefunction answer is off by only 9e-6.
 
 `scf_lih_optimize_tight` is the case that detects a broken gradient projection,
 and the key it leans on is behavioral rather than energetic:
-`optimization_results.max_gradient`. MolOpt projects translations and rotations
+`geometry_optimization.max_gradient` (results.json). MolOpt projects translations and rotations
 out of the gradient before testing convergence; drop that projection and the raw
 net force (1.6e-4 here, an identical dE/dz on both atoms) never reaches `gtol`,
 so the run burns every cycle at a geometry that stopped moving — while the energy
@@ -174,7 +176,7 @@ scf_h2o_hf/
   reference/scf_h2o_hf.out            what a correct run looks like -- never compared
 ```
 
-A case of another workflow (nemo, cis, cc2, mp2, oep, `--optimize`) has
+A case of another workflow (nemo, cis, cc2, mp2, oep, `--optimize --wf=nemo`) has
 `reference/<case>.calc_info.json` in place of the `results.json` reference:
 a case keeps a reference for each file its checks read, and no other.
 
@@ -186,8 +188,8 @@ the convention.
 
 **`<prefix>.calc_info.json` is written only by a workflow that includes an
 application with no `results.json` entry** (nemo, cis, cc2, mp2, oep,
-`--optimize`), and then in full. A workflow of ground state and response only
-(`--wf=scf`, `--wf=response`) writes none; the applications with an entry are
+`--optimize --wf=nemo`), and then in full. A workflow of ground state and response only
+(`--wf=scf`, `--optimize --wf=scf`, `--wf=response`) writes none; the applications with an entry are
 listed in one place, `results_json_applications()` in
 `src/madness/chem/Applications.hpp`.
 
@@ -217,7 +219,7 @@ result keys carry the meaningful results:
 compared with `reference/<case>.results.json`; `"calc_info"`, the default, is
 `<prefix>.calc_info.json`, compared with `reference/<case>.calc_info.json`. The
 scf and response cases read only `results.json` (those runs write no
-`calc_info.json`); the other workflows (nemo, cis, cc2, mp2, oep, `--optimize`)
+`calc_info.json`); the other workflows (nemo, cis, cc2, mp2, oep, `--optimize --wf=nemo`)
 write no `results.json` yet and read `calc_info.json`. A case needs only the
 files its checks name: the runner neither expects nor compares the others.
 
