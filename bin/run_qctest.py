@@ -25,10 +25,11 @@ its results (for example a response stopped at its iteration limit): the checks
 run as usual, and the case passes only if madqc also exited non-zero. A case
 whose checks all use "equals", "min" or "max" needs no reference file.
 
-A ground-state or response run (madqc --wf=scf / --wf=response) writes
-results.json and no calc_info.json, so its case has no calc_info reference and
-its checks read results. calc_info.json is written, and read, only for the other
-applications (nemo, cis, cc2, mp2, oep, geometry optimization). A case needs the
+A ground-state or response run (madqc --wf=scf / --optimize --wf=scf /
+--wf=response) writes results.json and no calc_info.json, so its case has no
+calc_info reference and its checks read results. calc_info.json is written, and
+read, only for the other applications (nemo, cis, cc2, mp2, oep, and
+--optimize --wf=nemo). A case needs the
 files its checks name, and no other.
 
 The case is copied into the current working directory and run there, so the

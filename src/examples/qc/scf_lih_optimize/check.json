@@ -1,12 +1,12 @@
 {
-  "description": "Geometry optimization of LiH as its own task (--optimize --wf=scf, moldft reference)",
+  "description": "Geometry optimization of LiH (--optimize --wf=scf, moldft reference)",
   "checks": [
-    {"key": ["tasks", 0, "optimization_results", "final_energy"], "tol": 1e-6},
-    {"key": ["tasks", 0, "optimization_results", "max_gradient"], "max": 1e-4},
-    {"key": ["tasks", 0, "optimization_results", "final_geometry", "geometry", 0, 2], "tol": 1e-3},
-    {"key": ["tasks", 0, "optimization_results", "final_geometry", "geometry", 1, 2], "tol": 1e-3},
-    {"key": ["tasks", 0, "properties", "energy"], "tol": 1e-6},
-    {"key": ["tasks", 0, "metadata", "method"], "tol": 0},
-    {"key": ["tasks", 0, "model"], "tol": 0}
+    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "geometry_optimization", "final_energy"], "file": "results", "tol": 1e-06},
+    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "geometry_optimization", "max_gradient"], "file": "results", "max": 0.0001},
+    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "geometry_optimization", "final_geometry", "geometry", 0, 2], "file": "results", "tol": 0.001},
+    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "geometry_optimization", "final_geometry", "geometry", 1, 2], "file": "results", "tol": 0.001},
+    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "total_energy", "value"], "file": "results", "tol": 1e-06},
+    {"key": ["calculations", {"calculation_id": "ground_state"}, "application"], "file": "results", "equals": "moldft"},
+    {"key": ["calculations", {"calculation_id": "ground_state"}, "properties", "geometry_optimization", "followed"], "file": "results", "equals": "ground_state"}
   ]
 }

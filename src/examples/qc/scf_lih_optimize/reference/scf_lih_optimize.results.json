@@ -1,0 +1,39 @@
+{
+  "version": 8,
+  "transcribed_from": "scf_lih_optimize.calc_info.json (the values its checks read; not a run of this version)",
+  "calculations": [
+    {
+      "calculation_id": "ground_state",
+      "application": "moldft",
+      "properties": {
+        "total_energy": {
+          "value": -7.98736303586312
+        },
+        "geometry_optimization": {
+          "followed": "ground_state",
+          "final_energy": -7.98736303586312,
+          "max_gradient": 4.043151019261917e-07,
+          "steps": 2,
+          "final_geometry": {
+            "geometry": [
+              [
+                5.824007517484914e-20,
+                -1.9850927143598614e-19,
+                0.7550380927690868
+              ],
+              [
+                4.1747741849825067e-19,
+                -1.4082808869768535e-18,
+                -2.2800380927690873
+              ]
+            ],
+            "symbols": [
+              "Li",
+              "H"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
