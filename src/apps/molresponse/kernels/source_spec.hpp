@@ -63,6 +63,9 @@
 //   sign                      the ± in front of the whole move.
 // ===========================================================================
 
+#include <chrono>
+#include <map>
+#include <string>
 #include "tags.hpp"
 #include "tda.hpp"           // ResponseGroundState
 #include "two_electron.hpp"  // two_electron::{ExchangePair, apply_gamma_raw}
@@ -160,6 +163,11 @@ struct SourceEntry {
 
   /// Mode::Apply only: project the result onto the virtual space (Q̂).
   bool project_Q = false;
+
+  /// The term family this entry belongs to (for example "B", "F", "D",
+  /// "1e" of the quadratic source); names the entry's share of the time
+  /// when assemble_source is asked for it. Empty: "other".
+  std::string label;
 };
 
 /// One output channel (e.g. the X or Y block of V^{BC}, or P or Q of the 2PA
@@ -253,9 +261,12 @@ eval_fock_action(madness::World &world, const ResponseGroundState &g0,
 /// path can reproduce its bespoke builder's truncation sequence exactly).
 /// The Coulomb cache is shared across channels: a density Function reused
 /// between entries (same underlying impl) is convolved once.
+/// With `seconds`, each entry ends with a fence and its wall time is added
+/// to seconds[label] (step 8.10: the second-order timing by term).
 inline std::vector<vecfuncT>
 assemble_source(madness::World &world, const ResponseGroundState &g0,
-                const std::vector<SourceSpec> &channels) {
+                const std::vector<SourceSpec> &channels,
+                std::map<std::string, double> *seconds = nullptr) {
   using namespace madness;
   std::map<const void *, real_function_3d> jcache;
   std::vector<vecfuncT> out;
@@ -263,6 +274,7 @@ assemble_source(madness::World &world, const ResponseGroundState &g0,
   for (const auto &spec : channels) {
     vecfuncT acc;
     for (const auto &e : spec.entries) {
+      const auto start = std::chrono::steady_clock::now();
       vecfuncT val = detail::eval_fock_action(world, g0, e, jcache);
       vecfuncT term;
       if (e.mode == SourceEntry::Mode::Apply) {
@@ -280,6 +292,11 @@ assemble_source(madness::World &world, const ResponseGroundState &g0,
         acc = zero_functions_compressed<double, 3>(
             world, static_cast<int>(term.size()));
       gaxpy(world, 1.0, acc, e.sign, term);
+      if (seconds) {
+        world.gop.fence();
+        (*seconds)[e.label.empty() ? std::string("other") : e.label] +=
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+      }
     }
     out.push_back(std::move(acc));
   }

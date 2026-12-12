@@ -1015,19 +1015,42 @@ solve_vbc_closed_shell(ExecutorContext &ctx, const CalcNode &node, double thresh
     return NodeResult{/*converged=*/false, /*reached_protocol_key=*/"", {}};
   }
 
+  // Step 8.10: the build split into its steps, each ended by a fence: the
+  // response ground-state kernel, the two perturbation operators, then in
+  // quadratic_source the pair densities, each term family (B, F, D, 1e) and
+  // the truncation. In timings.json under build_source, and on the done line.
+  const double prepare_seconds=state_timer.seconds();
+  madness::iteration::ElapsedTimer<> step_timer;
   session.timing().end();session.timing().begin("build_source");
+  session.timing().begin("response_ground_state");
   const double c_xc = gs.hf_exchange_coefficient();
   const double lo   = gs.params().lo();
   auto g0 = build_response_ground_state_closed_shell(world, gs, c_xc, lo);
+  world.gop.fence();
+  session.timing().end();
+  const double kernel_seconds=step_timer.lap();
 
   // Raw one-electron perturbation operators for B and C (dipole only for now).
   // Generic per-kind operator (dipole -> r, nuclear -> dV/dQ) so a VBC pair can
   // mix types (Raman = dipole x nuclear).
+  session.timing().begin("perturbation_operators");
   auto VB_op = perturbation_operator(world, gs, node.pert);
   auto VC_op = perturbation_operator(world, gs, node.pert_c);
+  world.gop.fence();
+  session.timing().end();
+  const double operator_seconds=step_timer.lap();
 
   // The (P,Q) builder sums the two photon orderings in one call.
-  auto vbc_src = tpa::quadratic_source(world, g0, *B, *C, VB_op, VC_op);
+  std::map<std::string,double> term_seconds;
+  auto vbc_src = tpa::quadratic_source(world, g0, *B, *C, VB_op, VC_op, &term_seconds);
+  const double source_seconds=step_timer.lap();
+  // The pieces in the order they run; "other" holds unlabelled entries.
+  const std::vector<std::pair<std::string,std::string>> pieces{
+      {"densities","pair_densities"},{"B","term_B"},{"F","term_F"},{"D","term_D"},{"1e","term_1e"},
+      {"other","term_other"},{"truncate","truncate"}};
+  for (const auto& [key,name]:pieces)
+    if (const auto found=term_seconds.find(key);found!=term_seconds.end())
+      session.timing().append({{"name",name},{"seconds",found->second}});
   if (block_log)
     madness::print(ctx.log_prefix, "[CALC] solve_vbc: source =",
                    "tpa::quadratic_source (P,Q)");
@@ -1036,6 +1059,7 @@ solve_vbc_closed_shell(ExecutorContext &ctx, const CalcNode &node, double thresh
     vbc_src.save(world,native_archive_name((directory/"response").string()),IoBackend::Native);
   });
   session.timing().end();session.timing().end();session.publish_timings();
+  const double save_seconds=step_timer.lap();
 
   if (block_log) {
     if (ctx.log_prefix.empty())
@@ -1044,8 +1068,23 @@ solve_vbc_closed_shell(ExecutorContext &ctx, const CalcNode &node, double thresh
       madness::print(ctx.log_prefix, "[CALC] solve_vbc: built", node.id, "at",
                      protocol_key());
   }
-  if (line_log)
-    std::cout<<driven_log::done_line(log_tag,log_state,0,state_timer.seconds(),"built")<<std::endl;
+  if (line_log) {
+    const double wall=state_timer.seconds();
+    std::cout<<driven_log::done_line(log_tag,log_state,0,wall,"built")<<'\n';
+    if (madness::iteration::prints(ctx.verbosity,madness::iteration::Verbosity::breakdown)) {
+      std::vector<std::pair<std::string,double>> parts{{"prepare",prepare_seconds},{"kernel",kernel_seconds},
+                                                       {"operators",operator_seconds}};
+      double counted=0.0;
+      for (const auto& [key,name]:pieces)
+        if (const auto found=term_seconds.find(key);found!=term_seconds.end()) {
+          parts.emplace_back(key,found->second);counted+=found->second;
+        }
+      parts.emplace_back("save",save_seconds);
+      parts.emplace_back("other",std::max(0.0,wall-prepare_seconds-kernel_seconds-operator_seconds-counted-save_seconds));
+      std::cout<<driven_log::timing_line(parts)<<'\n';
+    }
+    std::cout.flush();
+  }
   return NodeResult{/*converged=*/true, protocol_key(), {}};
 }
 

@@ -150,9 +150,12 @@ inline std::string outcome(const it::Decision& decision, std::size_t limit) {
 inline std::string done_line(const std::string& tag, const std::string& state, std::size_t evaluations,
                              double seconds, const std::string& outcome, const std::string& note = {},
                              std::optional<std::size_t> this_launch = std::nullopt) {
-  std::string line = "done   " + who(tag, state) + "  " + std::to_string(evaluations) + " its" +
-                     (this_launch ? " (" + std::to_string(*this_launch) + " this launch)" : std::string()) + "  " +
-                     secs(seconds) + "  " + outcome;
+  // A state built, not iterated (or reused untouched) has no count.
+  std::string line = "done   " + who(tag, state) + "  ";
+  if (evaluations > 0)
+    line += std::to_string(evaluations) + " its" +
+            (this_launch ? " (" + std::to_string(*this_launch) + " this launch)" : std::string()) + "  ";
+  line += secs(seconds) + "  " + outcome;
   if (!note.empty()) line += "  (" + note + ")";
   return line;
 }

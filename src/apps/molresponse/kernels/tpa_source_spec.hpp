@@ -140,6 +140,13 @@ tpa_pq_spec(madness::World &world, const ResponseGroundState &g0,
   rho_C.scale(2.0);
 
   source_spec::SourceSpec P, Q;
+  // Each family's entries carry its name (the timing of a second-order state).
+  std::size_t p0 = 0, q0 = 0;
+  const auto family = [&](const char *label) {
+    for (std::size_t i = p0; i < P.entries.size(); ++i) P.entries[i].label = label;
+    for (std::size_t i = q0; i < Q.entries.size(); ++i) Q.entries[i].label = label;
+    p0 = P.entries.size(); q0 = Q.entries.size();
+  };
 
   // --- family B:  Σ_k x^C_k F̄^B_kp  -  g'[γ^{B†}] x^C  (P);  conjugate (Q)
   P.entries.push_back(occupied_matrix_entry(rho_B, {{xb, phi}, {phi, yb}},
@@ -153,6 +160,7 @@ tpa_pq_spec(madness::World &world, const ResponseGroundState &g0,
                                             phi, yc, +1.0,
                                             /*transpose=*/true));
 
+  family("B");
   // --- family F:  -g'[D^{BC}] φ  (P)  /  -g'[D^{BC†}] φ  (Q), leg by leg
   P.entries.push_back(apply_entry(rho_cb, {{yb, xc}},  phi, -1.0, false));
   P.entries.push_back(apply_entry(rho_z1, {{phi, z1}}, phi, +1.0, false));
@@ -163,6 +171,7 @@ tpa_pq_spec(madness::World &world, const ResponseGroundState &g0,
   Q.entries.push_back(apply_entry(rho_bc, {{xb, yc}},  phi, -1.0, false));
   Q.entries.push_back(apply_entry(rho_z2, {{phi, z2}}, phi, +1.0, false));
 
+  family("F");
   // --- family D:  -g'[γ^{C†}] x^B + Σ_k x^B_k G^C_kp  (P);  conjugate (Q)
   P.entries.push_back(apply_entry(rho_C, {{phi, xc}, {yc, phi}},
                                   xb, -1.0, false));
@@ -175,6 +184,7 @@ tpa_pq_spec(madness::World &world, const ResponseGroundState &g0,
                                             phi, yb, +1.0,
                                             /*transpose=*/false));
 
+  family("D");
   // --- family 1e (optional): -Q̂ v x + Σ_k x_k <φ|v|φ>_kp, both orderings —
   // exactly tpa_moment_residue_1e's half(b,c) + half(c,b).
   if (VB_op.is_initialized()) {
@@ -193,6 +203,7 @@ tpa_pq_spec(madness::World &world, const ResponseGroundState &g0,
     Q.entries.push_back(occupied_matrix_entry({}, {}, phi, yb, +1.0,
                                               false, VC_op));
   }
+  family("1e");
 
   return {std::move(P), std::move(Q)};
 }
@@ -296,7 +307,8 @@ quadratic_source(madness::World &world, const ResponseGroundState &g0,
                  const ResponseStateXY<ClosedShell> &B,
                  const ResponseStateXY<ClosedShell> &C,
                  const madness::real_function_3d &VB_op,
-                 const madness::real_function_3d &VC_op);
+                 const madness::real_function_3d &VC_op,
+                 std::map<std::string, double> *seconds = nullptr);
 
 /// Evaluate the (P,Q) spec into a response-shaped pair (x_alpha = P,
 /// y_alpha = Q), truncated. With VB_op/VC_op supplied this is the FULL
@@ -308,14 +320,28 @@ assemble_tpa_pq(madness::World &world, const ResponseGroundState &g0,
                 const ResponseStateXY<ClosedShell> &B,
                 const ResponseStateXY<ClosedShell> &C,
                 const madness::real_function_3d &VB_op = {},
-                const madness::real_function_3d &VC_op = {}) {
-  auto pq = source_spec::assemble_source(
-      world, g0, tpa_pq_spec(world, g0, B, C, VB_op, VC_op));
+                const madness::real_function_3d &VC_op = {},
+                std::map<std::string, double> *seconds = nullptr) {
+  // With `seconds`: the pair densities (building the spec), each term
+  // family (assemble_source) and the truncation, each ended by a fence.
+  const auto lap = [&](const char *name, std::chrono::steady_clock::time_point &start) {
+    if (!seconds) return;
+    world.gop.fence();
+    const auto now = std::chrono::steady_clock::now();
+    (*seconds)[name] += std::chrono::duration<double>(now - start).count();
+    start = now;
+  };
+  auto start = std::chrono::steady_clock::now();
+  auto spec = tpa_pq_spec(world, g0, B, C, VB_op, VC_op);
+  lap("densities", start);
+  auto pq = source_spec::assemble_source(world, g0, spec, seconds);
+  start = std::chrono::steady_clock::now();
   ResponseStateXY<ClosedShell> out;
   out.x_alpha = std::move(pq[0]);
   out.y_alpha = std::move(pq[1]);
   truncate(world, out.x_alpha);
   truncate(world, out.y_alpha);
+  lap("truncate", start);
   return out;
 }
 
@@ -324,8 +350,9 @@ quadratic_source(madness::World &world, const ResponseGroundState &g0,
                  const ResponseStateXY<ClosedShell> &B,
                  const ResponseStateXY<ClosedShell> &C,
                  const madness::real_function_3d &VB_op,
-                 const madness::real_function_3d &VC_op) {
-  return assemble_tpa_pq(world, g0, B, C, VB_op, VC_op);
+                 const madness::real_function_3d &VC_op,
+                 std::map<std::string, double> *seconds) {
+  return assemble_tpa_pq(world, g0, B, C, VB_op, VC_op, seconds);
 }
 
 } // namespace molresponse_v3::tpa
