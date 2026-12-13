@@ -511,6 +511,10 @@ NodeResult solve_fd_protocol(ExecutorContext &ctx, const Perturbation &pert,
   const std::size_t level_limit=binding.controls().max_updates;
   const std::size_t earlier_updates=binding.previous_updates();
   const bool resumed_here=binding.has_node() && binding.description().protocol==binding.controls().protocol;
+  // Why a saved state that exists is not restarted from: only a guess, or
+  // its folder holds no save.
+  if (!binding.start_note().empty())
+    log_source+=binding.has_saved() ? ", "+binding.start_note() : " ("+binding.start_note()+")";
   if (line_log && !binding.reusable())
     // The label already carries a nonzero frequency ("dipole_x@0.1").
     for (const auto& line:driven_log::start_lines(log_tag,log_state,
@@ -720,7 +724,10 @@ NodeResult solve_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) 
     const std::size_t earlier_updates=binding.previous_updates();
     const bool resumed_here=earlier_updates>0;
     if(line_log) {
-      const std::string source=binding.has_saved() ? "saved state" : imported_seed ? "seed "+imported_seed->shown() : "guess";
+      std::string source=binding.has_saved() ? "saved state" : imported_seed ? "seed "+imported_seed->shown() : "guess";
+      // Why the saved set is not restarted from as it is, when it exists.
+      if(!binding.start_note().empty())
+        source+=binding.has_saved() ? ", "+binding.start_note() : " ("+binding.start_note()+")";
       for(const auto& line:driven_log::start_lines(log_tag,log_state,std::nullopt,binding.controls(),source,
                                                    level_limit,binding.final_level(),/*relative_bsh=*/false))
         std::cout<<line<<'\n';

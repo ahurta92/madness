@@ -2,6 +2,7 @@
 #include <madness/chem/SCFScientificSettings.h>
 
 #include "response_state.hpp"
+#include "driven_log.hpp"
 #include <chrono>
 #include <madness/chem/RootCoordination.h>
 #include <madness/chem/ConvergenceSettings.h>
@@ -216,6 +217,37 @@ inline bool completely_saved(const std::filesystem::path& folder) {
   return std::filesystem::is_regular_file(folder/"description.json");
 }
 
+// Why a saved state with `saved` settings is only a starting guess for a state
+// with `current` ones, for its start line: the ground state was saved again
+// after it, or the settings named here differ.
+inline std::string settings_changed_note(const json& saved,const json& current) {
+  if(saved.value("ground_saved",json())!=current.value("ground_saved",json()))
+    return "the ground state was saved again after it";
+  std::string keys;
+  for(const auto& [key,value]:current.items())
+    if(!saved.contains(key) || saved.at(key)!=value) keys+=(keys.empty() ? "" : ", ")+key;
+  for(const auto& [key,value]:saved.items())
+    if(!current.contains(key)) keys+=(keys.empty() ? "" : ", ")+key;
+  return "it was saved with other settings ("+(keys.empty() ? std::string("unknown") : keys)+")";
+}
+// Why a node folder that exists has no saved state to start from, for the
+// start line; empty when there is no folder. Collective.
+inline std::string no_save_note(madness::World& world,const std::filesystem::path& folder,const std::string& shown) {
+  return cp::detail::on_root(world,[&] {
+    namespace fs=std::filesystem;
+    if(!fs::is_directory(folder)) return std::string{};
+    std::vector<std::string> names;
+    for(const auto& entry:fs::directory_iterator(folder)) names.push_back(entry.path().filename().string());
+    std::sort(names.begin(),names.end());
+    std::string held;
+    for(const auto& name:names) held+=(held.empty() ? "" : ", ")+name;
+    if(names.empty()) return shown+" is empty";
+    if(names.size()==1 && names.front()=="history.jsonl")
+      return shown+" has no save: an earlier launch stopped before its first save";
+    return shown+" has no complete save (it holds "+held+")";
+  });
+}
+
 // The functions of a saved driven state (archive/response in `directory`) at
 // level `target`: read at the saved level, then projected and truncated to the
 // target. FunctionDefaults must already be at the target. Collective.
@@ -274,6 +306,7 @@ class DrivenState {
   bool final_level_=true;
   std::optional<it::NodeDescription> saved_; // this node's, or the node it starts from
   bool own_=false,reusable_=false,complete_=false,reused_=false;
+  std::string start_note_; // why a saved state is not restarted from (start_note)
 
   [[nodiscard]] it::IterationMetrics stored(const it::NodeDescription& d) const {
     return it::stored_metrics(current_definitions(d),{task_,d.protocol,0,context_});
@@ -342,6 +375,13 @@ public:
         it::write_targets_below_floor(std::cout,"response",task_,resolved,definition_.labels);
     }
     restart_plan_=it::plan_restart(protocols_,request_,definition_.model(protocols_.back()),expected(),saved);
+    if(own_ && saved_->settings!=settings_)
+      start_note_="only as a guess: "+settings_changed_note(saved_->settings,settings_);
+    else if(own_ && restart_plan_.reason=="saved_protocol_not_requested")
+      start_note_="only as a guess: it was saved at level "+driven_log::level(saved_->protocol)+
+                  ", which this run does not climb";
+    else if(!saved_)
+      start_note_=no_save_note(world_,folder_,driven_folder(name_).generic_string());
     activate(protocols_.at(restart_plan_.start_protocol));
     reused_=reusable_;
     // The launch row, once the saved state is planned and not refused.
@@ -373,6 +413,11 @@ public:
   [[nodiscard]] it::IterationInfo info() const {return {task_,settings.protocol,0,context_};}
   // A saved state to start from: this node's, or a nearby frequency's.
   [[nodiscard]] bool has_saved() const {return saved_.has_value();}
+  /// Why this state does not restart from a saved state that exists, for its
+  /// start line: its own save is only a guess (and why), or its folder holds
+  /// no save. Empty when it restarts, or when there is nothing saved. The same
+  /// on every rank.
+  [[nodiscard]] const std::string& start_note() const {return start_note_;}
   // This node has its own saved state.
   [[nodiscard]] bool has_node() const {return own_;}
   // The node this state starts from, while it has no saved state of its own.

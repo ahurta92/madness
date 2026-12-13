@@ -124,6 +124,7 @@ class ExcitedSet {
   std::size_t requested_=0;                    ///< the number of roots requested
   std::vector<std::string> subjects_;          ///< the root ids this request expects
   bool reusable_=false,complete_=false,reused_=false;
+  std::string start_note_; // why the saved set is not restarted from as it is (start_note)
 
   [[nodiscard]] it::NodeDescription in_use(const it::NodeDescription& d) const {return roots_in_use(d,requested_);}
   [[nodiscard]] it::IterationMetrics stored(const it::NodeDescription& d) const {
@@ -201,6 +202,18 @@ public:
         it::write_targets_below_floor(std::cout,"response",task_,resolved,definition_.labels);
     }
     restart_plan_=it::plan_restart(protocols_,request_,definition_.model(protocols_.back()),expected(),saved);
+    if(saved_) {
+      const auto& d=*in_use_;
+      const std::size_t held=d.details.at("roots").size();
+      if(d.settings!=settings_)
+        start_note_="only as a guess: "+settings_changed_note(d.settings,settings_);
+      else if(restart_plan_.reason=="saved_protocol_not_requested")
+        start_note_="only as a guess: it was saved at level "+driven_log::level(d.protocol)+
+                    ", which this run does not climb";
+      else if(held<requested_)
+        start_note_=std::to_string(held)+" of the "+std::to_string(requested_)+
+                    " roots; the others start from the guess";
+    } else start_note_=no_save_note(world_,folder_,excited_folder(settings_.at("excited_model")).generic_string());
     activate(protocols_.at(restart_plan_.start_protocol));
     reused_=reusable_;
     // The roots not in use stay in the node unchanged. A set that is not
@@ -238,6 +251,10 @@ public:
   [[nodiscard]] it::NodeDescription roots_in_use_of(const it::NodeDescription& d) const {return in_use(d);}
   [[nodiscard]] it::IterationInfo info() const {return {task_,settings.protocol,0,context_};}
   [[nodiscard]] bool has_saved() const {return saved_.has_value();}
+  /// Why the set does not restart from its saved set as it is, for its start
+  /// line: only a guess (and why), roots added, or a folder with no save.
+  /// Empty otherwise. The same on every rank.
+  [[nodiscard]] const std::string& start_note() const {return start_note_;}
   [[nodiscard]] bool reusable() const {return reusable_;}
   /// This launch took the saved set as it is: it met the request when the
   /// launch began, so nothing was solved.
