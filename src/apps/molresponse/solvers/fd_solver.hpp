@@ -300,11 +300,18 @@ private:
     if (out.gate_history.size() < 2) out.gate_history.resize(2);
     double g_bsh = 0.0, g_rho = 0.0;
     for (std::size_t c = 0; c < out.last_bsh_residual.size(); ++c) {
-      g_bsh = std::max(g_bsh, out.last_bsh_residual[c] /
-                                  fd_gate(targets_.bsh_residual, targets_.rtol, x_norm(out, c)));
-      if (c < out.last_density_residual.size())
-        g_rho = std::max(g_rho, out.last_density_residual[c] /
-                                    fd_gate(targets_.density_residual, targets_.rtol, rho_norm(out, c)));
+      // A non-finite measurement makes its track inconclusive (+inf), so it
+      // can neither pass nor be read as a plateau (std::max drops a NaN).
+      const double bsh = out.last_bsh_residual[c];
+      g_bsh = madness::is_finite(bsh)
+                  ? std::max(g_bsh, bsh / fd_gate(targets_.bsh_residual, targets_.rtol, x_norm(out, c)))
+                  : std::numeric_limits<double>::infinity();
+      if (c < out.last_density_residual.size()) {
+        const double drho = out.last_density_residual[c];
+        g_rho = madness::is_finite(drho)
+                    ? std::max(g_rho, drho / fd_gate(targets_.density_residual, targets_.rtol, rho_norm(out, c)))
+                    : std::numeric_limits<double>::infinity();
+      }
     }
     // iter 1 has no previous density, so drho is 0 and would read as "target
     // met"; mark it as no measurement so the track cannot be compared against it.
@@ -519,7 +526,7 @@ public:
           {it::Metric::energy_change, it::MetricValue::not_applicable("driven_frequency_is_input")},
           {it::Metric::kinetic_change, it::scalar_change(kinetic, previous, values.comparison)}};
       state.diverged = state.diverged || residual.status == it::Availability::invalid ||
-          !std::isfinite(kinetic) || fd_exploded(largest,
+          !madness::is_finite(kinetic) || fd_exploded(largest,
               std::max(state.last_x_norm.back(), storage_norm(world_, proposal)), policy_.explosion_guard);
       state.last_density_residual.push_back(density.value.value_or(0.0));
       state.last_rho_norm.push_back(density_norm);

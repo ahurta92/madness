@@ -194,7 +194,7 @@ struct ConvergencePolicy {
       if (h.size() <= w) return false;                    // not enough history yet
       const double now = h[h.size() - 1], then = h[h.size() - 1 - w];
       if (!madness::is_finite(now) || !madness::is_finite(then)) return false;  // inconclusive
-      if (!(now > 1.0)) return false;                     // this one has met its target
+      if (now <= 1.0) return false;                       // this one has met its target
       if (now <= (1.0 - stall_ratio) * then) return false;  // this one is still improving
     }
     return true;
@@ -342,6 +342,11 @@ inline double fd_gate(double atol, double rtol, double norm) {
 /// ||drho|| <= atol_rho + rtol ||rho1||.
 inline bool fd_leg_within(double bsh, double x_norm, double drho,
                           double rho_norm, const ConvergencePolicy::Targets &t) {
+  // A non-finite value never passes (explicit: -ffast-math may fold the NaN
+  // comparison).
+  if (!madness::is_finite(bsh) || !madness::is_finite(drho) ||
+      !madness::is_finite(x_norm) || !madness::is_finite(rho_norm))
+    return false;
   return bsh <= fd_gate(t.bsh_residual, t.rtol, x_norm) &&
          drho <= fd_gate(t.density_residual, t.rtol, rho_norm);
 }
@@ -363,6 +368,7 @@ inline bool fd_leg_converged(int iter, double bsh, double x_norm, double drho,
 /// 1e9 sentinel in omega_residual and so never passes.
 inline bool es_root_within(double density_residual, double omega_residual,
                            const ConvergencePolicy::Targets& t) {
+  if (!madness::is_finite(density_residual) || !madness::is_finite(omega_residual)) return false;
   return density_residual < t.density_residual
          && omega_residual < t.omega_residual;
 }

@@ -1813,9 +1813,11 @@ private:
       if (!b.contains("roots") || !b["roots"].is_array()) continue;
 
       for (size_t i = 0; i < b["roots"].size(); ++i) {
-        const double w = b["roots"][i].value(
-            "omega", std::numeric_limits<double>::quiet_NaN());
-        if (!(w == w)) continue;                         // skip NaN omega
+        const auto &rj = b["roots"][i];
+        const double w = (rj.contains("omega") && rj["omega"].is_number())
+                             ? rj["omega"].get<double>()
+                             : madness::runtime_quiet_nan();
+        if (!madness::is_finite(w)) continue;            // skip missing/non-finite omega
         const double fd_freq = sym.es_freq_factor * w;   // e.g. ωₙ/2 (off-pole)
         CalcNode c;
         // A derived FD at ω = factor·(root energy) is an ordinary FD point ->

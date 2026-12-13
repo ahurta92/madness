@@ -446,8 +446,8 @@ public:
       shared_density_.push_back(K::compute_density(world_,gs_,functions));
       it::StateMetrics values;values.id=make_root_id(state.stable_index.at(root));
       values.metrics[it::Metric::bsh_residual]=it::maximum_residual(std::move(components));
-      state.diverged=state.diverged || !std::isfinite(state.omega(static_cast<long>(root))) ||
-          !std::isfinite(kinetic) || values.metrics.at(it::Metric::bsh_residual).status==it::Availability::invalid ||
+      state.diverged=state.diverged || !madness::is_finite(state.omega(static_cast<long>(root))) ||
+          !madness::is_finite(kinetic) || values.metrics.at(it::Metric::bsh_residual).status==it::Availability::invalid ||
           state.last_bsh_residual.at(root)>policy_.explosion_guard;
       result.states.push_back(std::move(values));
     }
@@ -681,7 +681,7 @@ private:
         (print_level_ >= PrintLevel::Verbose) ? 1 : 0;
     if (!kain_held_off(out)) kain_.apply(x_pre_bsh, out.roots, kain_diag);
     for (double r : out.last_bsh_residual) {
-      if (r > policy_.explosion_guard) { out.diverged = true; break; }
+      if (!madness::is_finite(r) || r > policy_.explosion_guard) { out.diverged = true; break; }
     }
     update_stall(out, in);
     print_iter_banner(out);
@@ -950,7 +950,7 @@ public:
     // policy_.explosion_guard, mark the state diverged and let iterate<>
     // stop. Legacy iterate_excited.cc:164 uses the same heuristic.
     for (double r : out.last_bsh_residual) {
-      if (r > policy_.explosion_guard) { out.diverged = true; break; }
+      if (!madness::is_finite(r) || r > policy_.explosion_guard) { out.diverged = true; break; }
     }
 
     if (time_phases_ && world_.rank() == 0) {
@@ -1231,7 +1231,8 @@ public:
 
     // ---- explosion guard (active) -----------------------------------------
     for (int i : act)
-      if (out.last_bsh_residual[i] > policy_.explosion_guard) {
+      if (!madness::is_finite(out.last_bsh_residual[i]) ||
+          out.last_bsh_residual[i] > policy_.explosion_guard) {
         out.diverged = true;
         break;
       }
@@ -1291,8 +1292,12 @@ public:
     for (std::size_t s2 = 0; s2 < M; ++s2) {
       if (s2 < out.locked.size() && out.locked[s2]) continue;
       any = true;
-      g_rho = std::max(g_rho, out.last_density_residual[s2] / targets_.density_residual);
-      if (s2 >= out.last_omega_residual.size() || out.last_omega_residual[s2] >= 1.0e8)
+      // A non-finite measurement makes its track inconclusive (+inf): std::max
+      // would drop a NaN and let the track read as measured.
+      const double drho = out.last_density_residual[s2];
+      g_rho = madness::is_finite(drho) ? std::max(g_rho, drho / targets_.density_residual) : inf;
+      if (s2 >= out.last_omega_residual.size() || !madness::is_finite(out.last_omega_residual[s2]) ||
+          out.last_omega_residual[s2] >= 1.0e8)
         om_ok = false;
       else
         g_om = std::max(g_om, out.last_omega_residual[s2] / targets_.omega_residual);
