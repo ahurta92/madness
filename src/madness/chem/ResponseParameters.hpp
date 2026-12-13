@@ -1,5 +1,6 @@
 #pragma once
 #include <madness/chem/ConvergenceSettings.h>
+#include <madness/misc/misc.h>
 #include <madness/mra/QCCalculationParametersBase.h>
 
 using namespace madness;
@@ -123,7 +124,7 @@ struct ResponseParameters : public QCCalculationParametersBase {
             key.starts_with("convergence.energy_change") || key.starts_with("convergence.kinetic_change")) {
             std::size_t used=0;
             const double number=std::stod(value,&used);
-            if (!std::isfinite(number) || number<0.0 || value.find_first_not_of(" \t",used)!=std::string::npos)
+            if (!madness::is_finite(number) || number<0.0 || value.find_first_not_of(" \t",used)!=std::string::npos)
                 throw std::invalid_argument("invalid nonnegative input: "+key);
         }
     }

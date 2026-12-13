@@ -24,6 +24,7 @@
 // =========================================================================
 
 #include "../ESSolverGuess.hpp"  // make_initial_guess_tda_rhf / _uhf
+#include <madness/misc/misc.h>
 #include "../GroundState.hpp"
 #include "../kernels/common_ops.hpp" // common_ops::make_ground_exchange (K0 cache)
 #include "es_solver.hpp"          // ESSolver + ESProblem
@@ -414,7 +415,9 @@ select_roots_outside_saved(madness::World &world,
     for (std::size_t j = 0; j < basis.size(); ++j)
       candidate.axpy(world, -coefficients(static_cast<long>(j), 0), basis[j]);
     const double after = norm(candidate);
-    if (!(before > 0.0) || !(after >= min_fraction * before)) continue;
+    if (!madness::is_finite(before) || !madness::is_finite(after) || before <= 0.0 ||
+        after < min_fraction * before)
+      continue;
     candidate.scale(world, 1.0 / after);
     basis.push_back(candidate);
     out.roots[slot] = candidate;

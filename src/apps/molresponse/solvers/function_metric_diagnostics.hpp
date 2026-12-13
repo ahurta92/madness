@@ -1,6 +1,7 @@
 #pragma once
 
 #include <madness/chem/FunctionMetricSummary.h>
+#include <madness/misc/misc.h>
 #include <algorithm>
 #include <limits>
 
@@ -9,9 +10,9 @@ inline nlohmann::json density_history_record(double value, bool available,
     double absolute, double relative, double norm, const nlohmann::json& sample) {
     using json = nlohmann::json;
     const double limit = absolute + relative * norm;
-    const bool valid = std::isfinite(value) && value >= 0.0 &&
-        std::isfinite(absolute) && absolute >= 0.0 && std::isfinite(relative) && relative >= 0.0 &&
-        std::isfinite(norm) && norm >= 0.0 && std::isfinite(limit);
+    const bool valid = madness::is_finite(value) && value >= 0.0 &&
+        madness::is_finite(absolute) && absolute >= 0.0 && madness::is_finite(relative) && relative >= 0.0 &&
+        madness::is_finite(norm) && norm >= 0.0 && madness::is_finite(limit);
     return {{"quantity", "kernel_induced_density_L2_change"},
         {"value", available && valid ? json(value) : json(nullptr)},
         {"availability", !valid ? "invalid" : available ? "measured" : "unavailable"},
@@ -85,8 +86,8 @@ inline nlohmann::json bsh_maximum_comparison(const nlohmann::json& metric) {
         // Allow only machine-rounding differences; keep the recorded gate limit.
         const double rounding = 4.0 * std::numeric_limits<double>::epsilon() *
             std::max({limit, reconstructed, std::numeric_limits<double>::min()});
-        if (!std::isfinite(reconstructed) || !std::isfinite(absolute) || !std::isfinite(relative) || !std::isfinite(norm) ||
-            !std::isfinite(limit) || absolute < 0.0 || relative < 0.0 || norm < 0.0 ||
+        if (!madness::is_finite(reconstructed) || !madness::is_finite(absolute) || !madness::is_finite(relative) || !madness::is_finite(norm) ||
+            !madness::is_finite(limit) || absolute < 0.0 || relative < 0.0 || norm < 0.0 ||
             std::abs(limit - reconstructed) > rounding)
             throw std::runtime_error("invalid effective limit");
         const auto& phase = metric.at("phase");

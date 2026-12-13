@@ -1,6 +1,7 @@
 #pragma once
 
 #include <madness/chem/IterationMetrics.h>
+#include <madness/misc/misc.h>
 #include <algorithm>
 #include <set>
 
@@ -37,13 +38,13 @@ inline MetricValue maximum_residual(std::vector<ComponentEvidence> components) {
 /// usable only when the application also establishes a comparable predecessor.
 inline MetricValue scalar_change(double current, std::optional<double> previous,
                                  const std::optional<Comparison>& comparison) {
-    if (!std::isfinite(current) || (previous && !std::isfinite(*previous)))
+    if (!madness::is_finite(current) || (previous && !madness::is_finite(*previous)))
         return MetricValue::invalid("invalid_scalar");
     auto metric = MetricValue::unavailable("comparison_unavailable");
     metric.evidence.current = current;
     if (previous && comparison) {
         const double change = std::abs(current - *previous);
-        if (!std::isfinite(change)) return MetricValue::invalid("invalid_scalar_change");
+        if (!madness::is_finite(change)) return MetricValue::invalid("invalid_scalar_change");
         metric = MetricValue::measured(change, std::max(std::abs(current), std::abs(*previous)));
         metric.evidence.current = current;
         metric.evidence.previous = previous;

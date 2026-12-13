@@ -49,7 +49,7 @@ int main() {
 
   std::printf("=== the absolute gate's two failure modes ===\n");
   // Large leg: ||x|| = 1e3, stopped at ||dx|| = 4e-3 (relative 4e-6).
-  expect(!(4e-3 < t.bsh_residual),
+  expect(t.bsh_residual <= 4e-3,
          "absolute gate: a 1e3-norm leg at relative 4e-6 fails (the old behaviour)");
   expect(fd_leg_within(4e-3, 1000.0, 4e-3, 1000.0, t),
          "relative gate: the same leg passes");

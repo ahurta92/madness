@@ -10,6 +10,7 @@
 // Pure: no World, MPI, archives or solver state.
 
 #include <madness/chem/ConvergenceDecision.h>
+#include <madness/misc/misc.h>
 
 #include <algorithm>
 #include <cmath>
@@ -57,7 +58,7 @@ inline RestartPlan plan_restart(const std::vector<Protocol>& protocols,
     if (protocols.empty()) throw std::invalid_argument("empty protocol sequence");
     for (auto position = protocols.begin(); position != protocols.end(); ++position) {
         const auto& protocol = *position;
-        if (!std::isfinite(protocol.thresh) || protocol.thresh <= 0.0 || protocol.k <= 0)
+        if (!madness::is_finite(protocol.thresh) || protocol.thresh <= 0.0 || protocol.k <= 0)
             throw std::invalid_argument("invalid protocol representation");
         if (std::find(protocols.begin(), position, protocol) != position)
             throw std::invalid_argument("duplicate protocol representation");
@@ -89,7 +90,7 @@ inline RestartPlan plan_restart(const std::vector<Protocol>& protocols,
     // limits; only membership and identity matter here, not the floor.
     auto saved_settings = final_settings;
     saved_settings.protocol = metrics.info.protocol;
-    if (!std::isfinite(saved_settings.protocol.thresh) || saved_settings.protocol.thresh <= 0.0
+    if (!madness::is_finite(saved_settings.protocol.thresh) || saved_settings.protocol.thresh <= 0.0
         || saved_settings.protocol.k <= 0
         || !assess(saved_settings, stored_expected, metrics).valid)
         throw std::invalid_argument("invalid or mismatched saved metrics");

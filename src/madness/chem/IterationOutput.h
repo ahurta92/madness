@@ -3,6 +3,7 @@
 // Shared presentation and driver-rank elapsed intervals. This adds no fences
 // or numerical work; broad steps include their existing completion boundaries.
 #include <madness/chem/ConvergenceDecision.h>
+#include <madness/misc/misc.h>
 #include <madness/chem/IterationHistory.h>
 #include <madness/chem/IterationMetrics.h>
 #include <algorithm>
@@ -275,7 +276,9 @@ inline void write_targets_below_floor(std::ostream& os, const std::string& appli
                                       const MetricLabels& labels = {}) {
     bool any = false;
     for (const auto& criterion : final_settings.criteria) {
-        if (!(criterion.requested < criterion.floor)) continue;
+        if (!madness::is_finite(criterion.requested) || !madness::is_finite(criterion.floor) ||
+            criterion.requested >= criterion.floor)
+            continue;
         if (!any) os << "Warning: " << application << " " << task_id
                      << ": requested targets are below the final protocol floor\n";
         any = true;

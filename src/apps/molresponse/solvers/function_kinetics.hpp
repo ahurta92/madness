@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../kernels/response_space_ops.hpp"
+#include <madness/misc/misc.h>
 #include <madness/chem/FunctionMetricSummary.h>
 #include <nlohmann/json.hpp>
 #include <cmath>
@@ -40,7 +41,7 @@ inline nlohmann::json function_kinetic_record(const FunctionKinetics& values,
     blocks[block] = json::array();
     for (std::size_t i = 0; i < functions.size(); ++i) {
       const double value = functions[i];
-      const bool finite = std::isfinite(value) && value >= 0.0;
+      const bool finite = madness::is_finite(value) && value >= 0.0;
       valid = valid && finite;
       blocks[block].push_back({{"function_index", i},
           {"value", finite ? json(value) : json(nullptr)},
@@ -72,7 +73,7 @@ inline bool valid_function_kinetic_record(const nlohmann::json& record) {
           !function.contains("value") || !function.at("value").is_number() ||
           function.value("function_index", -1) != static_cast<int>(index++)) return false;
       const double value = function.at("value").get<double>();
-      if (!std::isfinite(value) || value < 0.0) return false;
+      if (!madness::is_finite(value) || value < 0.0) return false;
     }
   }
   if (record.contains("trace")) {

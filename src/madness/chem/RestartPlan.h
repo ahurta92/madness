@@ -36,6 +36,7 @@
 #define MADNESS_CHEM_RESTARTPLAN_H__INCLUDED
 
 #include <cstdio>
+#include <madness/misc/misc.h>
 #include <madness/chem/CalculationParameters.h>
 #include <madness/chem/Restart.h>
 
@@ -368,7 +369,7 @@ inline RestartPlan plan_restart(const RestartMode mode, const RestartSources& di
     // ---- use restartdata, iterating from wherever it left off --------------
     // what the archive's header says about the orbitals it holds
     auto describe_archive = [&](const RestartMetadata& meta) {
-        plan.archive_converged = std::isfinite(meta.converged_for_thresh)
+        plan.archive_converged = madness::is_finite(meta.converged_for_thresh)
             && meta.converged_for_thresh > 0.0 && meta.converged_for_thresh < 1.0;
         plan.archive_converged_for_thresh = meta.converged_for_thresh;
         plan.archive_same_hamiltonian = hamiltonian_mismatch(meta).empty();

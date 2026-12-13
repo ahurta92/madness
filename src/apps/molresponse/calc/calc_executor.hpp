@@ -23,6 +23,7 @@
 // ===========================================================================
 
 #include "../solvers/shared_response_session.hpp"
+#include <madness/chem/MetricRecords.h> // finite_or_null
 #include "calc_manager.hpp"
 #include "node_snapshot.hpp"
 
@@ -893,7 +894,7 @@ void assemble_shared_excited(ExecutorContext& ctx,int n_roots,double thresh) {
     saved_state::detail::on_root(ctx.world,[&] {
       std::ofstream output(ctx.calc_dir+"/es_analysis__"+protocol_key()+".json");
       output.exceptions(std::ios::failbit|std::ios::badbit);
-      output<<es_analysis_to_json(analysis,std::is_same_v<Type,TDA>,y_norms,state.stable_index).dump(2)<<'\n';
+      output<<madness::saved_state::records::finite_or_null(es_analysis_to_json(analysis,std::is_same_v<Type,TDA>,y_norms,state.stable_index)).dump(2)<<'\n';
       output.close();return std::string{};
     });
     const std::string not_computed="not computed by analysis diagnostic";

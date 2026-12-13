@@ -36,6 +36,7 @@
 #define MADNESS_CHEM_RESTART_H__INCLUDED
 
 #include <madness/chem/molecule.h>
+#include <madness/misc/misc.h>
 #include <madness/mra/mra.h>
 
 #include <iomanip>
@@ -196,8 +197,8 @@ struct RestartMetadata {
 
     /// true if these orbitals are at least as converged as the request
     bool is_converged_to(const double thresh, const double dconv) const {
-        return std::isfinite(converged_for_thresh) && converged_for_thresh > 0.0
-            && std::isfinite(converged_for_dconv) && converged_for_dconv > 0.0
+        return madness::is_finite(converged_for_thresh) && converged_for_thresh > 0.0
+            && madness::is_finite(converged_for_dconv) && converged_for_dconv > 0.0
             && converged_for_thresh <= thresh && converged_for_dconv <= dconv;
     }
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "shared_response_checkpoint.hpp"
+#include <madness/misc/misc.h>
 #include "es_solver.hpp"
 
 namespace molresponse_v3::response_shared {
@@ -320,7 +321,7 @@ public:
       const auto root=std::find_if(metrics.states.begin(),metrics.states.end(),[&](const auto& s){return s.id==id;});
       cp::records::require(root!=metrics.states.end(),"excited root has no metrics");
       const auto omega=root->metrics.at(it::Metric::energy_change).evidence.current;
-      cp::records::require(omega && std::isfinite(*omega),"excited root has no finite excitation energy");
+      cp::records::require(omega && madness::is_finite(*omega),"excited root has no finite excitation energy");
       roots.push_back({{"slot",slot},{"root_id",id},{"stable_index",stable_index[slot]},{"omega",*omega}});
     }
     const auto staging=folder_/"archive.staging";
@@ -417,7 +418,7 @@ typename ESSolver<Type,Shell>::State load_excited_functions(
     cp::records::require(slots.insert(slot).second && index>=0 && root.at("root_id")==make_root_id(index) &&
         identities.insert(index).second,"unsupported excited native payload");
     const double omega=root.at("omega");
-    cp::records::require(std::isfinite(omega),"excited checkpoint has no finite root energy");
+    cp::records::require(madness::is_finite(omega),"excited checkpoint has no finite root energy");
     typename Solver::Storage functions;
     {
       struct Restore {

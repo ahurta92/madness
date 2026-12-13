@@ -1,4 +1,5 @@
 #include <madness/chem/DensityChanges.h>
+#include <madness/misc/misc.h>
 #include <madness/chem/SCF.h>
 #include <cmath>
 #include <iostream>
@@ -85,7 +86,7 @@ int main(int argc, char** argv) {
             MADNESS_CHECK(std::abs(step.density_spin-step.density_alpha) < 1e-10);
         };
         MolecularEnergy energy(world, scf);
-        MADNESS_CHECK(std::isfinite(energy.value(molecule.get_all_coords().flat())));
+        MADNESS_CHECK(madness::is_finite(energy.value(molecule.get_all_coords().flat())));
         MADNESS_CHECK(measured_samples > 0 && largest_alpha_change > 1e-12);
         if (world.rank() == 0) std::cout << "charge/spin density changes passed\n";
     }

@@ -1,5 +1,6 @@
 // Pure scalar diagnostics: no World, numerical solver or external fixture.
 #include <madness/chem/FunctionMetricSummary.h>
+#include <madness/misc/misc.h>
 #include "../solvers/function_metric_diagnostics.hpp"
 #include "../solvers/iterate.hpp"
 #include "../solvers/convergence_policy.hpp"
@@ -31,7 +32,7 @@ struct DiagnosticSolver {
     void print_final(const State&, bool converged) { reported_converged = converged; }
 };
 int main() {
-    expect(molresponse_v3::fd_exploded(std::numeric_limits<double>::quiet_NaN(), 1., 2.),
+    expect(molresponse_v3::fd_exploded(madness::runtime_quiet_nan(), 1., 2.),
            "nonfinite BSH evidence trips invalid-state protection");
     DiagnosticSolver solver;
     molresponse_v3::solvers::IteratePolicy forced;
@@ -74,7 +75,7 @@ int main() {
     auto different = blocks({1.}); different["y_alpha"] = different["x_alpha"]; different.erase("x_alpha");
     expect(function_metric_absolute_change(blocks({1.}), different).value("availability", "") == "unavailable",
            "different stored blocks are incomparable");
-    for (double bad : {-1., std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+    for (double bad : {-1., std::numeric_limits<double>::infinity(), madness::runtime_quiet_nan()}) {
         expect(function_metric_maximum(blocks({bad})).value("availability", "") == "invalid",
                "negative or nonfinite component cannot produce a maximum");
         expect(function_metric_absolute_change(blocks({1.}), blocks({bad})).value("availability", "") == "invalid",

@@ -41,6 +41,7 @@
 #define MADNESS_CHEM_CALCULATIONPARAMETERS_H__INCLUDED
 
 #include <madness/chem/GroundStart.h>
+#include <madness/misc/misc.h>
 #include <madness/chem/ConvergenceSettings.h>
 #include<madness/chem/molecule.h>
 #include<madness/chem/molecularbasis.h>
@@ -109,7 +110,7 @@ struct CalculationParameters : public QCCalculationParametersBase {
           if (convergence_number(key) || key == "checkpoint.every_iterations" || key == "maxiter" || key == "nv_its") {
               std::size_t used = 0;
               const double number = std::stod(value, &used);
-              if (!std::isfinite(number) || number < 0.0 || value.find_first_not_of(" \t", used) != std::string::npos)
+              if (!madness::is_finite(number) || number < 0.0 || value.find_first_not_of(" \t", used) != std::string::npos)
                   throw std::invalid_argument("invalid nonnegative input: " + key);
           }
       }

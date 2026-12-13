@@ -85,7 +85,7 @@ inline void append_history(const std::filesystem::path& file, const nlohmann::js
     if (file.has_parent_path()) std::filesystem::create_directories(file.parent_path());
     std::ofstream history(file, std::ios::app);
     history.exceptions(std::ios::failbit | std::ios::badbit);
-    history << row.dump() << '\n';
+    history << madness::saved_state::records::finite_or_null(row).dump() << '\n';
     history.close();
 }
 

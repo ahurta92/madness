@@ -36,6 +36,8 @@
 
 
 #include <madness/chem/DensityChanges.h>
+#include <madness/chem/MetricRecords.h> // finite_or_null
+#include <madness/misc/misc.h>
 #include <madness/chem/IterationOutput.h>
 #include <madness/chem/FunctionMetricSummary.h>
 #include <madness/chem/FunctionResidualReport.h>
@@ -2326,7 +2328,7 @@ vecfuncT SCF::compute_residual(World& world, tensorT& occ, tensorT& fock,
     vecfuncT r = sub(world, psi, new_psi);
     std::vector<double> rnorm = function_residual_norms(world, r);
     MADNESS_CHECK_THROW(std::all_of(rnorm.begin(), rnorm.end(), [](double value) {
-        return std::isfinite(value) && value >= 0.0;
+        return madness::is_finite(value) && value >= 0.0;
     }), "invalid SCF function residual");
     if (component_norms) *component_norms = rnorm;
     if (world.rank() == 0 and (param.print_level() > 1))
@@ -3414,8 +3416,8 @@ std::optional<iteration::Decision> SCF::solve_impl(World& world, std::optional<i
                 : DensityChanges{};
             const double de = comparable ? std::abs(state.energy - previous_energy) : 0.0;
             const double dt = comparable ? std::abs(state.kinetic - previous_kinetic) : 0.0;
-            MADNESS_CHECK_THROW(std::isfinite(state.energy) && std::isfinite(state.kinetic) &&
-                               std::isfinite(da) && std::isfinite(db) && std::isfinite(raw.maximum),
+            MADNESS_CHECK_THROW(madness::is_finite(state.energy) && madness::is_finite(state.kinetic) &&
+                               madness::is_finite(da) && madness::is_finite(db) && madness::is_finite(raw.maximum),
                                "invalid SCF measurement");
             const auto limits = engine_check_limits(param.dconv(), FunctionDefaults<3>::get_thresh(),
                                                      molecule.natom(), param.get<bool>("conv_only_dens"));
@@ -3542,7 +3544,7 @@ std::optional<iteration::Decision> SCF::solve_impl(World& world, std::optional<i
         if (std::ifstream fock_file(name); fock_file) fock_file >> fock_json;
         fock_json.merge_patch(fock_record(FunctionDefaults<3>::get_thresh(), FunctionDefaults<3>::get_k()));
         std::ofstream fock_out(name);
-        fock_out << std::setw(4) << fock_json << std::endl;
+        fock_out << std::setw(4) << madness::saved_state::records::finite_or_null(fock_json) << std::endl;
     }
 
     // compute the dipole moment

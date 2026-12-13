@@ -7,6 +7,7 @@
 // single-function residual judged against T * (1 + largest function norm)
 // spread them by a factor of 16 to 43.
 #include <madness/chem/MetricHelpers.h>
+#include <madness/misc/misc.h>
 
 #include <algorithm>
 #include <cmath>
@@ -54,7 +55,7 @@ inline RelativeResidual relative_residual(std::vector<madness::iteration::Compon
   }
   result.combined_residual = std::sqrt(residual2);
   result.combined_norm = std::sqrt(norm2);
-  result.no_response = !(result.combined_norm >= threshold);
+  result.no_response = !madness::is_finite(result.combined_norm) || result.combined_norm < threshold;
   const double value = result.no_response ? result.combined_residual
                                           : result.combined_residual / result.combined_norm;
   if (!it::finite_nonnegative(value)) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <madness/chem/FunctionResidual.h>
+#include <madness/misc/misc.h>
 #include <nlohmann/json.hpp>
 #include <cmath>
 
@@ -16,7 +17,7 @@ inline nlohmann::json function_residual_record(const FunctionResidualBlocks& val
         blocks[block] = json::array();
         for (std::size_t i = 0; i < functions.size(); ++i) {
             const double value = functions[i];
-            const bool finite = std::isfinite(value) && value >= 0.0;
+            const bool finite = madness::is_finite(value) && value >= 0.0;
             valid = valid && finite;
             ++count;
             blocks[block].push_back({{"function_index", i},
@@ -47,7 +48,7 @@ inline bool valid_function_residual_record(const nlohmann::json& record) {
                     function.at("function_index") != index++ ||
                     !function.at("value").is_number()) return false;
                 const double value = function.at("value").get<double>();
-                if (!std::isfinite(value) || value < 0.0) return false;
+                if (!madness::is_finite(value) || value < 0.0) return false;
                 ++count;
             }
         }

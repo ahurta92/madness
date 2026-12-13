@@ -3,6 +3,7 @@
 // JSON records of iteration measurements, shared by the node archive and the
 // history file. Pure: no World, MPI, archives or files.
 #include <madness/chem/IterationMetrics.h>
+#include <madness/misc/misc.h>
 #include <nlohmann/json.hpp>
 #include <cmath>
 #include <limits>
@@ -42,9 +43,22 @@ inline std::string id(const json &value) {
 }
 // Walk the small, already parsed JSON record.
 // NOLINTNEXTLINE(misc-no-recursion)
+/// A copy of `record` with every non-finite floating number replaced by null.
+/// That is what nlohmann::json writes for NaN and infinity in an IEEE build;
+/// it is made explicit because under -ffast-math the library's own
+/// std::isfinite test may be folded away and the number written corrupt
+/// (AGENTS.md). Use it on any record dumped to a file that may hold one.
+inline json finite_or_null(json record) {
+  if (record.is_number_float()) {
+    if (!madness::is_finite(record.get<double>())) record = nullptr;
+  } else if (record.is_structured()) {
+    for (auto &item : record) item = finite_or_null(std::move(item));
+  }
+  return record;
+}
 inline void finite_numbers(const json &record) {
   if (record.is_number_float())
-    require(std::isfinite(record.get<double>()), "nonfinite JSON number");
+    require(madness::is_finite(record.get<double>()), "nonfinite JSON number");
   if (record.is_structured())
     for (const auto &item : record)
       finite_numbers(item);
@@ -58,7 +72,7 @@ inline std::size_t count(const json &value) {
 inline it::Protocol read_protocol(const json &value) {
   const auto k = count(value.at("k"));
   require(value.at("threshold").is_number() &&
-              std::isfinite(value.at("threshold").get<double>()) &&
+              madness::is_finite(value.at("threshold").get<double>()) &&
               value.at("threshold").get<double>() > 0 && k > 0 &&
               k <= static_cast<std::size_t>(std::numeric_limits<int>::max()),
           "invalid protocol");

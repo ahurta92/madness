@@ -172,7 +172,7 @@ public:
             write_archive(fresh);
             std::ofstream file(staged);
             file.exceptions(std::ios::failbit | std::ios::badbit);
-            file << description_record(description).dump(2) << '\n';
+            file << madness::saved_state::records::finite_or_null(description_record(description)).dump(2) << '\n';
             file.close();
         } catch (...) {
             std::error_code ignored;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <madness/chem/FunctionMetricSummary.h>
+#include <madness/misc/misc.h>
 #include <nlohmann/json.hpp>
 #include <cmath>
 #include <string>
@@ -51,7 +52,7 @@ inline bool valid_es_kinetic_evidence(const nlohmann::json& report) {
     }
     if (!sample.at("iteration").is_number_integer() || sample.at("iteration").get<int>() < 0 ||
         !sample.at("k").is_number_integer() || sample.at("k").get<int>() < 1 ||
-        !sample.at("threshold").is_number() || !std::isfinite(sample.at("threshold").get<double>()) ||
+        !sample.at("threshold").is_number() || !madness::is_finite(sample.at("threshold").get<double>()) ||
         sample.at("threshold").get<double>() <= 0.0 || !sample.at("attempt_directory").is_string() ||
         !identity.at("slot").is_number_integer() || identity.at("slot").get<int>() < 0 ||
         !identity.at("root_count").is_number_integer() || identity.at("root_count").get<int>() < 1 ||

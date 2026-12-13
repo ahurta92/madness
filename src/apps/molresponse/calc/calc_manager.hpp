@@ -244,14 +244,14 @@ inline bool entry_converged(const nlohmann::json &e) {
 inline const nlohmann::json *
 fd_entry(const nlohmann::json &meta, const std::string &pert,
          const std::string &key, const std::string &fkey,
-         double freq = std::numeric_limits<double>::quiet_NaN()) {
+         double freq = madness::runtime_quiet_nan()) {
   if (!meta.contains("fd_states")) return nullptr;
   const auto &fs = meta["fd_states"];
   if (!fs.contains(pert) || !fs[pert].contains(key) ||
       !fs[pert][key].contains(fkey))
     return nullptr;
   const auto &e = fs[pert][key][fkey];
-  if (freq == freq && e.contains("freq") && e["freq"].is_number() &&
+  if (!madness::is_nan(freq) && e.contains("freq") && e["freq"].is_number() &&
       std::abs(e["freq"].get<double>() - freq) >
           1e-12 * std::max(1.0, std::abs(freq)))
     return nullptr;

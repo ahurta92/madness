@@ -2,6 +2,7 @@
 #define MOLRESPONSE_V3_MADQC_ADAPTER_HPP
 
 #include "solvers/shared_response_input.hpp"
+#include <madness/misc/misc.h>
 
 // -----------------------------------------------------------------------------
 // molresponse_v3_lib — madqc adapter (doc 16 R3 / doc 05 seam).
@@ -333,7 +334,7 @@ struct molresponse_v3_lib {
           "shared response restart uses native checkpoints; HDF5 restart is not supported");
       std::set<std::string> frequency_keys,protocol_keys;
       for (double frequency:frequencies)
-        MADNESS_CHECK_THROW(std::isfinite(frequency) &&
+        MADNESS_CHECK_THROW(madness::is_finite(frequency) &&
             frequency_keys.insert(freq_key(frequency)).second,
             "shared response frequencies must be finite and have distinct checkpoint identities");
       if (wants_nuclear_states) {
@@ -346,14 +347,14 @@ struct molresponse_v3_lib {
             "nuclear response requires Cartesian directions and frequencies");
         std::set<std::string> nuclear_keys;
         for (double frequency:nuclear_frequencies)
-          MADNESS_CHECK_THROW(std::isfinite(frequency) &&
+          MADNESS_CHECK_THROW(madness::is_finite(frequency) &&
               nuclear_keys.insert(freq_key(frequency)).second,
               "nuclear response frequencies must be finite and have distinct checkpoint identities");
       }
       double previous=std::numeric_limits<double>::infinity();
       for (double threshold:protocol) {
         const int order=default_k_for_thresh(threshold);
-        MADNESS_CHECK_THROW(std::isfinite(threshold) && threshold>0 && threshold<previous &&
+        MADNESS_CHECK_THROW(madness::is_finite(threshold) && threshold>0 && threshold<previous &&
             protocol_keys.insert(protocol_key(threshold,order)).second,
             "shared response protocols must be positive, strictly decreasing and have distinct checkpoint identities");
         MADNESS_CHECK_THROW(cp.k()==-1 || cp.k()==order,
@@ -536,7 +537,7 @@ struct molresponse_v3_lib {
         const char axis=static_cast<char>(std::tolower(static_cast<unsigned char>(direction)));
         MADNESS_CHECK_THROW(axis>='x' && axis<='z',"invalid nuclear response direction");
         for (double frequency:rp.nuclear_frequencies()) {
-          MADNESS_CHECK_THROW(std::isfinite(frequency),"nuclear response frequency must be finite");
+          MADNESS_CHECK_THROW(madness::is_finite(frequency),"nuclear response frequency must be finite");
           // The all-atoms sentinel is the planner's full-Raman request. These
           // are independent nuclear states, without an implied mode analysis.
           for(int atom=0;atom<gs.molecule().natom();++atom)

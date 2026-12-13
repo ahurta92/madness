@@ -1,4 +1,5 @@
 #include <madness/chem/SCFCheckpoint.h>
+#include <madness/chem/MetricRecords.h> // finite_or_null
 #include <madness/chem/IterationHistory.h>
 #include <madness/chem/IterationOutput.h>
 #include <madness/chem/SCFScientificSettings.h>
@@ -453,7 +454,7 @@ void SCFCheckpoint::save(const it::IterationMetrics& metrics, const it::Decision
             if (!fock) return;
             std::ofstream file(archive / fock_file);
             file.exceptions(std::ios::failbit | std::ios::badbit);
-            file << std::setw(4) << scf_.fock_record(d.protocol.thresh, d.protocol.k) << '\n';
+            file << std::setw(4) << madness::saved_state::records::finite_or_null(scf_.fock_record(d.protocol.thresh, d.protocol.k)) << '\n';
         });
         std::filesystem::remove_all(staging);
         return std::string{};

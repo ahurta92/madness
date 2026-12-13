@@ -1,4 +1,5 @@
 #include <madness/chem/Drivers.hpp>
+#include <madness/misc/misc.h>
 #include <madness/chem/CalculationOutcome.h>
 #include <madness/world/MADworld.h>
 
@@ -214,7 +215,7 @@ void decision_cases() {
     saved.converged_for_dconv = 1e-3;
     check(saved.is_converged_to(1e-4, 1e-3), "valid precision stamps qualify");
     for (double invalid : {0.0, -1.0, -std::numeric_limits<double>::infinity(),
-                           std::numeric_limits<double>::quiet_NaN()}) {
+                           madness::runtime_quiet_nan()}) {
         saved.converged_for_thresh = invalid;
         check(!saved.is_converged_to(1e-4, 1e-3), "invalid threshold cannot qualify");
         saved.converged_for_thresh = 1e-4;

@@ -1,5 +1,6 @@
 // Shared-controller contract. Scalar fixtures deliberately need no World or solver.
 #include <madness/chem/ConvergenceDecision.h>
+#include <madness/misc/misc.h>
 #include <madness/chem/IterationMetrics.h>
 
 #include <cmath>
@@ -99,7 +100,7 @@ void assessments() {
     check(!assess(settings, expected(), e).all_met, "loaded state cannot be its own predecessor");
     e = iteration_metrics(); e.states[0].metrics[Metric::bsh_residual] = MetricValue::unavailable("not_measured");
     check(!assess(settings, expected(), e).all_met, "missing metric cannot be a measured zero");
-    e = iteration_metrics(); e.states[0].metrics[Metric::bsh_residual].value = std::numeric_limits<double>::quiet_NaN();
+    e = iteration_metrics(); e.states[0].metrics[Metric::bsh_residual].value = madness::runtime_quiet_nan();
     check(!assess(settings, expected(), e).all_met, "nonfinite metric cannot converge");
     e.states[0].metrics[Metric::bsh_residual].value = -1e-6;
     check(!assess(settings, expected(), e).all_met, "negative residual cannot converge");

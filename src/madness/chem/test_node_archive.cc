@@ -1,6 +1,7 @@
 // Unit tests for the node archive. Plain values and a temporary folder: no
 // World, no MPI, no solver. Each block follows one line of the step 4a test list.
 #include <madness/chem/ConvergenceDecision.h>
+#include <madness/misc/misc.h>
 #include <madness/chem/NodeArchive.h>
 
 #include <cstdlib>
@@ -181,6 +182,25 @@ int main() {
     unstamped.saved_at.clear();
     node.save(unstamped, writer("first"));
     check(node.inspect()->saved_at.size() == 20, "save stamps the time when none is given");
+
+    // A non-finite number is written as an explicit null (AGENTS.md: under
+    // -ffast-math nlohmann::json's own test may be folded away).
+    {
+        using madness::saved_state::records::finite_or_null;
+        volatile double largest = 1e308;          // made at run time, never folded
+        const double nan = madness::runtime_quiet_nan(), inf = largest * 10.0;
+        const nlohmann::json record{{"a", nan}, {"b", {1.5, inf, -inf}}, {"c", {{"d", 2.0}, {"e", "text"}}}};
+        const auto clean = finite_or_null(record);
+        check(clean.at("a").is_null() && clean.at("b").at(0) == 1.5 && clean.at("b").at(1).is_null() &&
+                  clean.at("b").at(2).is_null() && clean.at("c") == record.at("c"),
+              "finite_or_null: NaN and infinities become null at any depth, the rest is kept");
+        auto with_nan = first;
+        with_nan.details["energy"] = nan;
+        node.save(with_nan, writer("first"));
+        std::ifstream file(folder / "description.json");
+        const std::string text((std::istreambuf_iterator<char>(file)), {});
+        check(text.find("\"energy\": null") != std::string::npos, "a saved NaN is written as null");
+    }
 
     fs::remove_all(root);
     if (failures) { std::cerr << failures << " check(s) failed\n"; return 1; }

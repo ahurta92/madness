@@ -1,6 +1,7 @@
 #pragma once
 
 #include <nlohmann/json.hpp>
+#include <madness/misc/misc.h>
 #include <cmath>
 #include <stdexcept>
 #include <utility>
@@ -25,7 +26,7 @@ inline nlohmann::json function_metric_maximum(const nlohmann::json& blocks) {
                     !function.at("value").is_number())
                     throw std::runtime_error("invalid component");
                 const double value = function.at("value").get<double>();
-                if (!std::isfinite(value) || value < 0.0)
+                if (!madness::is_finite(value) || value < 0.0)
                     throw std::runtime_error("invalid value");
                 // Ties select the first block/index in deterministic map order.
                 if (result.at("value").is_null() || value > result.at("value").get<double>()) {
@@ -64,7 +65,7 @@ inline nlohmann::json function_metric_trace(const nlohmann::json& blocks) {
         for (const auto& component : block.value())
             sum += component.at("value").get<double>();
     }
-    if (!std::isfinite(sum)) {
+    if (!madness::is_finite(sum)) {
         result["availability"] = "invalid";
         result["reason"] = "nonfinite_trace";
         result["value"] = nullptr;

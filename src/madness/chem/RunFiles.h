@@ -5,6 +5,7 @@
 // own application) and timings.json (one entry per launch). No lock: within a
 // launch one process writes them; separate launches must not share a folder.
 #include <madness/chem/ConvergenceDecision.h>
+#include <madness/misc/misc.h>
 #include <madness/chem/DerivedResults.h>
 #include <madness/chem/RootCoordination.h>
 #include <madness/chem/RunSummary.h>
@@ -236,7 +237,7 @@ inline nlohmann::json worst_convergence(const nlohmann::json& state_metrics, con
 /// `x` rounded to `digits` significant figures. Convergence and targets are
 /// written this way; state_metrics and property values keep full precision.
 inline double round_significant(double x, int digits = 3) {
-    if (x == 0.0 || !std::isfinite(x)) return x;
+    if (x == 0.0 || !madness::is_finite(x)) return x;
     char text[32];
     std::snprintf(text, sizeof text, "%.*e", digits - 1, x);
     return std::strtod(text, nullptr);

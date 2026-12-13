@@ -5,6 +5,7 @@
 // value; it only chooses which values to show and how to print them. Nothing
 // ever reads the summary back.
 #include <nlohmann/json.hpp>
+#include <madness/misc/misc.h>
 
 #include <algorithm>
 #include <cmath>
@@ -42,7 +43,7 @@ inline std::string energy_text(double x) {
 /// small. Numerical noise prints as 0.
 inline std::string value_text(double x) {
     if (std::abs(x) < noise) return "0";
-    if (!std::isfinite(x)) return printf_text("%g", x);
+    if (!madness::is_finite(x)) return printf_text("%g", x);
     const int exponent = static_cast<int>(std::floor(std::log10(std::abs(std::stod(printf_text("%.5e", x))))));
     if (exponent < -4 || exponent > 5) return printf_text("%.5e", x);
     return printf_text(("%." + std::to_string(5 - exponent) + "f").c_str(), x);

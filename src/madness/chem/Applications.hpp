@@ -596,7 +596,7 @@ public:
         try {
           std::ofstream ofs(tmp);
           ofs.exceptions(std::ios::failbit | std::ios::badbit);
-          ofs << results_.dump(4);
+          ofs << madness::saved_state::records::finite_or_null(results_).dump(4);
           ofs.close();
           std::filesystem::rename(tmp, ckpt);
           print("Written checkpoint file: ", ckpt);

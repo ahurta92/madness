@@ -12,6 +12,7 @@
 // data, so it adds no cost to the compute path and is safe to call after run().
 
 #include <madness/chem/ResultsSummary.hpp> // qcapp::summary_detail::molecule_formula
+#include <madness/chem/MetricRecords.h> // finite_or_null
 #include <nlohmann/json.hpp>
 
 #include <filesystem>
@@ -150,7 +151,7 @@ inline std::size_t write_viz_manifest(const std::string &prefix,
   m["artifacts"] = artifacts;
 
   std::ofstream ofs(prefix + ".viz_manifest.json");
-  ofs << std::setw(2) << m << std::endl;
+  ofs << std::setw(2) << madness::saved_state::records::finite_or_null(m) << std::endl;
   std::cout << "Wrote viz manifest    : " << prefix << ".viz_manifest.json ("
             << artifacts.size() << " artifacts)\n";
   return artifacts.size();

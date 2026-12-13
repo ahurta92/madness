@@ -6,6 +6,7 @@
 // class
 
 #include <algorithm>
+#include <madness/chem/MetricRecords.h> // finite_or_null
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -270,7 +271,7 @@ private:
       try {
         std::ofstream ofs(tmpfile);
         ofs.exceptions(std::ios::failbit | std::ios::badbit);
-        ofs << std::setw(4) << all_;
+        ofs << std::setw(4) << madness::saved_state::records::finite_or_null(all_);
         ofs.close();
         std::filesystem::rename(tmpfile, outputfile);
       } catch (const std::exception &exception) {

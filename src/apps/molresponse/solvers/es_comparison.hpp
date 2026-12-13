@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <madness/misc/misc.h>
 #include <cmath>
 #include <optional>
 #include <stdexcept>
@@ -34,9 +35,9 @@ inline std::vector<RootComparison> match_prepared_roots(
     const std::vector<double>& previous_norms,
     RootComparisonLimits limits = {}) {
   const auto n=current_norms.size(), m=previous_norms.size();
-  if (overlaps.size()!=n || !std::isfinite(limits.minimum_overlap) ||
+  if (overlaps.size()!=n || !madness::is_finite(limits.minimum_overlap) ||
       limits.minimum_overlap<=0.0 || limits.minimum_overlap>1.0 ||
-      !std::isfinite(limits.minimum_gap) || limits.minimum_gap<=0.0 || limits.minimum_gap>1.0)
+      !madness::is_finite(limits.minimum_gap) || limits.minimum_gap<=0.0 || limits.minimum_gap>1.0)
     throw std::invalid_argument("invalid root comparison inputs");
   struct Best {
     std::optional<std::size_t> index;
@@ -49,7 +50,7 @@ inline std::vector<RootComparison> match_prepared_roots(
   std::vector<Best> rows(n),columns(m);
   std::vector<bool> valid_rows(n,true),valid_columns(m,true);
   std::vector<RootComparison> result(n);
-  const auto valid_norm=[](double norm){return std::isfinite(norm) && norm>0.0;};
+  const auto valid_norm=[](double norm){return madness::is_finite(norm) && norm>0.0;};
   for (std::size_t j=0;j<m;++j) valid_columns[j]=valid_norm(previous_norms[j]);
   for (std::size_t i=0;i<n;++i) {
     if (overlaps[i].size()!=m) throw std::invalid_argument("ragged root overlap matrix");
@@ -57,7 +58,7 @@ inline std::vector<RootComparison> match_prepared_roots(
     for (std::size_t j=0;j<m;++j) {
       if (!valid_norm(current_norms[i]) || !valid_norm(previous_norms[j])) continue;
       const double score=std::abs((overlaps[i][j]/current_norms[i])/previous_norms[j]);
-      if (!std::isfinite(score) || score>1.0+1e-8) {
+      if (!madness::is_finite(score) || score>1.0+1e-8) {
         valid_rows[i]=false;valid_columns[j]=false;continue;
       }
       rows[i].add(j,std::min(1.0,score));
