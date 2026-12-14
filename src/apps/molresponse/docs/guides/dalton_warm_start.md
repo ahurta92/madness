@@ -97,8 +97,8 @@ state (2PA residues) and a trap when you mean "give me the N lowest". Every
 seeded solve therefore prints a `[SEED-GUARD]` block — per-root seed overlap,
 seed ω, and ω shift — with a loud warning on basin escape (overlap < 0.5
 with every seed root) and a note when the solve was pure tracking. The guard is
-saved with the roots in the excited-set node (`details.seed_guard` of
-`states/response/excited-<model>/description.json`), and reported per root as
+saved with the roots in the excited-set node (`details.seed_guard` in the
+record of `states/response/excited-<model>/`, shown by `madqc --states`), and reported per root as
 `seed_match` in `results.json` and as a `seed overlap` column in the summary.
 When a reference ladder from a better basis is available (validation
 campaigns), compare the reported energies against it by hand — the guard

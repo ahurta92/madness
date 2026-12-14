@@ -10,7 +10,8 @@ contract.
 |---|---|---|
 | `<run>/results.json` | the whole run folder, one entry per application (`ground_state`, `response`) | every value a person or a script wants, each naming the saved states it came from — see [results_file.md](results_file.md) |
 | `<run>/summary.txt` | the same | `results.json` formatted for people; written with it, never read back |
-| `<run>/states/…/<node>/` | one saved state (ground state, driven state, excited-state set, second-order source) | the restart: `description.json` (settings, level, stored metrics, updates) and `history.jsonl` (one row per update; a ground-state row also holds the total energy, as a `total_energy` diagnostic) |
+| `<run>/states/…/<node>/` | one saved state (ground state, driven state, excited-state set, second-order source) | the restart: `archive/`, the functions and the binary record `archive/record.cbor` (settings, level, stored metrics, updates), the only file a restart reads; and `history.jsonl` (one row per update, for people; a ground-state row also holds the total energy, as a `total_energy` diagnostic) |
+| `<run>/states.json` | every saved state under `states/` and `seeds/` | each state's record, for information: generated from the archives at the end of a launch, never read by the code; `madqc --states=<run>` prints the same, without changing anything |
 | `<run>/timings.json` | every launch in the run folder | where the time went, per state, level, iteration and step, including each process group's work |
 | `<prefix>.out` | the whole workflow | humans |
 
@@ -22,6 +23,9 @@ that have one are listed in `results_json_applications()`
 are printed from the workflow's record in memory (each task's `elapsed_time`,
 and the response task's `v3_timing` for plan_build, solve and assemble); the
 same times are in `timings.json`. Every value is in `results.json`.
+
+Which of these files the code reads is stated once, in the madqc README
+(`src/apps/madqc/README.md`, "What the code reads, and what is for people").
 
 ## What `results.json` guarantees
 

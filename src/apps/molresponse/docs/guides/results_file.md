@@ -97,7 +97,7 @@ say. Version 7 added these two keys. Version 8 added the ground-state property
   precedence.
 - `state_metrics` is keyed by node name: the per-state table behind every
   `convergence`. Each node gives the level it was saved at, the number of
-  updates it took at that level (`updates`, the node description's
+  updates it took at that level (`updates`, the node record's
   `updates_at_protocol`; one number for an excited-state set, whose roots are
   updated together), and the measured values of each of its subjects. A driven
   state has one subject (`response`), an excited-state set one per root

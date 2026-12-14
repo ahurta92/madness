@@ -271,34 +271,42 @@ Some things do differ from the old code on purpose:
   results.json           every value, with its convergence (section 8)
   summary.txt            the same, as text; what is not complete comes first
   timings.json           one entry per launch
+  states.json            every saved state with its record, for information only
   states/
     ground_state/        one node
-      description.json
       history.jsonl
       archive/           the application's functions
+        record.cbor      the node's record: what a restart reads
     virtuals/
     response/<state>/    driven states; response/excited-<model>/ for a root set
   seeds/
     ground_state/        a seed: same layout, kind "seed", never written by a solve
 ```
 
-- **`description.json`** is what a restart needs, and only measurements, never
-  verdicts: `kind`, the `protocol` level it was saved at,
+- **What the code reads, and what is for people:** see the madqc README,
+  section "What the code reads, and what is for people".
+- **`archive/record.cbor`** (the node record, `NodeDescription`, in binary CBOR
+  with a format name and version) is what a restart needs, and only
+  measurements, never verdicts: `kind`, the `protocol` level it was saved at,
   `updates_at_protocol`, `settings` (the model, section 4c), `metrics` (the
   saved state's measurements), `lineage` (what it was computed from, e.g. the
   ground state for a response, or the seed it started from), `saved_at`,
   `code_version`, `level_finished` (informational; it never decides reuse) and
-  `details` (the application's own facts about its archive).
+  `details` (the application's own facts about its archive). One record per
+  node, never one per archive writer file. `madqc --states=<run>` shows every
+  node's record without changing the folder.
 - **`history.jsonl`** has one JSON line per launch (time, code version,
   processes, threads) and one per decision: the iteration, every measurement, the
   decision and every check with its target and limit (`history_row` in
   `IterationHistory.h`). It is appended to and never rewritten.
 - **A save is made safe by writing aside, then swapping** (`Node::save`). The
-  new archive goes into `archive.new` and the description into
-  `description.json.tmp`. Renaming the description to `description.json.new`
+  application writes its functions into `archive.new/`, then the record goes
+  into `archive.new/record.cbor.tmp`. Renaming it to `archive.new/record.cbor`
   is the commit point; then the old archive is moved aside and the new one into
-  place. An interrupted save is finished or discarded the next time the node is
-  read, so a node always holds one consistent pair. Rank 0 does the file work;
+  place. An `archive.new/` without its record is discarded the next time the
+  node is read, and one with it is finished, so a node always holds functions
+  and a record from the same save. A node folder saved before the record moved
+  into the archive (`description.json` beside `archive/`) is not read. Rank 0 does the file work;
   `RootCoordination.h` makes every rank see its errors.
 
 ## 8. The results file

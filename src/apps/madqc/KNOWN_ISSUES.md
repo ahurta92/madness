@@ -65,7 +65,8 @@ response run that set it was refused anyway, after the SCF. The other workflows
 ignore the key, with a note in the log.
 
 **Why.** A saved state is a node folder (`src/madness/chem/NodeArchive.h`):
-a `description.json` and an `archive/` folder that the application fills. The
+an `archive/` folder that the application fills, with the node's record
+(`archive/record.cbor`) beside its functions. The
 ground state (`src/madness/chem/SCFCheckpoint.cc`) and the response
 (`shared_response_checkpoint.hpp`, `shared_es_checkpoint.hpp` in
 `src/apps/molresponse/solvers/`) fill it with native parallel archives only;
@@ -78,8 +79,8 @@ built in HDF5 builds but no madqc run reaches it. The `pymra_hdf5` seed (the
 `seed_es_from_hdf5` tool) is a seed, not a saved state, and still works.
 
 **What to try first.** Give the node writers an HDF5 form behind one
-interface, so a node's `archive/` holds either form and its `description.json`
-says which. Then lift the refusal for the ground state,
+interface, so a node's `archive/` holds either form and its record says
+which. Then lift the refusal for the ground state,
 check a restart from an HDF5 node against a native one, and only then do the
 same for the response nodes.
 

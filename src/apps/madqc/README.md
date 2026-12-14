@@ -62,8 +62,9 @@ restarts as above, and the response runs at the optimized geometry. Its entry in
 `results.json` names that geometry (`geometry`). The same launch in a new
 folder optimizes first and then computes the properties.
 
-The ground state keeps where the optimization stands in its node description
-(`states/ground_state/description.json`, `details.optimization`): the input
+The ground state keeps where the optimization stands in its node record
+(`details.optimization` in `states/ground_state/archive/record.cbor`; shown by
+`madqc --states=<run folder>`): the input
 geometry it started from, the number of geometries solved, the optimizer step a
 continuation starts at, and the step before it (energy, coordinates and
 gradient), so the first evaluation of a restart is judged exactly as it was
@@ -420,11 +421,12 @@ he-alpha/
   results.json                      requested properties and state metrics
   summary.txt                       results.json formatted for people
   timings.json                      SCF and response interval records, one entry per launch
+  states.json                       every saved state and its record, for information (never read)
   analysis/
     ground_state/                   SCF diagnostics, plots and import scratch
     response/                       excited-state transition analysis (es_analysis__<protocol>.json)
   states/
-    ground_state/                   the saved ground state: description.json, history.jsonl, archive/
+    ground_state/                   the saved ground state: archive/ (functions and record.cbor), history.jsonl
     virtuals/                       frozen-occupied virtual orbitals, when requested
     response/<node>/                one folder per driven state, excited-state set or second-order source
 ```
@@ -443,8 +445,39 @@ reads them, and they can be deleted.
 
 The same ground-state location is used by `--wf=scf`, so adding response keeps
 its existing SCF work. `results.json` reflects the calculations published so
-far. Restart qualification reads each node's description.json; analysis files
+far. Restart qualification reads each node's record, inside its archive; analysis files
 are diagnostics.
+
+### What the code reads, and what is for people
+
+**The code reads only the binary archives.** Each saved state's restart record
+(its kind, protocol level, updates at that level, settings, measurements,
+lineage, save time, code version and the application's facts about its
+archive) is `archive/record.cbor`, a binary CBOR file written in the same save
+as the functions beside it: the two are replaced together, and an interrupted
+save is finished or discarded at the next launch. `states.json`,
+`results.json`, `summary.txt`, `timings.json` and each state's `history.jsonl`
+are for people and scripts; editing or deleting them changes no restart.
+
+`madqc --states=<run folder>` prints every saved state under `states/` and
+`seeds/` as a table (`--json` for the form of `states.json`). It reads the
+archives directly and changes nothing, so it is right even after a run was
+killed; a save left interrupted is marked, not finished. Each value under
+"measurements" is the largest over the state's subjects (for an excited-state
+set, over its roots); `E` is a saved ground state's energy. `states.json` holds
+the same and is rewritten at the end of every launch that is not refused.
+
+```text
+$ madqc --states=water
+Saved states in /home/me/water (read from each state's archive; nothing is changed)
+state                kind          level       updates  measurements                                                       saved at
+states/ground_state  ground_state  1.0e-06 k8  1        E -76.06817668  bsh 6.8e-05  dens 1.9e-04  dE 4.1e-04  dT 1.7e-03  2026-12-14T02:47:14Z
+```
+
+A run folder saved before the record moved into the archive (a
+`description.json` beside `archive/`) is not read: each state is solved again
+from the guess, its start line says why, and its first save replaces the old
+files.
 The nemo optimizer and engines awaiting adoption retain their existing workflow layout.
 
 Previous development runs under `task_0/moldft` are rejected before writing.

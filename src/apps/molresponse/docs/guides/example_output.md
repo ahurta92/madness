@@ -176,7 +176,8 @@ Three conventions worth knowing:
   results.json                     the record above
   summary.txt                      results.json for people
   timings.json                     where the time went
-  states/ground_state/             the ground state (archive, description.json, history.jsonl)
+  states.json                      every saved state's record, for information (never read)
+  states/ground_state/             the ground state (archive/ with its record.cbor, history.jsonl)
   states/response/<node>/          each response state, e.g. dipole_z-f0.00000, excited-full
   analysis/response/es_analysis__<protocol>.json   transition analysis of the excited states
 <prefix>.out                       the human summary
