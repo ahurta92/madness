@@ -2,9 +2,10 @@
 """An excited-state set across launches of one run folder: reuse, tighten,
 add a root, reuse again. Loose gates test the wiring, not excitation accuracy.
 
-The set is one node, states/response/excited-<model>/; its description.json
-holds the roots and the measurements a restart needs. A launch that reuses the
-set leaves that file byte for byte as it was."""
+The set is one node, states/response/excited-<model>/; the record in its
+archive (archive/record.cbor) holds the roots and the measurements a restart
+needs, and `madqc --states --json` shows it. A launch that reuses the set
+leaves that record byte for byte as it was."""
 import argparse
 import json
 import os
@@ -55,7 +56,7 @@ launch = [] if a.ranks == 1 else [a.mpiexec, '-n', str(a.ranks)]
 cmd = launch + [str(Path(a.binary).resolve()), 'input.in', '--wf=response', '--prefix=run']
 root = work / 'run'
 node = 'excited-' + ('full' if a.full else 'tda')
-description_file = root / 'states/response' / node / 'description.json'
+record_file = root / 'states/response' / node / 'archive/record.cbor'
 final = {'threshold': 1e-5, 'k': 8}
 change_metrics = ['energy_change', 'density_change', 'kinetic_change']
 
@@ -74,17 +75,28 @@ def response():
 
 
 def saved():
-    return description_file.read_bytes()
+    return record_file.read_bytes()
+
+
+def overview_record():
+    """The set's record, as the read-only overview shows it."""
+    r = subprocess.run([str(Path(a.binary).resolve()), '--states=' + str(root), '--json'], cwd=work, env=env,
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, (r.stdout, r.stderr)
+    states = json.loads(r.stdout)['states']
+    entry = next(e for e in states if e['state'] == 'states/response/' + node)
+    assert entry['status'] == 'saved', entry
+    return entry['record']
 
 
 def check_set(n_roots, updates):
     """The saved set at the final protocol with n_roots roots, solved this launch,
     `updates` updates at that protocol, and every change metric measured (each
     root has a predecessor)."""
-    description = json.loads(saved())
-    assert description['kind'] == 'excited_set', description['kind']
-    assert description['level_finished'], description
-    assert description['details']['n_roots'] == n_roots, description['details']
+    record = overview_record()
+    assert record['kind'] == 'excited_set', record['kind']
+    assert record['level_finished'], record
+    assert record['details']['n_roots'] == n_roots, record['details']
     metrics = response()['state_metrics'][node]
     assert metrics['protocol'] == final, metrics['protocol']
     assert not metrics['reused'], metrics
@@ -96,7 +108,7 @@ def check_set(n_roots, updates):
 
 
 def check_reused(before):
-    assert saved() == before, 'a reusing launch rewrote ' + str(description_file)
+    assert saved() == before, 'a reusing launch rewrote ' + str(record_file)
     metrics = response()['state_metrics'][node]
     assert metrics['reused'] and metrics['status'] == 'complete', metrics
 

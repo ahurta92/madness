@@ -2,11 +2,14 @@
 #include "../solvers/raman_results.hpp"
 #include <madness/world/MADworld.h>
 #include <iostream>
+#include <source_location>
 namespace rs = molresponse_v3::response_shared;
 namespace cp = madness::saved_state;
 namespace it = madness::iteration;
 using namespace madness;
-void require(bool ok) { if (!ok) throw std::runtime_error("shared response record contract failed"); }
+void require(bool ok, std::source_location where = std::source_location::current()) {
+  if (!ok) throw std::runtime_error("shared response record contract failed at line " + std::to_string(where.line()));
+}
 template<class F> void rejects(F&& f) {
     bool threw = false;
     try { f(); } catch (const std::exception&) { threw = true; }
@@ -197,7 +200,8 @@ int main(int argc, char** argv) {
                 const auto folder=std::filesystem::path(root)/built.folder();
                 std::size_t entries=0;
                 for(const auto& entry:std::filesystem::directory_iterator(folder)) {(void)entry;++entries;}
-                require(entries==2 && std::filesystem::is_directory(folder/"archive"));
+                // Only the archive, which holds the record: no history, no description beside it.
+                require(entries==1 && std::filesystem::is_regular_file(it::record_file(folder/"archive")));
                 return std::string{};
             });
             // An excited-state set is one node: saved whole, reused from its

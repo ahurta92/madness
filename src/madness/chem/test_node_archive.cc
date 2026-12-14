@@ -5,6 +5,7 @@
 #include <madness/chem/NodeArchive.h>
 
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <iterator>
 #include <set>
@@ -76,24 +77,26 @@ int main() {
     const auto folder = root / "node";
     Node node(folder);
 
-    // After a save: exists, the same description, the writer's files.
+    // After a save: exists, the same description, the writer's files and the record.
+    node.save(first, writer("first"));
     node.save(first, writer("first"));
     check(node.exists(), "exists after a save");
     check(node.inspect() == first, "inspect returns the saved description");
     check(read(node.archive() / "orbitals.00000") == "first", "the archive holds what the writer wrote");
     check(node.archive() == folder / "archive" && node.history() == folder / "history.jsonl", "fixed paths");
+    check(record_file(node.archive()) == folder / "archive" / "record.cbor", "the record is inside the archive");
+    const std::set<std::string> layout{"archive", "history.jsonl"}, contents{"orbitals.00000", "record.cbor"};
 
     // A save leaves an existing history file unchanged, byte for byte.
     const std::string rows = "{\"iteration\":1}\n{\"iteration\":2}\n";
     write(node.history(), rows);
 
-    // A second save replaces the first: one archive, one description.
+    // A second save replaces the first: one archive with one record.
     node.save(second, writer("second"));
     check(node.inspect() == second, "the second description replaces the first");
-    check(names(node.archive()) == std::set<std::string>{"orbitals.00000"}
-              && read(node.archive() / "orbitals.00000") == "second", "the second archive replaces the first");
-    check(names(folder) == std::set<std::string>{"archive", "description.json", "history.jsonl"},
-          "only the archive, the description and the history remain");
+    check(names(node.archive()) == contents && read(node.archive() / "orbitals.00000") == "second",
+          "the second archive replaces the first");
+    check(names(folder) == layout, "only the archive and the history remain");
     check(read(node.history()) == rows, "the history is unchanged after a save");
 
     // The writer throws during a save: the previous save is intact.
@@ -102,49 +105,92 @@ int main() {
         check(false, "the writer's exception reaches the caller");
     } catch (const std::runtime_error&) {}
     check(node.inspect() == second && read(node.archive() / "orbitals.00000") == "second"
-              && names(node.archive()).size() == 1, "a failed save leaves the previous save intact");
-    check(names(folder) == std::set<std::string>{"archive", "description.json", "history.jsonl"},
-          "a failed save leaves no temporary names");
+              && names(node.archive()) == contents, "a failed save leaves the previous save intact");
+    check(names(folder) == layout, "a failed save leaves no temporary names");
     check(read(node.history()) == rows, "the history is unchanged after a failed save");
 
+    // A writer that writes the record's name is refused: the previous save is intact.
+    try {
+        node.save(first, [](const fs::path& f) { write(f / "record.cbor", "x"); });
+        check(false, "a writer that writes the record's name is refused");
+    } catch (const std::exception&) {}
+    check(node.inspect() == second && names(folder) == layout, "a refused writer leaves the previous save intact");
+
     // Leftovers from an interrupted save are removed and do not change what is found.
-    const auto new_record = description_record(first).dump();
+    const auto new_record = record_bytes(first);
     const auto interrupted = [&](bool committed, int step) {
         fs::create_directory(folder / "archive.new");
         write(folder / "archive.new" / "orbitals.00000", "new");
-        write(folder / (committed ? "description.json.new" : "description.json.tmp"), committed ? new_record : "{tru");
+        if (committed) write(folder / "archive.new" / "record.cbor", std::string(new_record.begin(), new_record.end()));
+        else write(folder / "archive.new" / "record.cbor.tmp", std::string(new_record.begin(), new_record.begin() + 7));
         if (step >= 1) fs::rename(folder / "archive", folder / "archive.old");
         if (step >= 2) fs::rename(folder / "archive.new", folder / "archive");
     };
     // Killed before the commit point: the old save, untouched.
     interrupted(false, 0);
+    check(read_saved_record(folder) == second && fs::is_directory(folder / "archive.new"),
+          "the read-only read finds the old save and removes nothing");
     check(node.inspect() == second && read(node.archive() / "orbitals.00000") == "second",
           "before the commit point inspect finds the old save");
-    check(names(folder) == std::set<std::string>{"archive", "description.json", "history.jsonl"},
-          "inspect removes the uncommitted leftovers");
+    check(names(folder) == layout, "inspect removes the uncommitted leftovers");
     interrupted(false, 0);
     node.save(second, writer("second"));
-    check(node.inspect() == second && names(folder).size() == 3, "save removes the uncommitted leftovers");
+    check(node.inspect() == second && names(folder) == layout, "save removes the uncommitted leftovers");
     // Killed after the commit point, at each step of the swap: the new save, complete.
     for (int step = 0; step <= 2; ++step) {
         node.save(second, writer("second"));
         interrupted(true, step);
+        if (step == 0)
+            check(read_saved_record(folder) == second && fs::is_directory(folder / "archive.new"),
+                  "the read-only read leaves a committed save unfinished");
         check(node.inspect() == first && read(node.archive() / "orbitals.00000") == "new"
-                  && names(node.archive()).size() == 1, "after the commit point inspect finds the new save, step "
+                  && names(node.archive()) == contents, "after the commit point inspect finds the new save, step "
                   + std::to_string(step));
-        check(names(folder) == std::set<std::string>{"archive", "description.json", "history.jsonl"},
-              "no temporary names remain, step " + std::to_string(step));
+        check(names(folder) == layout, "no temporary names remain, step " + std::to_string(step));
     }
     check(read(node.history()) == rows, "the history is unchanged by recovery");
 
-    // A missing or unreadable description: no node, even with an archive folder.
-    write(folder / "description.json", "{\"kind\": ");
-    check(!node.exists() && !node.inspect(), "an unreadable description means no node");
-    write(folder / "description.json", "{\"kind\": \"driven\"}");
-    check(!node.exists() && !node.inspect(), "an incomplete description means no node");
-    fs::remove(folder / "description.json");
-    check(fs::is_directory(node.archive()) && !node.exists() && !node.inspect(),
-          "a missing description means no node");
+    // A missing or unreadable record: no node, even with an archive folder.
+    const auto record = record_file(node.archive());
+    const auto cbor = [](const json& j) { const auto b = json::to_cbor(j); return std::string(b.begin(), b.end()); };
+    write(record, "{\"kind\": \"driven\"}");
+    check(!node.exists() && !node.inspect(), "a record written as text is not read");
+    write(record, cbor(json{{"kind", "driven"}}));
+    check(!node.exists() && !node.inspect(), "a record without its format and version is not read");
+    write(record, cbor(json{{"format", "madness node record"}, {"version", 2}, {"record", description_record(first)}}));
+    check(!node.exists() && !node.inspect(), "a record of another version is not read");
+    write(record, cbor(json{{"format", "madness node record"}, {"version", 1}, {"record", {{"kind", "driven"}}}}));
+    check(!node.exists() && !node.inspect(), "an incomplete record is not read");
+    fs::remove(record);
+    check(fs::is_directory(node.archive()) && !node.exists() && !node.inspect(), "a missing record means no node");
+
+    // A folder saved by an earlier version (description.json beside an archive
+    // without a record) has no save; the next save replaces it.
+    write(folder / "description.json", description_record(first).dump(2));
+    check(earlier_layout(folder) && !node.inspect() && fs::exists(folder / "description.json"),
+          "an earlier-layout folder has no save, and reading it keeps its description");
+    node.save(second, writer("second"));
+    check(!earlier_layout(folder) && node.inspect() == second && names(folder) == layout,
+          "a save replaces an earlier-layout folder, description and all");
+
+    // Every field round-trips exactly, awkward doubles included.
+    {
+        auto exact = first;
+        exact.settings["values"] = {0.1, 1.0 / 3.0, 1e-300, 4.9406564584124654e-324, 1.7976931348623157e308,
+                                    123456789.123456789, -2.5e-17};
+        exact.details = {{"count", 7}, {"negative", -3}, {"flag", false}, {"text", "x\ny"}, {"nested", {{"a", {1, 2}}}}};
+        exact.level_finished = true;
+        node.save(exact, writer("first"));
+        const auto back = node.inspect();
+        check(back == exact, "every field round-trips");
+        bool bitwise = back.has_value();
+        if (back)
+            for (std::size_t i = 0; i < exact.settings["values"].size(); ++i) {
+                const double x = exact.settings["values"][i], y = back->settings["values"][i];
+                bitwise = bitwise && std::memcmp(&x, &y, sizeof x) == 0;
+            }
+        check(bitwise, "doubles round-trip bit for bit");
+    }
 
     // stored_metrics meets saved_completion: accepted when met, rejected when tighter.
     {
@@ -167,17 +213,22 @@ int main() {
               "a change at the level with no update before it has no comparison");
     }
 
-    // The description has no target, converged flag, launch identifier or generation.
+    // The record has no target, converged flag, launch identifier or generation,
+    // and it is binary, not text.
     node.save(first, writer("first"));
-    const auto saved = json::parse(read(folder / "description.json"));
+    const auto bytes = read(record_file(node.archive()));
+    check(!bytes.empty() && bytes.front() != '{', "the record is not JSON text");
+    const auto envelope = json::from_cbor(bytes);
+    check(envelope.at("format") == "madness node record" && envelope.at("version") == 1, "the record's envelope");
+    const auto& saved = envelope.at("record");
     std::set<std::string> keys;
     for (const auto& [key, value] : saved.items()) keys.insert(key);
     check(keys == std::set<std::string>{"kind", "protocol", "updates_at_protocol", "settings", "metrics",
                                         "lineage", "saved_at", "code_version", "level_finished", "details"},
-          "the description's fields");
+          "the record's fields");
     const auto text = saved.dump();
     for (const auto* word : {"target", "converged", "attempt", "generation", "launch", "limit", "satisfied"})
-        check(text.find(word) == std::string::npos, std::string("no ") + word + " in the description");
+        check(text.find(word) == std::string::npos, std::string("no ") + word + " in the record");
     auto unstamped = first;
     unstamped.saved_at.clear();
     node.save(unstamped, writer("first"));
@@ -197,9 +248,8 @@ int main() {
         auto with_nan = first;
         with_nan.details["energy"] = nan;
         node.save(with_nan, writer("first"));
-        std::ifstream file(folder / "description.json");
-        const std::string text((std::istreambuf_iterator<char>(file)), {});
-        check(text.find("\"energy\": null") != std::string::npos, "a saved NaN is written as null");
+        const auto written = json::from_cbor(read(record_file(node.archive())));
+        check(written.at("record").at("details").at("energy").is_null(), "a saved NaN is written as null");
     }
 
     fs::remove_all(root);

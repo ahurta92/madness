@@ -5,7 +5,7 @@ test_data/h2o_tpa_seeded/dalton). Loose gates: where each state starts is checke
 Ground state (--wf=scf, `seed dalton` in the dft block):
   1. a fresh run starts from the seed, written to seeds/ground_state/;
   2. a repeat launch takes the saved ground state as it is, even with the seed
-     folder removed, and leaves states/ground_state/description.json unchanged;
+     folder removed, and leaves the record in states/ground_state/archive unchanged;
   3. a seed whose geometry differs from the deck's is refused, and no ground
      state is saved.
 Response (seed_from_dalton, then --wf=response):
@@ -76,6 +76,15 @@ def run(work, args, text=None, use_launch=True):
                           capture_output=True, text=True, timeout=900)
 
 
+def record(root, state):
+    """The record of `state`, as the read-only overview `madqc --states --json` shows it."""
+    r = subprocess.run([madqc, '--states=' + str(root), '--json'], env=env, capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stdout + r.stderr
+    entry = next(e for e in json.loads(r.stdout)['states'] if e['state'] == state)
+    assert entry['status'] == 'saved', entry
+    return entry['record']
+
+
 def ground_start(root):
     results = json.loads((root / 'results.json').read_text())
     return next(c for c in results['calculations'] if c['calculation_id'] == 'ground_state')['start']
@@ -90,9 +99,9 @@ with tempfile.TemporaryDirectory(prefix='madqc-seed-') as scratch:
     root = work / 'seeded'
     start = ground_start(root)
     assert start['from'] == 'seed' and start['seed']['kind'] == 'dalton', start
-    seed_node = json.loads((root / 'seeds/ground_state/description.json').read_text())
+    seed_node = record(root, 'seeds/ground_state')
     assert seed_node['kind'] == 'seed' and seed_node['details']['n_occ'] == 5, seed_node
-    saved = root / 'states/ground_state/description.json'
+    saved = root / 'states/ground_state/archive/record.cbor'
     previous = saved.read_bytes()
 
     # 2. The saved ground state wins over the seed, even after the seed is removed.
@@ -108,7 +117,7 @@ with tempfile.TemporaryDirectory(prefix='madqc-seed-') as scratch:
                 seeded_dft + molecule.replace('0.1925923500', '0.3925923500'))
     assert moved.returncode != 0 and 'GEOMETRY FINGERPRINT MISMATCH' in moved.stdout + moved.stderr, \
         moved.stdout + moved.stderr
-    assert not (work / 'moved/states/ground_state/description.json').exists()
+    assert not (work / 'moved/states/ground_state/archive').exists()
 
     # 4. seed_from_dalton writes an excited-state seed into a run folder.
     scf = run(work, [madqc, 'input.in', '--wf=scf', '--prefix=run'], dft.format(seed='') + molecule)
@@ -117,7 +126,7 @@ with tempfile.TemporaryDirectory(prefix='madqc-seed-') as scratch:
                       '--n-occ=5', '--roots=0,1', '--omegas=0.32186,0.38334', '--run-dir=run', '--full'],
                use_launch=False)
     assert tool.returncode == 0, tool.stdout + tool.stderr
-    seed = json.loads((work / 'run/seeds/response/excited-full/description.json').read_text())
+    seed = record(work / 'run', 'seeds/response/excited-full')
     assert seed['kind'] == 'seed' and seed['lineage']['kind'] == 'dalton', seed['lineage']
     assert seed['details']['writer'] == 'seed_from_dalton', seed['details']
     shutil.copytree(work / 'run', work / 'named')
@@ -130,7 +139,7 @@ with tempfile.TemporaryDirectory(prefix='madqc-seed-') as scratch:
                'to start from it, set `seed dalton` in the response block')
     assert unnamed.stdout.count(ignored) == 1, unnamed.stdout + unnamed.stderr
     assert 'from the seed in seeds/response/excited-full' not in unnamed.stdout, unnamed.stdout
-    lineage = json.loads((work / 'unnamed/states/response/excited-full/description.json').read_text())['lineage']
+    lineage = record(work / 'unnamed', 'states/response/excited-full')['lineage']
     assert 'guess' not in lineage, lineage
 
     # 6. `seed dalton`: the set starts from the tool-written seed, left as the tool wrote it.
@@ -140,8 +149,8 @@ with tempfile.TemporaryDirectory(prefix='madqc-seed-') as scratch:
     assert 'Start: excited-full, from the seed in seeds/response/excited-full' in named.stdout, \
         named.stdout + named.stderr
     assert 'Ignored: seeds/response' not in named.stdout, named.stdout
-    lineage = json.loads((work / 'named/states/response/excited-full/description.json').read_text())['lineage']
+    lineage = record(work / 'named', 'states/response/excited-full')['lineage']
     assert lineage['guess']['seed'] == 'seeds/response/excited-full' and lineage['guess']['kind'] == 'dalton', lineage
-    after = json.loads((work / 'named/seeds/response/excited-full/description.json').read_text())
+    after = record(work / 'named', 'seeds/response/excited-full')
     assert after['details']['writer'] == 'seed_from_dalton', after['details']
 print('madqc seed contract passed')

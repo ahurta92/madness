@@ -294,23 +294,24 @@ void exercise(World& world) {
     virtuals.molecule = old_molecule;
 
     // A half-present node is an error, never a silent fresh start.
-    const auto description = virtual_node / "description.json";
+    const auto record = it::record_file(virtual_node / "archive");
     std::string kept;
     if (world.rank() == 0) {
-        std::ifstream in(description); kept.assign(std::istreambuf_iterator<char>(in), {});
-        std::ofstream(description) << "{ not json";
+        std::ifstream in(record, std::ios::binary); kept.assign(std::istreambuf_iterator<char>(in), {});
+        std::ofstream(record, std::ios::binary) << "{ not a record";
     }
     world.gop.fence();
-    rejects([&] { frozen.plan({protocol}, vr); }, "an unreadable description is rejected collectively");
-    if (world.rank() == 0) std::filesystem::remove(description);
+    rejects([&] { frozen.plan({protocol}, vr); }, "an unreadable record is rejected collectively");
+    if (world.rank() == 0) std::filesystem::remove(record);
     world.gop.fence();
-    rejects([&] { frozen.plan({protocol}, vr); }, "an archive without a description is rejected collectively");
-    if (world.rank() == 0) std::ofstream(description) << kept;
+    rejects([&] { frozen.plan({protocol}, vr); }, "an archive without its record is rejected collectively");
+    if (world.rank() == 0) std::ofstream(record, std::ios::binary) << kept;
     world.gop.fence();
-    check(frozen.plan({protocol}, vr).plan.action == it::RestartAction::reuse, "the restored description reads again");
+    check(frozen.plan({protocol}, vr).plan.action == it::RestartAction::reuse, "the restored record reads again");
     if (world.rank() == 0) std::filesystem::rename(it::Node(virtual_node).archive(), virtual_node / "moved");
     world.gop.fence();
-    rejects([&] { frozen.plan({protocol}, vr); }, "a description without its archive is rejected collectively");
+    // The record moves with its archive: a folder without the archive has no save.
+    check(!read_node(world, virtual_node), "a folder whose archive was moved away holds no save");
     if (world.rank() == 0) std::filesystem::rename(virtual_node / "moved", it::Node(virtual_node).archive());
     world.gop.fence();
     check(!read_node(world, node("never_saved")), "a folder with nothing saved is no node");
