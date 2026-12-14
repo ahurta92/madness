@@ -188,15 +188,11 @@ inline std::filesystem::path response_node_folder(const std::string& name,const 
   return std::filesystem::path("states")/"response"/name;
 }
 inline std::filesystem::path driven_folder(const std::string& name) {return response_node_folder(name,"driven-state");}
-// A node's description, read without finishing or discarding anything in its
-// folder. Nothing when it has no readable description and archive. Not
-// collective: for code already on the root process.
+// A node's record, read without finishing or discarding anything in its
+// folder. Nothing when its archive holds no readable record. Not collective:
+// for code already on the root process.
 inline std::optional<it::NodeDescription> read_node_description(const std::filesystem::path& folder) {
-  try {
-    if(!std::filesystem::is_directory(it::Node(folder).archive())) return std::nullopt;
-    std::ifstream file(folder/"description.json");
-    return it::read_description(json::parse(file));
-  } catch(const std::exception&) {return std::nullopt;}
+  return it::read_saved_record(folder);
 }
 // Another node's description, read as read_node_description reads it: a node
 // this launch does not own is never changed. Collective.
@@ -208,13 +204,12 @@ inline std::optional<it::NodeDescription> read_other_node(madness::World& world,
   if(text.empty()) return std::nullopt;
   return it::read_description(json::parse(text));
 }
-// A node folder whose save is complete: its description and archive are
-// present and no save is under way or was left unfinished.
+// A node folder whose save is complete: its archive holds its record and no
+// save is under way or was left unfinished.
 inline bool completely_saved(const std::filesystem::path& folder) {
-  if(!std::filesystem::is_directory(it::Node(folder).archive())) return false;
-  for(const auto* name:{"archive.new","archive.old","archive.staging","description.json.new","description.json.tmp"})
+  for(const auto* name:{"archive.new","archive.old","archive.staging"})
     if(std::filesystem::exists(folder/name)) return false;
-  return std::filesystem::is_regular_file(folder/"description.json");
+  return std::filesystem::is_regular_file(it::record_file(it::Node(folder).archive()));
 }
 
 // Why a saved state with `saved` settings is only a starting guess for a state
@@ -242,6 +237,7 @@ inline std::string no_save_note(madness::World& world,const std::filesystem::pat
     std::string held;
     for(const auto& name:names) held+=(held.empty() ? "" : ", ")+name;
     if(names.empty()) return shown+" is empty";
+    if(it::earlier_layout(folder)) return it::earlier_layout_note(shown);
     if(names.size()==1 && names.front()=="history.jsonl")
       return shown+" has no save: an earlier launch stopped before its first save";
     return shown+" has no complete save (it holds "+held+")";
@@ -282,7 +278,7 @@ Storage load_driven_functions(madness::World& world,const std::filesystem::path&
 
 // A driven state, the response to one perturbation at one frequency, is one
 // node: <run>/states/response/<perturbation>-f<frequency>/, with
-// description.json, history.jsonl and archive/response (one native archive).
+// history.jsonl and archive/ (response, one native archive, and the record).
 // The restart decision follows ExcitedSet: the stored metrics become measured
 // values and saved_completion decides reuse. A saved state with other
 // settings (a ground state saved again among them) is only a starting guess,

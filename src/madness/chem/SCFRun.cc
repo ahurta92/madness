@@ -461,7 +461,7 @@ std::optional<SavedOptimization> saved_optimization(World& world, const std::fil
                previous.value("gradient", json()).is_array();
     };
     cp::records::require(complete(), "the saved ground state's geometry-optimization record is incomplete: " +
-                                         (ground_state_node(root) / "description.json").string());
+                                         it::record_file(ground_state_node(root) / "archive").string());
     return SavedOptimization{record, saved_molecule(*saved)};
 }
 
@@ -676,7 +676,11 @@ double run_scf(World& world, SCF& scf, const PreviousGeometrySeed* previous_geom
                                               : GroundSeedSource{};
                 if (world.rank() == 0 && it::prints(it::verbosity(scf.param.print_level()), it::needed::start_source))
                     print(from_seed ? "Start: ground state, from the seed " + source.shown
-                                    : std::string("Start: ground state, from the guess"));
+                                    : std::string("Start: ground state, from the guess") +
+                                          (it::earlier_layout(folder)
+                                               ? " (" + it::earlier_layout_note(frozen ? "states/virtuals"
+                                                                                      : "states/ground_state") + ")"
+                                               : std::string()));
                 RestartPlan guess;
                 guess.mode = from_seed ? RestartMode::iterate : RestartMode::none;
                 guess.source = from_seed ? source.source : RestartSource::initial_guess;

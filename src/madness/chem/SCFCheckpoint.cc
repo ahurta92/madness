@@ -50,18 +50,16 @@ std::optional<it::NodeDescription> read_seed(World& world, const std::filesystem
 }
 
 std::optional<it::NodeDescription> read_node(World& world, const std::filesystem::path& folder) {
-    // No saved state only when neither a description nor an archive is there
-    // (a folder with just the history is a launch that has not saved yet).
-    // Anything half-present is an error, never a silent fresh start.
+    // No saved state when the folder has no archive (a folder with just the
+    // history is a launch that has not saved yet), or when it was saved by an
+    // earlier version (it::earlier_layout; the start line says so). An archive
+    // without a readable record is an error, never a silent fresh start.
     const auto text = cp::detail::on_root(world, [&] {
-        namespace fs = std::filesystem;
         const it::Node node(folder);
         const auto saved = node.inspect(); // finishes or discards an interrupted save first
-        const bool described = fs::exists(fs::symlink_status(folder / "description.json"));
-        const bool archived = fs::is_directory(node.archive());
-        if (!saved && described) throw std::runtime_error("unreadable node description: " + (folder / "description.json").string());
-        if (!saved && archived) throw std::runtime_error("node archive without a description: " + folder.string());
-        if (saved && !archived) throw std::runtime_error("node description without an archive: " + folder.string());
+        if (!saved && std::filesystem::is_directory(node.archive()) && !it::earlier_layout(folder))
+            throw std::runtime_error("node archive without a readable record: " +
+                                     it::record_file(node.archive()).string());
         return saved ? it::description_record(*saved).dump() : std::string{};
     });
     if (text.empty()) return std::nullopt;

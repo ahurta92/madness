@@ -29,17 +29,18 @@ struct SavedNode {
   it::NodeDescription description;
 };
 
-// The node at `folder`. Nothing when the folder holds neither a description
-// nor an archive (a launch that has not saved yet); a folder that holds one of
-// them but does not read as a node stops. Collective.
+// The node at `folder`. Nothing when the folder holds no archive (a launch
+// that has not saved yet); an archive that does not read as a node stops.
+// Collective.
 inline std::optional<SavedNode> read_saved_node(madness::World& world, const fs::path& folder) {
   const auto present = cp::detail::on_root(world, [&] {
-    return std::string(fs::exists(folder / "description.json") || fs::exists(it::Node(folder).archive()) ? "1" : "");
+    return std::string(fs::exists(it::Node(folder).archive()) ? "1" : "");
   });
   if (present.empty()) return std::nullopt;
   auto d = response_shared::read_other_node(world, folder);
-  cp::records::require(d.has_value(), "half-saved or unreadable node (needs a readable description.json and "
-                                      "archive/): " + folder.string());
+  cp::records::require(d.has_value(), "half-saved or unreadable node (needs archive/ with a readable "
+                                      "record, archive/record.cbor; a folder saved before the record moved "
+                                      "into the archive is not read): " + folder.string());
   return SavedNode{folder, std::move(*d)};
 }
 

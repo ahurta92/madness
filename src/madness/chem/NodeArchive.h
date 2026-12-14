@@ -3,11 +3,15 @@
 // One node's saved states in one fixed folder. A seed (kind "seed") uses the
 // same layout for a starting guess that came from elsewhere: it has no history,
 // no metrics, and a solve never writes it.
-//   <folder>/description.json  what a restart needs; measurements, never verdicts
-//   <folder>/history.jsonl     per-update rows; appended by the caller, never touched here
-//   <folder>/archive/          the functions; written and read by the caller
-// A save replaces the archive and the description together. No MADNESS runtime,
-// MPI or lock: the caller chooses the one process that touches the folder.
+//   <folder>/archive/             the functions, written and read by the caller,
+//   <folder>/archive/record.cbor  and the node's record: what a restart needs,
+//                                 measurements, never verdicts (binary CBOR)
+//   <folder>/history.jsonl        per-update rows; appended by the caller, never touched here
+// The code reads only the binary archive and its record. Nothing human-readable
+// (history.jsonl, the run folder's states.json, results.json) decides anything.
+// A save replaces the functions and the record together: they are one folder.
+// No MADNESS runtime, MPI or lock: the caller chooses the one process that
+// touches the folder.
 // Known limit: no fsync; a save survives the process dying, not a power loss.
 #include <madness/chem/MetricRecords.h>
 #include <madness/chem/IterationMetrics.h>
@@ -16,9 +20,13 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <cstdint>
 #include <functional>
+#include <iterator>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <string>
+#include <vector>
 
 namespace madness::iteration {
 
@@ -60,6 +68,65 @@ inline NodeDescription read_description(const nlohmann::json& r) {
     records::require(node_kind(d.kind), "unknown node kind: " + d.kind);
     records::require(d.metrics.is_array(), "node metrics must be an array");
     return d;
+}
+
+// The record file inside a node's archive folder. A writer never writes a file
+// of this name.
+inline constexpr const char* record_name = "record.cbor";
+inline std::filesystem::path record_file(const std::filesystem::path& archive) { return archive / record_name; }
+inline constexpr const char* record_format = "madness node record";
+inline constexpr int record_version = 1;
+
+// The record as written: description_record in an envelope that names the
+// format and its version, encoded as CBOR (RFC 8949) by nlohmann::json. A double
+// is kept bit for bit. A non-finite number is written as null first (AGENTS.md).
+inline std::vector<std::uint8_t> record_bytes(const NodeDescription& d) {
+    return nlohmann::json::to_cbor(nlohmann::json{
+        {"format", record_format}, {"version", record_version},
+        {"record", madness::saved_state::records::finite_or_null(description_record(d))}});
+}
+// Throws when the file is missing, is not a record of this version, or is malformed.
+inline NodeDescription read_record(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    madness::saved_state::records::require(bool(in), "no node record: " + file.string());
+    const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const auto envelope = nlohmann::json::from_cbor(bytes);
+    madness::saved_state::records::require(envelope.is_object() && envelope.value("format", "") == record_format &&
+                                               envelope.value("version", 0) == record_version,
+                                           "not a node record of version " + std::to_string(record_version) +
+                                               ": " + file.string());
+    return read_description(envelope.at("record"));
+}
+inline void write_record(const std::filesystem::path& file, const NodeDescription& d) {
+    const auto bytes = record_bytes(d);
+    std::ofstream out(file, std::ios::binary);
+    out.exceptions(std::ios::failbit | std::ios::badbit);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    out.close();
+}
+
+// The record of the saved state in `folder`, read without changing anything
+// there (no interrupted save is finished or discarded). Nothing when it is
+// missing or unreadable.
+inline std::optional<NodeDescription> read_saved_record(const std::filesystem::path& folder) {
+    try {
+        return read_record(record_file(folder / "archive"));
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+}
+
+// A folder saved by an earlier version: its record was description.json beside
+// archive/, and archive/ holds no record. Such a save is never read; the next
+// save replaces it. Not a migration: the state is solved again.
+inline bool earlier_layout(const std::filesystem::path& folder) {
+    namespace fs = std::filesystem;
+    return fs::exists(fs::symlink_status(folder / "description.json")) &&
+           !fs::is_regular_file(record_file(folder / "archive"));
+}
+// Why such a folder has no save to start from, for a start line.
+inline std::string earlier_layout_note(const std::string& shown) {
+    return shown + " was saved by an earlier version (description.json beside archive/), whose saves are not read";
 }
 
 // The measurements in the form records::measurements writes, with each
@@ -120,66 +187,56 @@ inline IterationMetrics stored_metrics(const NodeDescription& description, const
     return result;
 }
 
-// The seed description in `folder`, read without changing anything there:
-// unlike Node::inspect it finishes no interrupted save, since a solve never
-// writes a seed. Nothing when it is missing, unreadable, not a seed, or has no
-// archive.
+// The seed's record in `folder`, read without changing anything there: unlike
+// Node::inspect it finishes no interrupted save, since a solve never writes a
+// seed. Nothing when it is missing, unreadable or not a seed.
 inline std::optional<NodeDescription> inspect_seed(const std::filesystem::path& folder) {
-    try {
-        if (!std::filesystem::is_directory(folder / "archive")) return std::nullopt;
-        std::ifstream file(folder / "description.json");
-        auto d = read_description(nlohmann::json::parse(file));
-        if (d.kind != "seed") return std::nullopt;
-        return d;
-    } catch (const std::exception&) {
-        return std::nullopt;
-    }
+    auto d = read_saved_record(folder);
+    if (!d || d->kind != "seed") return std::nullopt;
+    return d;
 }
 
 class Node {
 public:
     explicit Node(std::filesystem::path folder) : folder_(std::move(folder)) {}
 
-    // True when a readable description and its archive folder are present.
-    bool exists() const { return inspect().has_value() && std::filesystem::is_directory(archive()); }
+    // True when the archive folder holds a readable record.
+    bool exists() const { return inspect().has_value(); }
 
-    // Finishes or discards an interrupted save, then reads the description file
-    // and nothing else. Nothing when it is missing or unreadable.
+    // Finishes or discards an interrupted save, then reads the record in the
+    // archive folder and nothing else. Nothing when it is missing or unreadable.
     std::optional<NodeDescription> inspect() const {
         recover();
-        try {
-            std::ifstream file(folder_ / "description.json");
-            return read_description(nlohmann::json::parse(file));
-        } catch (const std::exception&) {
-            return std::nullopt;
-        }
+        return read_saved_record(folder_);
     }
 
     // Replace the saved states. `write_archive` is given an empty folder; if it
-    // throws, the previous save is intact. The complete new description, under
-    // its temporary name, is the commit point: from then on the save finishes,
-    // here or in the next inspect.
+    // throws, the previous save is intact. The record, renamed to its final
+    // name inside the new archive folder once complete, is the commit point:
+    // from then on the save finishes, here or in the next inspect.
     void save(NodeDescription description,
               const std::function<void(const std::filesystem::path&)>& write_archive) {
         namespace fs = std::filesystem;
-        madness::saved_state::records::require(node_kind(description.kind), "unknown node kind: " + description.kind);
+        namespace records = madness::saved_state::records;
+        records::require(node_kind(description.kind), "unknown node kind: " + description.kind);
         if (description.saved_at.empty()) description.saved_at = utc_now();
         fs::create_directories(folder_);
         recover();
-        const auto fresh = folder_ / "archive.new", staged = folder_ / "description.json.tmp";
+        const auto fresh = folder_ / "archive.new";
+        const auto staged = fresh / (std::string(record_name) + ".tmp");
         try {
             fs::create_directory(fresh);
             write_archive(fresh);
-            std::ofstream file(staged);
-            file.exceptions(std::ios::failbit | std::ios::badbit);
-            file << madness::saved_state::records::finite_or_null(description_record(description)).dump(2) << '\n';
-            file.close();
+            records::require(!fs::exists(fs::symlink_status(record_file(fresh))) &&
+                                 !fs::exists(fs::symlink_status(staged)),
+                             std::string("an archive writer wrote the record's name: ") + record_name);
+            write_record(staged, description);
         } catch (...) {
             std::error_code ignored;
-            fs::remove_all(fresh, ignored), fs::remove(staged, ignored);
+            fs::remove_all(fresh, ignored);
             throw;
         }
-        fs::rename(staged, folder_ / "description.json.new");
+        fs::rename(staged, record_file(fresh));
         recover();
     }
 
@@ -187,23 +244,22 @@ public:
     std::filesystem::path history() const { return folder_ / "history.jsonl"; }
 
 private:
-    // With a committed new description: swap in the new archive, then the
-    // description. Then remove every temporary name. Never touches history.
+    // With a committed new archive (its record in place): swap it in. Then
+    // remove every temporary name, and, once the archive holds a record, the
+    // description files of the earlier layout. Never touches history.
     void recover() const {
         namespace fs = std::filesystem;
-        const auto fresh = folder_ / "archive.new", old = folder_ / "archive.old",
-                   committed = folder_ / "description.json.new";
-        if (fs::exists(committed)) {
-            if (fs::is_directory(fresh)) {
-                fs::remove_all(old);
-                if (fs::exists(archive())) fs::rename(archive(), old);
-                fs::rename(fresh, archive());
-            }
-            fs::rename(committed, folder_ / "description.json");
+        const auto fresh = folder_ / "archive.new", old = folder_ / "archive.old";
+        if (fs::is_regular_file(record_file(fresh))) {
+            fs::remove_all(old);
+            if (fs::exists(archive())) fs::rename(archive(), old);
+            fs::rename(fresh, archive());
         }
         fs::remove_all(old);
         fs::remove_all(fresh);
-        fs::remove(folder_ / "description.json.tmp");
+        if (fs::is_regular_file(record_file(archive())))
+            for (const auto* name : {"description.json", "description.json.new", "description.json.tmp"})
+                fs::remove(folder_ / name);
     }
 
     static std::string utc_now() {

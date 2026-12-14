@@ -74,6 +74,7 @@ set(MADCHEM_HEADERS
     IterationHistory.h
     IterationOutput.h
     NodeArchive.h
+    StatesOverview.h
     TimingRecords.h
     MetricHelpers.h
     ConvergenceSettings.h

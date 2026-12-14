@@ -7,7 +7,7 @@
 // the excited-state set (solvers/response_seed.hpp) into a madqc run folder:
 //   <run>/seeds/response/excited-<tda|full>/
 // The seed carries the run's ground-state model and geometry (from
-// <run>/states/ground_state/description.json) as its settings and records its
+// the record in <run>/states/ground_state/archive/) as its settings and records its
 // source as "dalton" (lineage kind), so madqc starts the set from it when the
 // set has no save of its own and the response block says `seed dalton`. Unlike the in-solver
 // import (dalton.dir), this tool picks any DALTON roots (--roots), takes their
@@ -340,17 +340,15 @@ int main(int argc, char** argv) {
             response_shared::excited_folder(model).filename().string();
         nlohmann::json settings;
         {
-            std::ifstream in(std::filesystem::path(run_dir) / "states" /
-                             "ground_state" / "description.json");
-            if (!in) throw std::runtime_error(
+            const auto ground = madness::iteration::read_saved_record(
+                std::filesystem::path(run_dir) / "states" / "ground_state");
+            if (!ground) throw std::runtime_error(
                 "seed_from_dalton: no ground-state node in " + run_dir +
                 " (run madqc there first)");
-            const auto ground = madness::iteration::read_description(
-                nlohmann::json::parse(in));
             settings = response_seed::seed_settings(
                 {{"excited_model", model},
                  {"layout", "closed_shell_" + model},
-                 {"ground_settings", ground.settings}});
+                 {"ground_settings", ground->settings}});
         }
         const nlohmann::json lineage = {
             {"kind", "dalton"},

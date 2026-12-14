@@ -52,7 +52,7 @@ inline TaskDefinition excited_task(std::size_t roots) {
 }
 
 // The set of excited-state roots of one model, solved together, is one node:
-// <run>/states/response/excited-<model>/, with description.json, history.jsonl
+// <run>/states/response/excited-<model>/, with history.jsonl
 // and archive/root_<slot> (one native archive per root). Every save replaces
 // the whole set.
 inline std::filesystem::path excited_folder(const std::string& model) {

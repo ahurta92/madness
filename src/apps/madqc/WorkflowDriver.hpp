@@ -9,6 +9,7 @@
 #include <madness/chem/ResultsSummary.hpp>
 #include <madness/chem/RunFiles.h>
 #include <madness/chem/SCFRun.h>
+#include <madness/chem/StatesOverview.h>
 #include <madness/chem/VizManifest.hpp>
 #include <sstream>
 #include <optional>
@@ -82,6 +83,24 @@ inline void print_run_summary(madness::World &world,
   } catch (const std::exception &e) {
     madness::print("summary not printed:", e.what());
   }
+}
+
+/// Collective. Write <run>/states.json, the overview of the saved states, from
+/// their archives (iteration::write_states_file). For information only: the
+/// code never reads it. Nothing when the run folder has no saved states. A
+/// failure to write it is reported, never fatal.
+inline void write_states_overview(madness::World &world,
+                                  const std::filesystem::path &run) {
+  namespace it = madness::iteration;
+  it::launch_write([&world, run] {
+    if (world.rank() != 0 || !it::has_saved_states(run))
+      return;
+    try {
+      it::write_states_file(run);
+    } catch (const std::exception &e) {
+      madness::print("states.json not written:", e.what());
+    }
+  });
 }
 
 /// `summary`, when given, is set to the run folder of a workflow that writes

@@ -2,8 +2,8 @@
 // A seed is a starting guess for one response node that came from somewhere
 // else (a Dalton calculation, a converter tool), never a state this program
 // solved. It lives beside the nodes, in the node layout without a history:
-//   <run>/seeds/response/<name>/description.json   kind "seed"
-//   <run>/seeds/response/<name>/archive/           the functions
+//   <run>/seeds/response/<name>/archive/             the functions
+//   <run>/seeds/response/<name>/archive/record.cbor  the record, kind "seed"
 // <name> is the name of the node the seed is for, and the archive has the form
 // of that node's archive (archive/response for a driven state,
 // archive/root_<slot> for an excited-state set), so the node loaders read both.

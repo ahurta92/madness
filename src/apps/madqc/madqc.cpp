@@ -53,6 +53,7 @@
 #include "WorkflowDriver.hpp"
 #include <madness/chem/RootCoordination.h>
 #include <madness/chem/SCFRun.h>
+#include <madness/chem/StatesOverview.h>
 #include <madness_exception.h>
 
 using namespace madness;
@@ -72,6 +73,10 @@ void help(const std::string &wf) {
   print("  --print_parameters=<group>  : print all parameters and exit");
   print("  --restart_info=<directory>  : describe a shared SCF checkpoint and "
         "exit");
+  print("  --states=<run folder>       : list the run folder's saved states and "
+        "exit");
+  print("                                (add --json for JSON; reads, never "
+        "changes, the folder)");
   print("  --workflow=<name>           : specify the workflow to run (default: "
         "scf)");
   print("  --optimize                  : optimize the geometry of the "
@@ -193,16 +198,49 @@ void print_parameters(World &world, const commandlineparser &parser,
   }
 }
 
+// `--states`: the overview of saved states solves nothing, so the runtime
+// starts quietly (its --json output is JSON alone) with two threads.
+static bool overview_requested(int argc, char **argv) {
+  for (int i = 1; i < argc; ++i) {
+    const std::string arg = argv[i];
+    if (arg == "--states" || arg.rfind("--states=", 0) == 0)
+      return true;
+  }
+  return false;
+}
+
 int main(int argc, char **argv) {
-  World &world = initialize(argc, argv);
+  World &world = overview_requested(argc, argv) ? initialize(argc, argv, 2, true)
+                                                : initialize(argc, argv);
   int rc = 0;
   bool solver_started = false;
   std::optional<madqc::RunSummaryTarget> summary;
-  if (world.rank() == 0)
-    print_header1("MADQC -- Multiresolution Quantum Chemistry Code");
   try {
     commandlineparser parser(argc, argv);
-    if (parser.key_exists("help")) {
+    // The overview of saved states prints only itself, so --json is JSON alone.
+    const bool overview = parser.key_exists("states");
+    if (world.rank() == 0 && !overview)
+      print_header1("MADQC -- Multiresolution Quantum Chemistry Code");
+    if (overview) {
+      // --states=<run folder>, or --states <run folder> (then read as the
+      // positional input), or the current folder.
+      std::string path = parser.value_raw("states");
+      if ((path.empty() || path == "states") &&
+          parser.key_exists("user_defined_input_file"))
+        path = parser.value_raw("input");
+      if (path.empty() || path == "states")
+        path = ".";
+      if (world.rank() == 0) {
+        const std::filesystem::path run(path);
+        if (!std::filesystem::is_directory(run))
+          throw std::runtime_error("--states: not a folder: " + path);
+        const auto entries = iteration::list_saved_states(run);
+        if (parser.key_exists("json"))
+          std::cout << iteration::states_overview(run, entries).dump(2) << std::endl;
+        else
+          std::cout << iteration::states_table(run, entries) << std::flush;
+      }
+    } else if (parser.key_exists("help")) {
       help(parser.value("help"));
     } else if (parser.key_exists("print_parameters")) {
       print_parameters(world, parser, parser.value("print_parameters"));
@@ -238,6 +276,11 @@ int main(int argc, char **argv) {
       print(e.what());
   }
   world.gop.fence();
+  // states.json, from the archives, once the launch's work is recorded. Not
+  // for a refused launch (summary was reset), and held with the other
+  // run-folder writes while the launch is not yet accepted.
+  if (summary)
+    madqc::write_states_overview(world, summary->directory);
   if (solver_started)
     print_stats(world);
   // Last in the log: the text of summary.txt, from results.json.

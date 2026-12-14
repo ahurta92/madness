@@ -77,11 +77,8 @@ inline std::vector<std::pair<std::string,it::NodeDescription>> saved_driven_node
   if(!std::filesystem::is_directory(directory)) return result;
   for(const auto& entry:std::filesystem::directory_iterator(directory)) {
     if(!completely_saved(entry.path())) continue;
-    try {
-      std::ifstream file(entry.path()/"description.json");
-      auto d=it::read_description(json::parse(file));
-      if(d.kind=="driven") result.emplace_back(entry.path().filename().string(),std::move(d));
-    } catch(const std::exception&) {}
+    if(auto d=it::read_saved_record(entry.path()); d && d->kind=="driven")
+      result.emplace_back(entry.path().filename().string(),std::move(*d));
   }
   std::sort(result.begin(),result.end(),[](const auto& a,const auto& b){return a.first<b.first;});
   return result;

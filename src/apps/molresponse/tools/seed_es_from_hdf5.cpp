@@ -7,9 +7,9 @@
 // occupied orbital), wraps them as a 1-root ESSolver<TDA,ClosedShell>::State,
 // and writes it as a SEED of the TDA excited-state set (solvers/response_seed.hpp)
 // into a madqc run folder:
-//   <run>/seeds/response/excited-tda/{description.json, archive/root_0.*}
+//   <run>/seeds/response/excited-tda/archive/{record.cbor, root_0.*}
 // The seed carries the run's ground-state model and geometry (from
-// <run>/states/ground_state/description.json) as its settings and records its
+// the record in <run>/states/ground_state/archive/) as its settings and records its
 // source as "pymra_hdf5" (lineage kind), so madqc starts the set from it when
 // the set has no save of its own and the response block says `seed pymra_hdf5`. The in-solver import
 // (dalton.dir) reads DALTON files only; this converter reads pymra functions.
@@ -111,18 +111,16 @@ int main(int argc, char **argv) {
   // TDA excited-state set it is for (as madqc defines that set).
   nlohmann::json settings;
   {
-    std::ifstream in(std::filesystem::path(run_dir) / "states" / "ground_state" /
-                     "description.json");
-    if (!in) {
+    const auto ground = madness::iteration::read_saved_record(
+        std::filesystem::path(run_dir) / "states" / "ground_state");
+    if (!ground) {
       print("ERROR: no ground-state node in", run_dir, "(run madqc there first)");
       finalize();
       return 2;
     }
-    const auto ground =
-        madness::iteration::read_description(nlohmann::json::parse(in));
     settings = response_seed::seed_settings({{"excited_model", "tda"},
                                              {"layout", "closed_shell_tda"},
-                                             {"ground_settings", ground.settings}});
+                                             {"ground_settings", ground->settings}});
   }
   const std::string seed_name =
       response_shared::excited_folder("tda").filename().string();
